@@ -1,22 +1,20 @@
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
-import { PaquetesSection } from "@/components/public/PaquetesSection"
 import {
   Volume2, Cpu, Music2, Star, Clock, ChevronRight, Zap, Loader2, MapPin, Activity, Flame, Radio, Disc3
 } from "lucide-react"
-import { MusiciansSection } from "@/components/public/MusiciansSection"
 import { UpcomingGigs } from "@/components/public/UpcomingGigs"
-import { VideoSection } from "@/components/public/VideoSection"
-import { TestimonialsScroll } from "@/components/public/TestimonialsScroll"
+import { PaquetesSection } from "@/components/public/PaquetesSection"
+import { NeonBorder } from "@/components/public/NeonBorder"
 import { 
   ConcertAtmosphere, 
-  NeonBorder, 
-  WhatsAppButton, 
   VinylShowcase, 
   AutographWall, 
   InstagramReelsSection, 
   PhotoGallery, 
-  VendettaExperience 
+  VendettaExperience,
+  MusiciansSection,
+  TestimonialsScroll
 } from "@/components/public/ClientVisuals"
 import { Suspense } from "react"
 import Image from "next/image"
@@ -42,6 +40,8 @@ export const metadata: Metadata = {
     google: 'xjvpyyI3SwGAqhLJVUhNf23uPakHwn4fkJ82NMkpNpY',
   },
   icons: {
+    icon: '/favicon.ico',
+    shortcut: '/favicon.ico',
     other: [
       {
         rel: 'image_src',
@@ -112,20 +112,8 @@ export default async function HomePage() {
 
   return (
     <div className="flex flex-col min-h-screen w-full relative">
-      {/* Native Browser Preload Hint in Head for Immediate Mobile LCP Discovery */}
-      <link
-        rel="preload"
-        as="image"
-        href="/_next/image?url=%2Fimages%2Fvendetta-web-assets%2Fvendetta-hero-mobile-ultra-4k.webp&w=1200&q=70"
-        imageSrcSet="/_next/image?url=%2Fimages%2Fvendetta-web-assets%2Fvendetta-hero-mobile-ultra-4k.webp&w=750&q=70 750w, /_next/image?url=%2Fimages%2Fvendetta-web-assets%2Fvendetta-hero-mobile-ultra-4k.webp&w=1200&q=70 1200w"
-        imageSizes="(max-width: 768px) 100vw, 1200px"
-        // @ts-ignore
-        fetchPriority="high"
-      />
-
       <NeonBorder />
       <ConcertAtmosphere />
-      <WhatsAppButton />
 
       {/* -- HERO ---------------------------------------------------------- */}
       <section id="inicio" className="relative min-h-screen lg:min-h-screen flex items-center justify-start overflow-hidden bg-gradient-to-br from-[#07080D] via-[#15152B] to-[#42112D] pt-24 pb-12 lg:py-0">
@@ -137,31 +125,22 @@ export default async function HomePage() {
           <div className="absolute inset-0 stage-grid-overlay opacity-30" />
         </div>
 
-        {/* Unsplash Background Atmosphere with Priority & WebP/AVIF Responsive Sizes */}
+        {/* Unsplash Background Atmosphere (Desktop only via CSS background - completely excluded from mobile payload) */}
         {mediaMap.hero && (
-          <div className="absolute inset-0 z-0 pointer-events-none opacity-20 mix-blend-overlay">
-            <Image
-              src={mediaMap.hero}
-              alt="Ambiente de concierto en vivo Vendetta"
-              fill
-              priority
-              sizes="(max-width: 768px) 100vw, 1200px"
-              className="object-cover"
-            />
-          </div>
+          <div 
+            className="absolute inset-0 z-0 pointer-events-none opacity-20 mix-blend-overlay hidden lg:block bg-cover bg-center"
+            style={{ backgroundImage: `url(${mediaMap.hero})` }}
+          />
         )}
 
         {/* Background Image Container - Desktop (>=lg) */}
-        <div className="absolute right-0 top-0 bottom-0 w-full lg:w-[62%] xl:w-[66%] 2xl:w-[70%] z-0 select-none pointer-events-none animate-hero-bg hidden lg:block">
+        <div className="absolute right-0 top-0 bottom-0 w-full lg:w-[62%] xl:w-[66%] 2xl:w-[70%] z-0 select-none pointer-events-none hidden lg:block">
           <Image
-            src="/images/vendetta-web-assets/vendetta-hero-ultra-4k.png"
+            src="/images/vendetta-web-assets/vendetta-hero-ultra-4k.webp"
             alt="Banda de pop y rock en vivo Vendetta para eventos sociales y bodas"
             fill
-            priority={true}
-            fetchPriority="high"
-            loading="eager"
-            quality={70}
-            sizes="(max-width: 768px) 100vw, 1200px"
+            quality={75}
+            sizes="(min-width: 1024px) 66vw, 1200px"
             className="opacity-95 object-contain object-right"
           />
           {/* Smooth gradient blend into Midnight Stage background */}
@@ -193,17 +172,15 @@ export default async function HomePage() {
               </span>
             </h1>
 
-            {/* Dedicated mobile photo: HD framing with ALL 5 band members completely visible */}
-            <div className="w-full relative my-5 rounded-3xl overflow-hidden aspect-[16/9] border border-white/20 shadow-2xl lg:hidden animate-hero-bg backdrop-blur-xl">
+            {/* Dedicated mobile photo: HD framing with ALL 5 band members completely visible - LCP ELEMENT */}
+            <div className="w-full relative my-5 rounded-3xl overflow-hidden aspect-[16/9] border border-white/20 shadow-2xl lg:hidden backdrop-blur-xl">
               <Image
-                src="/images/vendetta-web-assets/vendetta-hero-mobile-ultra-4k.webp"
+                src="/images/vendetta-web-assets/vendetta-hero-mobile-384.webp"
                 alt="Show de pop y rock en vivo Vendetta para eventos corporativos, cumpleaños y fiestas privadas"
                 fill
                 priority={true}
                 fetchPriority="high"
-                loading="eager"
-                quality={70}
-                sizes="(max-width: 768px) 100vw, 1200px"
+                unoptimized
                 className="object-cover"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#07080D]/70 via-transparent to-transparent pointer-events-none" />

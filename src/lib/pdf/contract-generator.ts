@@ -244,15 +244,21 @@ export async function generateContractPdf(
   }
   
   if (data.clientProvidesAudio) {
-    inclusions = inclusions.filter(inc => !inc.toLowerCase().includes("audio") && !inc.toLowerCase().includes("sonido"))
+    inclusions = inclusions.filter(inc => {
+      const lower = inc.toLowerCase()
+      return !lower.includes("audio") && !lower.includes("sonido") && !lower.includes("iluminación") && !lower.includes("iluminacion")
+    })
   }
 
   // Personalización dinámica en la tabla
   const bandHours = data.bandHours && data.bandHours > 0 ? data.bandHours : 2
+  const hoursTitle = bandHours === 1 ? "Hora" : "Horas"
+  const hoursLower = bandHours === 1 ? "hora" : "horas"
   const showDetails = [
     isBarPackage 
       ? `• Música en Vivo: 2 turnos de 45 minutos`
-      : `• Música en Vivo: ${bandHours} Horas`,
+      : `• Música en Vivo: ${bandHours} ${hoursTitle}`,
+    data.clientProvidesAudio ? "• Audio PA: No incluido (solo backline propio; el cliente da el PA y responde por fallas, fidelidad y calidad sonora; Vendetta solo ejecución)" : null,
     data.djHours > 0 ? `• DJ: ${data.djHours} Horas ${data.isDjWithTvs ? '(Con Pantallas)' : '(Audio)'}` : null,
     data.hasTemplete ? "• Incluye Escenario (Templete)" : null,
     data.hasPista ? "• Incluye Pista LED" : null,
@@ -265,7 +271,7 @@ export async function generateContractPdf(
   if (isHappening) {
     tableRows.push({
       no: "1",
-      desc: `Servicio Artístico: Presentación de Vendetta en Vivo\n• Show musical de ${bandHours} horas con formación profesional en escena.\n• Incluye backline de la banda e ingeniería de sonido.\n• Preparación, coordinación artística, repertorio y producción musical.`,
+      desc: `Servicio Artístico: Presentación de Vendetta en Vivo\n• Show musical de ${bandHours} ${hoursLower} con formación profesional en escena.${data.clientProvidesAudio ? "\n• Solo incluye backline e instrumentos propios (sin audio PA).\n• Audio PA a cargo del cliente, quien asume responsabilidad por fallas, fidelidad y calidad de sonido; Vendetta responde solo por ejecución." : "\n• Incluye backline de la banda e ingeniería de sonido."}\n• Preparación, coordinación artística, repertorio y producción musical.`,
       pu: MXN(data.packagePrice)
     });
     if (!data.clientProvidesAudio) {
@@ -342,7 +348,9 @@ export async function generateContractPdf(
   const importantNotes = [
     "Los precios y montos cotizados son más IVA (16%).",
     "No incluye planta de luz (Toma de corriente estable requerida).",
-    "Capacidad de audio limitada al número de personas cotizado.",
+    data.clientProvidesAudio
+      ? "Audio PA no incluido: Vendetta solo lleva backline; el cliente da el PA y responde por fallas, fidelidad y calidad de sonido."
+      : "Capacidad de audio limitada al número de personas cotizado.",
     "VENDETTA no se hace responsable por fallas eléctricas del inmueble."
   ]
   importantNotes.forEach(note => {
@@ -402,7 +410,9 @@ export async function generateContractPdf(
 
     const decText = "I. DECLARA “VENDETTA”:\n" +
       "a) Ser una agrupación musical y artística profesional representada por José Alberto Bautista Romero Paredes con capacidad legal, técnica y operativa para prestar los servicios musicales contratados.\n" +
-      "b) Que cuenta con el equipo, instrumental, personal técnico e integrantes requeridos para el cumplimiento cabal del presente contrato.\n\n" +
+      (data.clientProvidesAudio
+        ? "b) Que cuenta con el instrumental, backline e integrantes requeridos para la ejecución artística y musical en vivo del presente contrato (sin suministro de equipo de audio PA).\n\n"
+        : "b) Que cuenta con el equipo, instrumental, personal técnico e integrantes requeridos para el cumplimiento cabal del presente contrato.\n\n") +
       "II. DECLARA “EL CLIENTE”:\n" +
       `a) Llamarse como ha quedado asentado en el presente documento (${safeValue(data.clientName, "EL CLIENTE")}) y contar con plena capacidad para celebrar y obligarse al cumplimiento del presente contrato.\n` +
       `b) Que es su voluntad contratar la presentación musical en vivo para la fecha, horario y lugar convenidos (${formatDateSpanish(data.requestedDate)} en ${fullLegalAddress}).\n\n` +
@@ -453,9 +463,9 @@ export async function generateContractPdf(
     if (isHappening) {
       clausesToDraw = [
         { n: "PRIMERA", t: "DECLARA Y ACEPTA “EL CLIENTE”: Conocer el trabajo que desempeña “VENDETTA” y estar de acuerdo en su modalidad de “PRESENTACIÓN MUSICAL EN VIVO / HAPPENING”." },
-        { n: "SEGUNDA", t: "DECLARA “VENDETTA”: Tener la capacidad, instrumental, equipo técnico y experiencia profesional necesaria para cumplir con el compromiso motivo de este contrato de forma cabal y con los más altos estándares artísticos." },
+        { n: "SEGUNDA", t: data.clientProvidesAudio ? "DECLARA “VENDETTA”: Tener la capacidad, instrumental, backline y experiencia profesional necesaria para cumplir con la ejecución artística y musical motivo de este contrato (sin suministro de equipo de audio PA)." : "DECLARA “VENDETTA”: Tener la capacidad, instrumental, equipo técnico y experiencia profesional necesaria para cumplir con el compromiso motivo de este contrato de forma cabal y con los más altos estándares artísticos." },
         { n: "TERCERA", t: `“VENDETTA” se compromete a presentarse y ejecutar el servicio contratado en el evento que se efectuará el día ${formatDateSpanish(data.requestedDate)} en el inmueble ubicado en ${fullLegalAddress}.` },
-        { n: "CUARTA", t: `La actuación de “VENDETTA” será efectuada dentro del siguiente programa: ${safeValue(data.startTime)} HRS A ${safeValue(data.endTime)} HRS (${bandHours} horas de música en vivo).` },
+        { n: "CUARTA", t: `La actuación de “VENDETTA” será efectuada dentro del siguiente programa: ${safeValue(data.startTime)} HRS A ${safeValue(data.endTime)} HRS (${bandHours} ${hoursLower} de música en vivo).` },
         { 
           n: "QUINTA", 
           t: `Por esta actuación “EL CLIENTE” se compromete a pagar a “VENDETTA” la cantidad de: ${MXN(total)} (${numeroALetras(total)} pesos mexicanos) por concepto de la actuación${(data.viaticosAmount || 0) > 0 ? ` (incluyendo ${MXN(data.viaticosAmount || 0)} por concepto de viáticos y gastos logísticos foráneos)` : ""}. La cual “EL CLIENTE” se compromete a liquidar en 2 pagos: un anticipo de ${MXN(anticipo)} (${pct}%) por ${bankDetails}, y la liquidación del restante por un monto de ${MXN(liquidacion)} se realizará en efectivo el día del evento al momento en el que “VENDETTA” arribe al lugar mencionado en la tercera cláusula, antes de descargar y montar la producción. En caso de que “EL CLIENTE” opte por liquidar mediante transferencia electrónica (SPEI), dicha transferencia deberá quedar realizada, acreditada y confirmada en la cuenta bancaria de “VENDETTA” con al menos 24 horas de anticipación a la fecha del evento.`
@@ -470,7 +480,7 @@ export async function generateContractPdf(
         { n: "DÉCIMA TERCERA", t: "“EL CLIENTE” asume expresamente el carácter de organizador del evento y será el único y exclusivo responsable de tramitar y cubrir ante las autoridades correspondientes cualquier permiso municipal, estatal o de protección civil, así como el pago de derechos de autor y licencias de ejecución pública musical ante la Sociedad de Autores y Compositores de México (SACM) o sociedad de gestión colectiva aplicable, deslindando totalmente a “VENDETTA” de cualquier pago, multa o requerimiento emitido por dichas instituciones." },
         { n: "DÉCIMA CUARTA", t: "“EL CLIENTE” autoriza a “VENDETTA” a registrar fotografía y video de la actuación musical para fines exclusivos de portafolio artístico, difusión musical y promoción en redes sociales y medios digitales de la agrupación. En caso de que “EL CLIENTE” requiera privacidad total o confidencialidad, deberá manifestarlo por escrito con anterioridad a la firma del presente contrato." },
         { n: "DÉCIMA QUINTA", t: "“VENDETTA” podrá interrumpir la presentación a criterio en el caso específico de que alguno de los miembros de la agrupación o staff sea víctima de acoso, discriminación, violencia verbal o agresión física, o bien si se registran daños a los transportes de los músicos por parte de asistentes al evento. En tales supuestos, “EL CLIENTE” deberá cubrir el 100% del monto total estipulado en este contrato como indemnización por incumplimiento de condiciones mínimas de seguridad." },
-        { n: "DÉCIMA SEXTA", t: "GARANTÍA TÉCNICA Y PRODUCCIÓN SONORA: Con el objetivo de garantizar la fidelidad acústica, el balance sonoro y la más alta calidad en la ejecución artística de “VENDETTA”, el servicio incluye el equipamiento de audio profesional, microfonía y personal técnico de ingeniería que la agrupación requiere para su óptima presentación. Dicha producción técnica forma parte integral del estándar de calidad de la agrupación y no está sujeta a fraccionamiento ni deducción. En eventos masivos catalogados formalmente como “Festival”, la agrupación podrá operar con el rider técnico profesional homologado provisto por la producción del festival." },
+        { n: "DÉCIMA SEXTA", t: data.clientProvidesAudio ? "EXCLUSIÓN DE AUDIO PA Y RESPONSABILIDAD DE SONIDO: Las partes convienen expresamente que “VENDETTA” NO suministra, incluye ni está obligada a proporcionar sistema de audio PA (bocinas principales, subwoofers, consolas ni refuerzo sonoro), limitándose exclusivamente a llevar su backline e instrumentos propios. “EL CLIENTE” proporcionará el sistema de audio PA completo en el recinto y será el único responsable por cualquier falla técnica, interrupción, fidelidad acústica, volumen, cobertura y calidad de sonido, obligándose “VENDETTA” única y exclusivamente a la ejecución artística y musical de su presentación en vivo." : "GARANTÍA TÉCNICA Y PRODUCCIÓN SONORA: Con el objetivo de garantizar la fidelidad acústica, el balance sonoro y la más alta calidad en la ejecución artística de “VENDETTA”, el servicio incluye el equipamiento de audio profesional, microfonía y personal técnico de ingeniería que la agrupación requiere para su óptima presentación. Dicha producción técnica forma parte integral del estándar de calidad de la agrupación y no está sujeta a fraccionamiento ni deducción. En eventos masivos catalogados formalmente como “Festival”, la agrupación podrá operar con el rider técnico profesional homologado provisto por la producción del festival." },
         { n: "DÉCIMA SÉPTIMA", t: "LOGÍSTICA EXTENDIDA Y SERVICIOS FORÁNEOS: Cuando el servicio se realice fuera del área de cobertura estándar o cuando por requerimientos del evento el tiempo total de permanencia de “VENDETTA” en el lugar exceda el tiempo estándar de operación (considerando hasta 1 hora de montaje, el tiempo de show convenido y 1 hora de desmontaje), se considerará logística extendida, generando los cargos adicionales correspondientes por disponibilidad. Asimismo, cuando los traslados imposibiliten el retorno seguro inmediato, “EL CLIENTE” se obliga a proporcionar a “VENDETTA” un espacio adecuado de descanso (habitación de hotel o área acondicionada) que garantice el resguardo del equipo y descanso del personal." },
         { n: "DÉCIMA OCTAVA", t: "PRODUCCIÓN EN FESTIVALES CON RIDER HOMOLOGADO: En los casos de eventos masivos catalogados como “Festival” donde la producción externa provea el sistema de refuerzo sonoro masivo (PA principal, consolas y procesadores homologados), dicha infraestructura técnica será de la responsabilidad de la producción del festival, coordinándose el personal técnico de “VENDETTA” para su correcta operación durante la presentación." },
         { 
@@ -522,13 +532,13 @@ export async function generateContractPdf(
       // Cláusulas por defecto (Estándar / Bar)
       clausesToDraw = [
         { n: "PRIMERA", t: "DECLARA Y ACEPTA “EL CLIENTE”: Conocer el trabajo que desempeña “VENDETTA” y estar de acuerdo en su modalidad de “BANDA DE ROCK DE COVERS EN INGLÉS Y ESPAÑOL”." },
-        { n: "SEGUNDA", t: "DECLARA “VENDETTA”: Tener la capacidad, instrumental, equipo técnico y experiencia profesional necesaria para cumplir con el compromiso motivo de este contrato de forma cabal y con los más altos estándares artísticos." },
+        { n: "SEGUNDA", t: data.clientProvidesAudio ? "DECLARA “VENDETTA”: Tener la capacidad, instrumental, backline y experiencia profesional necesaria para cumplir con la ejecución artística y musical motivo de este contrato (sin suministro de equipo de audio PA)." : "DECLARA “VENDETTA”: Tener la capacidad, instrumental, equipo técnico y experiencia profesional necesaria para cumplir con el compromiso motivo de este contrato de forma cabal y con los más altos estándares artísticos." },
         { n: "TERCERA", t: `“VENDETTA” se compromete a presentarse y ejecutar el servicio contratado en el evento que se efectuará el día ${formatDateSpanish(data.requestedDate)} en el inmueble ubicado en ${fullLegalAddress}.` },
         { 
           n: "CUARTA", 
           t: isBarPackage 
             ? `La actuación de “VENDETTA” será efectuada dentro del siguiente programa: ${safeValue(data.startTime)} HRS A ${safeValue(data.endTime)} HRS, comprendiendo un total de 2 turnos de 45 minutos de música en vivo.`
-            : `La actuación de “VENDETTA” será efectuada dentro del siguiente programa: ${safeValue(data.startTime)} HRS A ${safeValue(data.endTime)} HRS (${bandHours} horas de música en vivo).` 
+            : `La actuación de “VENDETTA” será efectuada dentro del siguiente programa: ${safeValue(data.startTime)} HRS A ${safeValue(data.endTime)} HRS (${bandHours} ${hoursLower} de música en vivo).` 
         },
         { 
           n: "QUINTA", 
@@ -553,7 +563,7 @@ export async function generateContractPdf(
         { n: "DÉCIMA TERCERA", t: "“EL CLIENTE” asume expresamente el carácter de organizador del evento y será el único y exclusivo responsable de tramitar y cubrir ante las autoridades correspondientes cualquier permiso municipal, estatal o de protección civil, así como el pago de derechos de autor y licencias de ejecución pública musical ante la Sociedad de Autores y Compositores de México (SACM) o sociedad de gestión colectiva aplicable, deslindando totalmente a “VENDETTA” de cualquier pago, multa o requerimiento emitido por dichas instituciones." },
         { n: "DÉCIMA CUARTA", t: "“EL CLIENTE” autoriza a “VENDETTA” a registrar fotografía y video de la actuación musical para fines exclusivos de portafolio artístico, difusión musical y promoción en redes sociales y medios digitales de la agrupación. En caso de que “EL CLIENTE” requiera privacidad total o confidencialidad, deberá manifestarlo por escrito con anterioridad a la firma del presente contrato." },
         { n: "DÉCIMA QUINTA", t: "“VENDETTA” podrá interrumpir la presentación a criterio en el caso específico de que alguno de los miembros de la agrupación o staff sea víctima de acoso, discriminación, violencia verbal o agresión física, o bien si se registran daños a los transportes de los músicos por parte de asistentes al evento. En tales supuestos, “EL CLIENTE” deberá cubrir el 100% del monto total estipulado en este contrato como indemnización por incumplimiento de condiciones mínimas de seguridad." },
-        { n: "DÉCIMA SEXTA", t: "GARANTÍA TÉCNICA Y PRODUCCIÓN SONORA: Con el objetivo de garantizar la fidelidad acústica, el balance sonoro y la más alta calidad en la ejecución artística de “VENDETTA”, el servicio incluye el equipamiento de audio profesional, microfonía y personal técnico de ingeniería que la agrupación requiere para su presentación. Dicha producción técnica forma parte integral del estándar de calidad de la agrupación y no está sujeta a fraccionamiento ni deducción. En eventos masivos catalogados formalmente como “Festival”, la agrupación podrá operar con el rider técnico profesional homologado provisto por la producción del festival." },
+        { n: "DÉCIMA SEXTA", t: data.clientProvidesAudio ? "EXCLUSIÓN DE AUDIO PA Y RESPONSABILIDAD DE SONIDO: Las partes convienen expresamente que “VENDETTA” NO suministra, incluye ni está obligada a proporcionar sistema de audio PA (bocinas principales, subwoofers, consolas ni refuerzo sonoro), limitándose exclusivamente a llevar su backline e instrumentos propios. “EL CLIENTE” proporcionará el sistema de audio PA completo en el recinto y será el único responsable por cualquier falla técnica, interrupción, fidelidad acústica, volumen, cobertura y calidad de sonido, obligándose “VENDETTA” única y exclusivamente a la ejecución artística y musical de su presentación en vivo." : "GARANTÍA TÉCNICA Y PRODUCCIÓN SONORA: Con el objetivo de garantizar la fidelidad acústica, el balance sonoro y la más alta calidad en la ejecución artística de “VENDETTA”, el servicio incluye el equipamiento de audio profesional, microfonía y personal técnico de ingeniería que la agrupación requiere para su presentación. Dicha producción técnica forma parte integral del estándar de calidad de la agrupación y no está sujeta a fraccionamiento ni deducción. En eventos masivos catalogados formalmente como “Festival”, la agrupación podrá operar con el rider técnico profesional homologado provisto por la producción del festival." },
         { n: "DÉCIMA SÉPTIMA", t: "LOGÍSTICA EXTENDIDA Y SERVICIOS FORÁNEOS: Cuando el servicio se realice fuera del área de cobertura estándar o cuando por requerimientos del evento el tiempo total de permanencia de “VENDETTA” en el lugar exceda el tiempo estándar de operación (considerando hasta 1 hora de montaje, el tiempo de show convenido y 1 hora de desmontaje), se considerará logística extendida, generando los cargos adicionales correspondientes por disponibilidad. Asimismo, cuando los traslados imposibiliten el retorno seguro inmediato, “EL CLIENTE” se obliga a proporcionar a “VENDETTA” un espacio adecuado de descanso (habitación de hotel o área acondicionada) que garantice el resguardo del equipo y descanso del personal." },
         { 
           n: "DÉCIMA OCTAVA", 
@@ -563,7 +573,7 @@ export async function generateContractPdf(
     }
 
     // --- NOTA DE AUDIO Y STAFF EN FORMATO DIGITAL ---
-    if (!options.contractLegalText) {
+    if (!options.contractLegalText && !data.clientProvidesAudio) {
       clausesToDraw.push({
         n: "DÉCIMA NOVENA",
         t: "GARANTÍA DE AUDIO Y STAFF: Vendetta cuenta con el equipamiento técnico de audio, microfonía e ingeniería que la agrupación requiere para garantizar la máxima fidelidad acústica y calidad de ejecución en cada show. En festivales masivos se opera con el rider técnico homologado por la producción."

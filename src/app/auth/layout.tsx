@@ -9,8 +9,10 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <div className="container relative z-10 mx-auto px-4 py-8 flex flex-col items-center">
         <div className="mb-12">
           <img 
-            src="/images/LOGO VNDETTA 2026.svg" 
+            src="/images/logo-vendetta-2026.webp" 
             alt="Vendetta Music" 
+            width={380}
+            height={116}
             className="h-32 w-auto object-contain"
           />
         </div>

@@ -123,9 +123,12 @@ export default async function ProposalDetailPage({ params }: { params: Promise<{
   })
 
   // Generar token seguro para descarga pública de cotización / contrato
+  const isClientContract = Boolean(booking.clientProvidesContract || booking.event?.clientProvidesContract)
   const pdfToken = generateResourceToken(booking.id)
   const downloadQuoteUrl = `/api/admin/contract/${booking.id}?token=${pdfToken}&type=quote`
-  const downloadContractUrl = `/api/admin/contract/${booking.id}?token=${pdfToken}`
+  const downloadContractUrl = isClientContract
+    ? undefined
+    : `/api/admin/contract/${booking.id}?token=${pdfToken}`
 
   return (
     <PremiumClientQuoteView

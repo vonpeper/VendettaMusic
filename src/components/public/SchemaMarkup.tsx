@@ -18,7 +18,7 @@ export async function SchemaMarkup() {
   })
 
   // 1. URLs de Redes y Configuración Base
-  const logo = "https://vendetta.mx/images/LOGO%20VNDETTA%202026.svg"
+  const logo = "https://vendetta.mx/images/logo-vendetta-2026.webp"
   const sameAs = [
     config?.facebookUrl || "https://www.facebook.com/vendettamusica",
     config?.instagramUrl || "https://www.instagram.com/vendettamusica",
@@ -215,10 +215,10 @@ export async function SchemaMarkup() {
     "mainEntity": [
       {
         "@type": "Question",
-        "name": "¿Vendetta es un grupo versátil tradicional?",
+        "name": "¿Qué distingue el show de Vendetta de otras opciones musicales?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No. Vendetta no es una orquesta o grupo versátil convencional. Somos una banda de concierto en vivo con un potente show de pop & rock en inglés y español, sección de metales, dos vocalistas y una producción de audio e iluminación robótica de nivel festival, sin pistas pregrabadas ni sombreros de hule espuma."
+          "text": "Vendetta es una banda de concierto en vivo con un potente show de pop & rock en inglés y español, sección de metales, dos vocalistas y una producción de audio e iluminación robótica de nivel festival, sin pistas pregrabadas ni clichés de salón."
         }
       },
       {

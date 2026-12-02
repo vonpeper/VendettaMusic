@@ -1,6 +1,7 @@
 import { db } from "@/lib/db"
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
+import { getMexicoCalendarParts, resolveEventFinancialSummary } from "@/lib/financial-helpers"
 
 const ADMIN_ROLES = new Set(["ADMIN", "AGENTE"])
 
@@ -69,29 +70,46 @@ export async function GET(req: NextRequest) {
       const [newEvents, legacyEvents] = await Promise.all([
         db.event.findMany({
           orderBy: { date: "desc" },
-          include: { location: true, client: { include: { user: true } } }
+          include: {
+            location: true,
+            client: { include: { user: true } },
+            payments: true,
+            bookingRequest: {
+              include: {
+                lineItems: true,
+                payments: true,
+              }
+            }
+          }
         }),
         db.bandEvent.findMany({
           orderBy: [{ eventYear: "desc" }, { eventDate: "desc" }]
         })
       ])
 
-      const mappedNew = newEvents.map(e => ({
-        "Fecha": e.date.toLocaleDateString('es-MX'),
-        "Mes": months[e.date.getUTCMonth()],
-        "Año": e.date.getUTCFullYear(),
-        "Cliente": e.customName || e.client?.user?.name || "Sin Nombre",
-        "Ingreso Base": e.amount || 0,
-        "IVA": e.ivaAmount || 0,
-        "Total": e.totalIncome || e.amount || 0,
-        "Tipo": e.ceremonyType || "Show",
-        "Estado": e.status.toUpperCase(),
-        "Ubicación": e.location?.name || e.mapsLink || "N/A",
-        "Método Pago": e.paymentMethod || e.depositMethod || "N/A",
-        "Factura": e.invoice || "No",
-        "Notas": e.musicianNotes || "",
-        "Fuente": e.source || "Manual"
-      }))
+      const mappedNew = newEvents.map(e => {
+        const fin = resolveEventFinancialSummary(e)
+        const cal = getMexicoCalendarParts(e.date)
+        return {
+          "Fecha": e.date.toLocaleDateString('es-MX'),
+          "Mes": cal.monthName,
+          "Año": cal.year,
+          "Cliente": e.customName || e.bookingRequest?.clientName || e.client?.user?.name || "Sin Nombre",
+          "Ingreso Base": fin.baseIncome,
+          "Viáticos": fin.viaticos,
+          "IVA": fin.ivaAmount,
+          "Total": fin.totalIncome,
+          "Anticipo": fin.deposit,
+          "Saldo": fin.balance,
+          "Tipo": e.ceremonyType || "Show",
+          "Estado": e.status.toUpperCase(),
+          "Ubicación": e.location?.name || e.bookingRequest?.address || e.mapsLink || "N/A",
+          "Método Pago": e.paymentMethod || e.depositMethod || "N/A",
+          "Factura": fin.invoice ? "Sí" : "No",
+          "Notas": e.musicianNotes || "",
+          "Fuente": e.source || "Manual"
+        }
+      })
 
       const mappedLegacy = legacyEvents.map(e => ({
         "Fecha": e.eventDate.toLocaleDateString('es-MX'),
@@ -99,27 +117,36 @@ export async function GET(req: NextRequest) {
         "Año": e.eventYear,
         "Cliente": e.clientName,
         "Ingreso Base": e.baseIncome,
+        "Viáticos": 0,
         "IVA": e.ivaAmount,
         "Total": e.totalIncome,
+        "Anticipo": 0,
+        "Saldo": 0,
         "Tipo": e.eventType,
         "Estado": e.status.toUpperCase(),
         "Ubicación": e.location,
         "Método Pago": e.paymentMethod,
-        "Factura": e.invoice || "No",
+        "Factura": e.invoice ? "Sí" : "No",
         "Notas": e.notes || "",
         "Fuente": e.source || "Legacy"
       }))
 
-      data = [...mappedNew, ...mappedLegacy].sort((a,b) => {
-        const dateA = new Date(a["Fecha"].split('/').reverse().join('-'))
-        const dateB = new Date(b["Fecha"].split('/').reverse().join('-'))
-        return dateB.getTime() - dateA.getTime()
-      })
+      const mappedCombined = [
+        ...newEvents.map((e, idx) => ({ sortTs: e.date.getTime(), row: mappedNew[idx] })),
+        ...legacyEvents.map((e, idx) => ({ sortTs: e.eventDate.getTime(), row: mappedLegacy[idx] })),
+      ]
+        .sort((a, b) => b.sortTs - a.sortTs)
+        .map(item => item.row)
+
+      data = mappedCombined
 
       // Añadir fila de Totales
       const totalBase = data.reduce((acc, curr) => acc + (curr["Ingreso Base"] || 0), 0)
+      const totalViaticos = data.reduce((acc, curr) => acc + (curr["Viáticos"] || 0), 0)
       const totalIva = data.reduce((acc, curr) => acc + (curr["IVA"] || 0), 0)
       const totalFinal = data.reduce((acc, curr) => acc + (curr["Total"] || 0), 0)
+      const totalDeposit = data.reduce((acc, curr) => acc + (curr["Anticipo"] || 0), 0)
+      const totalBalance = data.reduce((acc, curr) => acc + (curr["Saldo"] || 0), 0)
 
       data.push({
         "Fecha": "---",
@@ -127,8 +154,11 @@ export async function GET(req: NextRequest) {
         "Año": "---",
         "Cliente": "---",
         "Ingreso Base": totalBase,
+        "Viáticos": totalViaticos,
         "IVA": totalIva,
         "Total": totalFinal,
+        "Anticipo": totalDeposit,
+        "Saldo": totalBalance,
         "Tipo": "---",
         "Estado": "---",
         "Ubicación": "---",

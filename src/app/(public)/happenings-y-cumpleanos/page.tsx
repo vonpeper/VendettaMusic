@@ -58,7 +58,7 @@ export default function HappeningsCumpleanosPage() {
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full sm:w-auto">
-            <Link href="/cotizar" className="w-full sm:w-auto">
+            <Link href="/cotizar?motivo=Cumplea%C3%B1os" className="w-full sm:w-auto">
               <Button size="lg" className="w-full sm:w-auto h-14 px-8 rounded-xl font-black text-sm uppercase tracking-wider bg-gradient-to-r from-[#6F0D2B] via-[#A91D4D] to-[#FF5A5F] text-[#F2F0EB] shadow-xl shadow-primary/30 hover:scale-[1.02] transition-all gap-2">
                 Cotizar mi Cumpleaños o Fiesta <ChevronRight className="w-4 h-4" />
               </Button>
@@ -178,7 +178,7 @@ export default function HappeningsCumpleanosPage() {
             Aparta tu fecha con anticipación y dale a tus invitados una experiencia de concierto que seguirán recordando por años.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Link href="/cotizar">
+            <Link href="/cotizar?motivo=Cumplea%C3%B1os">
               <Button size="lg" className="h-16 px-10 rounded-2xl font-black text-lg shadow-2xl shadow-primary/40 gap-3 bg-gradient-to-r from-[#6F0D2B] via-[#A91D4D] to-[#FF5A5F] text-[#F2F0EB]">
                 <Zap className="w-6 h-6 fill-white" /> Cotizar mi Fecha
               </Button>

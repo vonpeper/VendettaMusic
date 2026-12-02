@@ -489,6 +489,12 @@ export function UnifiedEventQuoteForm({
   const [invoice, setInvoice] = useState<boolean>(
     Boolean(initialData?.invoice ?? initialData?.bookingRequest?.invoice)
   )
+  const [clientProvidesAudio, setClientProvidesAudio] = useState<boolean>(
+    Boolean(initialData?.clientProvidesAudio ?? initialData?.bookingRequest?.clientProvidesAudio)
+  )
+  const [clientProvidesContract, setClientProvidesContract] = useState<boolean>(
+    Boolean(initialData?.clientProvidesContract ?? initialData?.bookingRequest?.clientProvidesContract)
+  )
 
   // Flag explícito para indicar si el usuario activó anticipo manual
   const [isManualDeposit, setIsManualDeposit] = useState<boolean>(() => {
@@ -1019,6 +1025,8 @@ export function UnifiedEventQuoteForm({
           discountAmount: totals.discountAmount,
           additionalItems: sanitizedItems,
           invoice,
+          clientProvidesAudio,
+          clientProvidesContract,
           depositAmount: totals.depositAmount,
           totalAmount: totals.totalAmount,
           balanceAmount: totals.balanceAmount,
@@ -1956,6 +1964,40 @@ export function UnifiedEventQuoteForm({
                     onChange={e => setInvoice(e.target.checked)}
                     className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
                   />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl bg-muted/40 border border-border flex items-center justify-between gap-3">
+                    <div className="space-y-0.5">
+                      <Label className="text-xs font-bold text-foreground cursor-pointer" htmlFor="client-audio-toggle">
+                        Cliente provee Audio PA
+                      </Label>
+                      <p className="text-[11px] text-muted-foreground">Vendetta no está obligada a llevar sistema de audio PA.</p>
+                    </div>
+                    <input
+                      id="client-audio-toggle"
+                      type="checkbox"
+                      checked={clientProvidesAudio}
+                      onChange={e => setClientProvidesAudio(e.target.checked)}
+                      className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer shrink-0"
+                    />
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-muted/40 border border-border flex items-center justify-between gap-3">
+                    <div className="space-y-0.5">
+                      <Label className="text-xs font-bold text-foreground cursor-pointer" htmlFor="client-contract-toggle">
+                        Cliente proporciona contrato
+                      </Label>
+                      <p className="text-[11px] text-muted-foreground">Oculta la firma y contrato digital de Vendetta en el portal.</p>
+                    </div>
+                    <input
+                      id="client-contract-toggle"
+                      type="checkbox"
+                      checked={clientProvidesContract}
+                      onChange={e => setClientProvidesContract(e.target.checked)}
+                      className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer shrink-0"
+                    />
+                  </div>
                 </div>
 
                 {/* Conceptos Adicionales de Producción */}

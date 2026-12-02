@@ -80,7 +80,8 @@ export async function GET(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    const isQuote = booking.status === "pendiente" || req.nextUrl.searchParams.get("type") === "quote"
+    const isClientContract = Boolean(booking.clientProvidesContract || booking.event?.clientProvidesContract)
+    const isQuote = isClientContract || booking.status === "pendiente" || req.nextUrl.searchParams.get("type") === "quote"
     // Se eliminó la validación estricta de datos legales para permitir generar y descargar el contrato con fallbacks genéricos
 
 
@@ -110,7 +111,8 @@ export async function GET(
       hasPista:    booking.hasPista || false,
       hasRobot:    booking.hasRobot || false,
       hasPantalla: booking.hasPantalla || false,
-      clientProvidesAudio: booking.clientProvidesAudio || false,
+      clientProvidesAudio: Boolean(booking.clientProvidesAudio || booking.event?.clientProvidesAudio),
+      clientProvidesContract: isClientContract,
       // Ubicación
       street: booking.event?.location?.address?.split(',')[0] || booking.calle || "",
       houseNumber: booking.numero || "",

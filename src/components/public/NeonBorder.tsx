@@ -1,5 +1,3 @@
-"use client"
-
 export function NeonBorder() {
   return (
     <div 

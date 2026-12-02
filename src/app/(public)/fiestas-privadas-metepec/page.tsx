@@ -207,10 +207,10 @@ export default function FiestasPrivadasMetepecPage() {
         </div>
 
         <div className="container relative z-20 px-4 text-center flex flex-col items-center max-w-5xl mx-auto">
-          {/* Badge Posicionamiento Frontal Anti-Versátil */}
+          {/* Badge Posicionamiento Frontal Concierto Pop Rock */}
           <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#FF5A5F]/40 bg-[#6F0D2B]/35 text-[#FF5A5F] text-[11px] sm:text-xs font-black uppercase tracking-[0.2em] mb-8 backdrop-blur-md shadow-lg shadow-black/60">
             <Flame className="w-3.5 h-3.5 fill-[#FF5A5F]" />
-            Banda en Vivo en Metepec & Toluca • NO somos grupo versátil
+            Banda de Concierto en Vivo en Metepec & Toluca • 100% Pop & Rock
           </div>
 
           <h1 className="font-heading font-black text-4xl sm:text-6xl md:text-7xl lg:text-[5rem] tracking-tighter uppercase mb-6 leading-[0.93] drop-shadow-2xl max-w-4xl">
@@ -349,7 +349,7 @@ export default function FiestasPrivadasMetepecPage() {
             </div>
           </div>
 
-          {/* Banner de Valor Anti-Versátil Categórico */}
+          {/* Banner de Valor Concierto Pop Rock */}
           <div className="mt-12 p-6 sm:p-8 rounded-3xl bg-[#6F0D2B]/15 border border-[#FF5A5F]/30 flex flex-col sm:flex-row items-center justify-between gap-6">
             <div className="flex items-center gap-4">
               <div className="w-12 h-12 rounded-2xl bg-[#FF5A5F]/20 border border-[#FF5A5F]/40 flex items-center justify-center shrink-0">
@@ -357,10 +357,10 @@ export default function FiestasPrivadasMetepecPage() {
               </div>
               <div>
                 <h4 className="text-lg font-heading font-black text-white uppercase">
-                  Declaración Anti-Versátil
+                  Nuestra Filosofía de Concierto en Vivo
                 </h4>
                 <p className="text-xs sm:text-sm text-gray-300">
-                  No tocamos cumbia, reggaetón ni géneros de baile de salón tradicional. Somos una <strong>banda especializada de Pop Rock</strong> que hace de tu fiesta una experiencia de concierto memorable.
+                  Cero pistas de sintetizador ni dinámicas de relleno. Somos una <strong>banda especializada de Pop Rock</strong> que hace de tu fiesta una experiencia de concierto memorable.
                 </p>
               </div>
             </div>
@@ -452,7 +452,7 @@ export default function FiestasPrivadasMetepecPage() {
         <div className="container mx-auto px-4 max-w-5xl">
           <div className="text-center max-w-2xl mx-auto mb-16">
             <h2 className="text-3xl sm:text-4xl font-heading font-black text-white uppercase tracking-tight mb-4">
-              ¿Por qué elegir a Vendetta y no a un grupo versátil?
+              ¿Por qué elegir a Vendetta y no a la música genérica de salón?
             </h2>
             <p className="text-gray-400 text-sm sm:text-base">
               Si buscas una experiencia de concierto genuina donde la música sea la protagonista, compara el estándar tradicional con nuestra propuesta:
@@ -460,12 +460,12 @@ export default function FiestasPrivadasMetepecPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {/* Grupo Versátil Tradicional */}
+            {/* Grupo Tradicional */}
             <div className="p-8 rounded-3xl bg-black/50 border border-red-500/20 opacity-80">
               <div className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-red-400 uppercase tracking-widest mb-3">
                 <XCircle className="w-4 h-4" /> El Cliché Convencional
               </div>
-              <h3 className="text-xl font-bold text-white mb-6">Grupo Versátil de Salón</h3>
+              <h3 className="text-xl font-bold text-white mb-6">Grupo Tradicional de Salón</h3>
               <ul className="space-y-4 text-xs sm:text-sm text-gray-400">
                 <li className="flex items-start gap-3">
                   <span className="text-red-400 font-bold">✕</span>

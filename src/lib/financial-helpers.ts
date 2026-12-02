@@ -1,0 +1,259 @@
+export const MEXICO_MONTHS = [
+  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+] as const
+
+const round2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100
+
+/**
+ * Normaliza fechas guardadas en UTC 00:00 (sin hora) al mediodía UTC
+ * para evitar desfases de día/mes al proyectarlas a America/Mexico_City.
+ */
+function toMexicoSafeDate(dateInput: Date | string): Date | null {
+  const d = typeof dateInput === "string" ? new Date(dateInput) : new Date(dateInput.getTime())
+  if (isNaN(d.getTime())) return null
+  if (d.getUTCHours() < 10) {
+    d.setUTCHours(12, 0, 0, 0)
+  }
+  return d
+}
+
+/**
+ * Devuelve año, índice de mes (0-11), nombre de mes y día en zona America/Mexico_City.
+ */
+export function getMexicoCalendarParts(dateInput: Date | string): {
+  year: number
+  monthIndex: number
+  monthName: string
+  day: number
+} {
+  const safe = toMexicoSafeDate(dateInput)
+  if (!safe) {
+    return { year: 0, monthIndex: 0, monthName: MEXICO_MONTHS[0], day: 1 }
+  }
+  const formatted = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Mexico_City",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(safe)
+  const [yStr, mStr, dStr] = formatted.split("-")
+  const year = parseInt(yStr, 10)
+  const monthIndex = Math.max(0, Math.min(11, parseInt(mStr, 10) - 1))
+  const day = parseInt(dStr, 10)
+  return {
+    year,
+    monthIndex,
+    monthName: MEXICO_MONTHS[monthIndex],
+    day,
+  }
+}
+
+/**
+ * Devuelve el inicio del día actual en America/Mexico_City (UTC-6) y sus componentes de calendario.
+ */
+export function getMexicoTodayBounds(now: Date = new Date()) {
+  const formatted = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Mexico_City",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now)
+  const [yStr, mStr, dStr] = formatted.split("-")
+  const year = parseInt(yStr, 10)
+  const monthIndex = Math.max(0, Math.min(11, parseInt(mStr, 10) - 1))
+  const day = parseInt(dStr, 10)
+  const startOfTodayMX = new Date(`${formatted}T00:00:00-06:00`)
+
+  return {
+    dateStr: formatted,
+    year,
+    monthIndex,
+    monthName: MEXICO_MONTHS[monthIndex],
+    day,
+    startOfTodayMX,
+  }
+}
+
+const CONFIRMED_EVENT_STATUSES = new Set([
+  "agendado",
+  "confirmed",
+  "confirmado",
+  "scheduled",
+])
+
+const ACTIVE_FINANCIAL_EVENT_STATUSES = new Set([
+  "agendado",
+  "confirmed",
+  "confirmado",
+  "scheduled",
+  "completado",
+  "completed",
+])
+
+export function isConfirmedOrScheduledEventStatus(status: string | null | undefined): boolean {
+  if (!status) return false
+  return CONFIRMED_EVENT_STATUSES.has(status.toLowerCase().trim())
+}
+
+export function isActiveFinancialEventStatus(status: string | null | undefined): boolean {
+  if (!status) return false
+  return ACTIVE_FINANCIAL_EVENT_STATUSES.has(status.toLowerCase().trim())
+}
+
+export interface FinancialPaymentLike {
+  id?: string
+  amount: number
+  status: string
+}
+
+export interface FinancialLineItemLike {
+  quantity?: number | null
+  unitCost?: number | null
+  lineTotal?: number | null
+}
+
+export interface FinancialBookingLike {
+  baseAmount?: number | null
+  viaticosAmount?: number | null
+  discountAmount?: number | null
+  depositAmount?: number | null
+  paymentStatus?: string | null
+  invoice?: boolean | null
+  status?: string | null
+  lineItems?: FinancialLineItemLike[] | null
+  payments?: FinancialPaymentLike[] | null
+}
+
+export interface FinancialEventLike {
+  amount?: number | null
+  deposit?: number | null
+  balance?: number | null
+  ivaAmount?: number | null
+  totalWithTax?: number | null
+  totalIncome?: number | null
+  invoice?: boolean | null
+  status?: string | null
+  payments?: FinancialPaymentLike[] | null
+  bookingRequest?: FinancialBookingLike | null
+}
+
+export interface ResolvedEventFinancials {
+  baseIncome: number
+  viaticos: number
+  additionalItemsTotal: number
+  discountAmount: number
+  subtotal: number
+  ivaAmount: number
+  totalIncome: number
+  deposit: number
+  balance: number
+  invoice: boolean
+}
+
+function sumCompletedPayments(
+  eventPayments?: FinancialPaymentLike[] | null,
+  bookingPayments?: FinancialPaymentLike[] | null
+): number {
+  const seen = new Set<string>()
+  const combined: FinancialPaymentLike[] = []
+  for (const p of [...(eventPayments || []), ...(bookingPayments || [])]) {
+    if (p.id) {
+      if (seen.has(p.id)) continue
+      seen.add(p.id)
+    }
+    combined.push(p)
+  }
+  return round2(
+    combined
+      .filter((p) => {
+        const s = (p.status || "").toLowerCase()
+        return s === "completed" || s === "paid"
+      })
+      .reduce((acc, p) => acc + Math.max(0, Number(p.amount) || 0), 0)
+  )
+}
+
+/**
+ * Resuelve de forma única y consistente las cifras financieras de un Evento
+ * (o BookingRequest vinculado) para Dashboard, Eventualidades, Finanzas y Exportación.
+ */
+export function resolveEventFinancialSummary(event: FinancialEventLike): ResolvedEventFinancials {
+  const br = event.bookingRequest || null
+  const paidPaymentsTotal = sumCompletedPayments(event.payments, br?.payments)
+
+  if (br) {
+    const lineItemsTotal = round2(
+      (br.lineItems || []).reduce(
+        (acc, it) => acc + Number(it.lineTotal || (Number(it.quantity || 1) * Number(it.unitCost || 0)) || 0),
+        0
+      )
+    )
+    const rawBase = Math.max(0, round2(Number(br.baseAmount || 0)))
+    const viaticos = Math.max(0, round2(Number(br.viaticosAmount || 0)))
+    const discountAmount = Math.max(0, round2(Number(br.discountAmount || 0)))
+    const hasInvoice = Boolean(event.invoice || br.invoice || Number(event.ivaAmount || 0) > 0)
+
+    const subtotal = (rawBase > 0 || lineItemsTotal > 0)
+      ? Math.max(0, round2(rawBase + viaticos + lineItemsTotal - discountAmount))
+      : Math.max(0, round2(Number(event.amount || 0)))
+
+    const ivaAmount = hasInvoice ? round2(subtotal * 0.16) : 0
+    const totalIncome = round2(subtotal + ivaAmount)
+
+    const brPaid = (br.paymentStatus || "").toLowerCase() === "paid"
+    const eventDeposit = Math.max(0, round2(Number(event.deposit || 0)))
+    const brDeposit = Math.max(0, round2(Number(br.depositAmount || 0)))
+    const deposit = eventDeposit > 0
+      ? eventDeposit
+      : paidPaymentsTotal > 0
+      ? paidPaymentsTotal
+      : (brPaid && brDeposit > 0 ? brDeposit : 0)
+
+    const normStatus = (event.status || "").toLowerCase()
+    const isCompleted = normStatus === "completado" || normStatus === "completed"
+    const balance = isCompleted ? 0 : Math.max(0, round2(totalIncome - deposit))
+    const baseIncome = Math.max(0, round2(subtotal - viaticos))
+
+    return {
+      baseIncome,
+      viaticos,
+      additionalItemsTotal: lineItemsTotal,
+      discountAmount,
+      subtotal,
+      ivaAmount,
+      totalIncome,
+      deposit,
+      balance,
+      invoice: hasInvoice,
+    }
+  }
+
+  const subtotal = Math.max(0, round2(Number(event.amount || 0)))
+  const hasInvoice = Boolean(event.invoice || Number(event.ivaAmount || 0) > 0)
+  const ivaAmount = hasInvoice
+    ? (Number(event.ivaAmount || 0) > 0 ? round2(Number(event.ivaAmount)) : round2(subtotal * 0.16))
+    : 0
+  const explicitTotal = Number(event.totalWithTax || 0) > 0
+    ? round2(Number(event.totalWithTax))
+    : (Number(event.totalIncome || 0) > 0 ? round2(Number(event.totalIncome)) : round2(subtotal + ivaAmount))
+
+  const eventDeposit = Math.max(0, round2(Number(event.deposit || 0)))
+  const deposit = eventDeposit > 0 ? eventDeposit : paidPaymentsTotal
+  const normStatus = (event.status || "").toLowerCase()
+  const isCompleted = normStatus === "completado" || normStatus === "completed"
+  const balance = isCompleted ? 0 : Math.max(0, round2(explicitTotal - deposit))
+
+  return {
+    baseIncome: subtotal,
+    viaticos: 0,
+    additionalItemsTotal: 0,
+    discountAmount: 0,
+    subtotal,
+    ivaAmount,
+    totalIncome: explicitTotal,
+    deposit,
+    balance,
+    invoice: hasInvoice,
+  }
+}

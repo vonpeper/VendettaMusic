@@ -133,15 +133,21 @@ const formatTotal = (r: any) => {
 
 export const getDynamicPaymentStatus = (r: Booking) => {
   const { total, requiredDeposit } = calculateBookingFinancials(r)
-  const deposit = Number(r.depositAmount || 0) > 0 ? Number(r.depositAmount) : requiredDeposit
-  const paid = (r.payments || []).filter((p: any) => p.status === 'completed' || p.status === 'paid').reduce((sum: number, p: any) => sum + Number(p.amount), 0)
+  const hasExplicitZero = r.depositAmount === 0 && (r.paymentStatus || "").toLowerCase() !== "paid"
+  const deposit = Number(r.depositAmount || 0) > 0 ? Number(r.depositAmount) : (hasExplicitZero ? 0 : requiredDeposit)
+  const paidFromPayments = (r.payments || [])
+    .filter((p: any) => p.status === 'completed' || p.status === 'paid')
+    .reduce((sum: number, p: any) => sum + Number(p.amount), 0)
+  const paid = paidFromPayments > 0
+    ? paidFromPayments
+    : ((r.paymentStatus || "").toLowerCase() === "paid" ? Number(r.depositAmount || 0) : 0)
   const balance = total - paid
   
   if (total === 0) return { label: "POR COTIZAR", color: "bg-purple-500/10 text-purple-400 border-purple-500/20" }
   if (paid === 0 && deposit === 0) return { label: "SIN ANTICIPO", color: "bg-gray-500/10 text-gray-400 border-gray-500/20" }
-  if (paid === 0) return { label: "ANTICIPO PENDIENTE (30%)", color: "bg-yellow-500/10 text-yellow-500 border-yellow-500/20" }
+  if (paid === 0) return { label: "ANTICIPO PENDIENTE (50%)", color: "bg-yellow-500/10 text-yellow-500 border-yellow-500/20" }
   if (balance <= 0) return { label: "LIQUIDADO", color: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" }
-  if (paid >= deposit) return { label: "ANTICIPO PAGADO (30%)", color: "bg-blue-500/10 text-blue-400 border-blue-500/20" }
+  if (paid >= deposit) return { label: "ANTICIPO PAGADO", color: "bg-blue-500/10 text-blue-400 border-blue-500/20" }
   return { label: "PAGO PARCIAL", color: "bg-orange-500/10 text-orange-400 border-orange-500/20" }
 }
 
@@ -617,9 +623,9 @@ export function VentasTableClient({ items, followUpTemplate }: { items: Booking[
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Anticipo Requerido (30%):</span>
+                        <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Anticipo Requerido (50%):</span>
                         <span className="text-xs font-bold text-foreground font-mono">
-                          {financials.total > 0 ? formatCurrency(requiredDeposit) : "30% al agendar"}
+                          {financials.total > 0 ? formatCurrency(requiredDeposit) : "50% al agendar"}
                         </span>
                       </div>
                       <div className="pt-1 flex items-center justify-between">

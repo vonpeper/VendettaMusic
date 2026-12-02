@@ -124,16 +124,24 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     booking.paymentStatus === "partial" || 
     Boolean(booking.event)
 
+  const isClientContract = Boolean(booking.clientProvidesContract || booking.event?.clientProvidesContract)
+
   const title = isConfirmed
-    ? `Show Confirmado | Contrato Digital — ${clientName} | Vendetta Live Music`
+    ? isClientContract
+      ? `Show Confirmado | Ficha Oficial — ${clientName} | Vendetta Live Music`
+      : `Show Confirmado | Contrato Digital — ${clientName} | Vendetta Live Music`
     : `Propuesta Oficial | Vendetta Live Music — ${clientName}`
 
   const description = isConfirmed
-    ? `Tu fecha para el ${eventDate} en ${venueCity} está confirmada y bloqueada en nuestra agenda. Entra y firma tu contrato digital de servicios artísticos.`
+    ? isClientContract
+      ? `Tu fecha para el ${eventDate} en ${venueCity} está confirmada y bloqueada en nuestra agenda. Consulta los detalles técnicos y comerciales de tu evento.`
+      : `Tu fecha para el ${eventDate} en ${venueCity} está confirmada y bloqueada en nuestra agenda. Entra y firma tu contrato digital de servicios artísticos.`
     : `Show de Pop Rock en Vivo para el ${eventDate} en ${venueCity}. Revisa tu propuesta formal personalizada y asegura tu fecha.`
 
   const ogDescription = isConfirmed
-    ? "Tu fecha ha quedado oficialmente bloqueada en nuestra agenda. Entra y firma digitalmente tu contrato en nuestro portal."
+    ? isClientContract
+      ? "Tu fecha ha quedado oficialmente bloqueada en nuestra agenda. Consulta la ficha técnica y propuesta comercial en nuestro portal."
+      : "Tu fecha ha quedado oficialmente bloqueada en nuestra agenda. Entra y firma digitalmente tu contrato en nuestro portal."
     : "Revisa tu propuesta formal personalizada y confirma tu fecha directamente en nuestro portal digital."
 
   const ogImageUrl = isConfirmed
@@ -202,9 +210,12 @@ export default async function StatusDetailPage({ params }: { params: Promise<{ i
     where: { id: "vendetta_config" }
   })
 
+  const isClientContract = Boolean(mainBooking.clientProvidesContract || mainBooking.event?.clientProvidesContract)
   const pdfToken = generateResourceToken(mainBooking.id)
   const downloadQuoteUrl = `/api/admin/contract/${mainBooking.id}?token=${pdfToken}&type=quote`
-  const downloadContractUrl = `/api/admin/contract/${mainBooking.id}?token=${pdfToken}`
+  const downloadContractUrl = isClientContract
+    ? undefined
+    : `/api/admin/contract/${mainBooking.id}?token=${pdfToken}`
 
   return (
     <PremiumClientQuoteView

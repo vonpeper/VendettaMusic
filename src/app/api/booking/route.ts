@@ -327,6 +327,17 @@ export async function PATCH(req: NextRequest) {
           quoteCreated = true
         }
 
+        const lineItems = await db.bookingLineItem.findMany({ where: { bookingRequestId: booking.id } })
+        const lineItemsTotal = lineItems.reduce((acc, it) => acc + (it.lineTotal || (it.quantity * it.unitCost) || 0), 0)
+        const financials = computeCanonicalFinancials({
+          baseAmount: booking.baseAmount,
+          viaticosAmount: booking.viaticosAmount || 0,
+          additionalItemsTotal: lineItemsTotal,
+          discountAmount: booking.discountAmount || 0,
+          invoice: Boolean(booking.invoice),
+          depositAmount: booking.depositAmount ?? 0,
+        })
+
         // 4. Crear Event automáticamente
         const event = await db.event.create({
           data: {
@@ -335,9 +346,9 @@ export async function PATCH(req: NextRequest) {
             guestCount:       booking.guestCount,
             performanceStart: booking.startTime,
             performanceEnd:   booking.endTime,
-            amount:           booking.baseAmount,
-            deposit:          booking.depositAmount,
-            balance:          booking.baseAmount - booking.depositAmount,
+            amount:           financials.subtotal,
+            deposit:          financials.deposit,
+            balance:          financials.balance,
             depositMethod:    booking.paymentMethod,
             status:           "agendado",
             venueType:        booking.venueType,
@@ -347,9 +358,12 @@ export async function PATCH(req: NextRequest) {
             locationId:       locationId,
             isPublic:         booking.isPublic,
             clientProvidesAudio: booking.clientProvidesAudio,
+            clientProvidesContract: booking.clientProvidesContract,
             musicianNotes:    adminNote || booking.adminNote || null,
-            invoice:          booking.invoice,
-            ivaAmount:        booking.invoice ? Math.round((booking.baseAmount + (booking.viaticosAmount || 0)) * 0.16 * 100) / 100 : 0,
+            invoice:          financials.invoice,
+            ivaAmount:        financials.ivaAmount,
+            totalWithTax:     financials.totalWithTax,
+            totalIncome:      financials.totalWithTax,
             source:           "funnel"
           }
         })
@@ -440,6 +454,12 @@ export async function PATCH(req: NextRequest) {
         }).catch(e => console.error("Error notificado cliente closure:", e))
       }
 
+      revalidateEventRoutes({
+        bookingId: booking.id,
+        shortId: booking.shortId,
+        eventId: eventId as string,
+      })
+
       return NextResponse.json({ success: true, eventId: eventId })
     }
 
@@ -467,6 +487,11 @@ export async function PATCH(req: NextRequest) {
           data: { status: "cancelado", googleCalendarId: null }
         })
       }
+      revalidateEventRoutes({
+        bookingId: booking.id,
+        shortId: booking.shortId,
+        eventId: booking.eventId,
+      })
       return NextResponse.json({ success: true })
     }
 
@@ -525,6 +550,7 @@ export async function PUT(req: NextRequest) {
     if (updates.requestedDate) dataToUpdate.requestedDate = new Date(`${updates.requestedDate}T12:00:00`)
     if (updates.isPublic !== undefined) dataToUpdate.isPublic = Boolean(updates.isPublic)
     if (updates.clientProvidesAudio !== undefined) dataToUpdate.clientProvidesAudio = Boolean(updates.clientProvidesAudio)
+    if (updates.clientProvidesContract !== undefined) dataToUpdate.clientProvidesContract = Boolean(updates.clientProvidesContract)
     if (updates.startTime)     dataToUpdate.startTime     = updates.startTime
     if (updates.endTime)       dataToUpdate.endTime       = updates.endTime
     if (updates.baseAmount !== undefined && updates.baseAmount !== null && updates.baseAmount !== "") {

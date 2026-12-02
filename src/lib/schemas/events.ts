@@ -52,6 +52,8 @@ export const saveUnifiedEventQuoteSchema = z.object({
     order: z.number().int().default(0)
   })).default([]),
   invoice: z.boolean().default(false),
+  clientProvidesAudio: z.boolean().default(false),
+  clientProvidesContract: z.boolean().default(false),
   depositAmount: z.number().min(0).nullable().optional(),
   originInquiryId: z.string().nullable().optional(),
 })

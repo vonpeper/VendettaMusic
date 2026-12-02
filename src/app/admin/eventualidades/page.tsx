@@ -3,73 +3,127 @@ import { db } from "@/lib/db"
 import { BandEventsClient } from "@/components/admin/BandEventsClient"
 import { Button } from "@/components/ui/button"
 import { autoCompleteConcludedEvents } from "@/lib/events-automation"
+import {
+  getMexicoCalendarParts,
+  getMexicoTodayBounds,
+  isConfirmedOrScheduledEventStatus,
+  resolveEventFinancialSummary,
+} from "@/lib/financial-helpers"
 import { Download } from "lucide-react"
 
 export default async function EventualidadesPage() {
   // Reconciliar eventos pasados de forma transparente
   await autoCompleteConcludedEvents()
 
-  // Fetch from the NEW consolidated table
-  const newEvents = await db.event.findMany({
-    orderBy: { date: "desc" },
-    include: { 
-      location: true, 
-      client: { include: { user: true } },
-      bookingRequest: {
-        select: {
-          viaticosAmount: true,
-          baseAmount: true
+  // Fetch de eventos maestros + solicitudes con anticipo pagado que aún no tengan Event vinculado
+  const [newEvents, paidUnlinkedBookings, legacyEvents] = await Promise.all([
+    db.event.findMany({
+      orderBy: { date: "desc" },
+      include: { 
+        location: true, 
+        client: { include: { user: true } },
+        payments: true,
+        bookingRequest: {
+          include: {
+            lineItems: true,
+            payments: true,
+          }
         }
       }
-    }
-  })
+    }),
+    db.bookingRequest.findMany({
+      where: {
+        eventId: null,
+        status: { notIn: ["cancelado", "cancelled", "discarded", "EXPIRED", "expirado"] },
+        OR: [
+          { paymentStatus: "paid", depositAmount: { gt: 0 } },
+          { payments: { some: { status: { in: ["completed", "paid"] } } } }
+        ]
+      },
+      orderBy: { requestedDate: "desc" },
+      include: {
+        client: { include: { user: true } },
+        lineItems: true,
+        payments: true,
+      }
+    }),
+    db.bandEvent.findMany({
+      orderBy: [{ eventYear: "desc" }, { eventDate: "desc" }]
+    })
+  ])
 
-  const months = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"]
-
-  // Map to the common UI structure
   const mappedNew = newEvents.map(e => {
-    const viaticos = Number(e.bookingRequest?.viaticosAmount || 0)
-    const rawAmount = Number(e.amount || 0)
-    // El ingreso base neto de la presentación excluyendo viáticos
-    const baseIncome = Math.max(0, rawAmount - viaticos)
-    const ivaAmount = Number(e.ivaAmount || 0)
-    // El total real cobrado incluyendo IVA
-    const totalIncome = (e.totalWithTax && Number(e.totalWithTax) > 0)
-      ? Number(e.totalWithTax)
-      : (e.totalIncome && Number(e.totalIncome) > 0)
-      ? Number(e.totalIncome)
-      : (rawAmount + ivaAmount)
+    const fin = resolveEventFinancialSummary(e)
+    const cal = getMexicoCalendarParts(e.date)
 
     return {
       id: e.id,
+      bookingId: e.bookingRequest?.id || null,
+      shortId: e.bookingRequest?.shortId || null,
       eventDate: e.date,
-      eventMonth: months[e.date.getUTCMonth()].trim(), 
-      eventYear: e.date.getUTCFullYear(),
-      clientName: (e.customName || e.client?.user?.name || "Sin Nombre").trim(),
-      baseIncome,
-      viaticos,
-      ivaAmount,
-      totalIncome,
-      deposit: Number(e.deposit || 0),
-      balance: Number(e.balance || 0),
+      eventMonth: cal.monthName,
+      eventYear: cal.year,
+      clientName: (e.customName || e.bookingRequest?.clientName || e.client?.user?.name || "Sin Nombre").trim(),
+      baseIncome: fin.baseIncome,
+      viaticos: fin.viaticos,
+      ivaAmount: fin.ivaAmount,
+      totalIncome: fin.totalIncome,
+      deposit: fin.deposit,
+      balance: fin.balance,
       eventType: e.ceremonyType || "show",
       status: e.status,
-      location: e.location?.name || e.mapsLink || null,
-      paymentMethod: e.paymentMethod || e.depositMethod,
-      paymentRef: e.paymentRef,
-      invoice: e.invoice,
-      notes: e.musicianNotes,
+      location: e.location?.name || e.bookingRequest?.address || e.mapsLink || null,
+      paymentMethod: e.paymentMethod || e.depositMethod || e.bookingRequest?.paymentMethod || null,
+      paymentRef: e.paymentRef || e.bookingRequest?.paymentRef || null,
+      invoice: fin.invoice,
+      notes: e.musicianNotes || e.bookingRequest?.adminNote || null,
       source: e.source || "manual",
       isNewModel: true
     }
   })
 
-  const legacyEvents = await db.bandEvent.findMany({
-    orderBy: [{ eventYear: "desc" }, { eventDate: "desc" }]
+  // Solicitudes con anticipo cobrado cuyo estatus aún no generó Event en agenda
+  const mappedPaidBookings = paidUnlinkedBookings.map(b => {
+    const fin = resolveEventFinancialSummary({
+      amount: b.baseAmount,
+      invoice: b.invoice,
+      status: b.status,
+      payments: b.payments,
+      bookingRequest: b,
+    })
+    const cal = getMexicoCalendarParts(b.requestedDate)
+
+    return {
+      id: `booking-${b.id}`,
+      bookingId: b.id,
+      shortId: b.shortId || null,
+      eventDate: b.requestedDate,
+      eventMonth: cal.monthName,
+      eventYear: cal.year,
+      clientName: (b.customName || b.clientName || b.client?.user?.name || "Sin Nombre").trim(),
+      baseIncome: fin.baseIncome,
+      viaticos: fin.viaticos,
+      ivaAmount: fin.ivaAmount,
+      totalIncome: fin.totalIncome,
+      deposit: fin.deposit,
+      balance: fin.balance,
+      eventType: b.ceremonyType || b.venueType || "show",
+      status: "agendado",
+      location: b.address || b.city || null,
+      paymentMethod: b.paymentMethod || null,
+      paymentRef: b.paymentRef || null,
+      invoice: fin.invoice,
+      notes: b.adminNote || null,
+      source: b.source || "manual",
+      isNewModel: false,
+      isUnlinkedBooking: true,
+    }
   })
 
   const mappedLegacy = legacyEvents.map(e => ({
     id: e.id,
+    bookingId: null,
+    shortId: null,
     eventDate: e.eventDate,
     eventMonth: e.eventMonth.trim(),
     eventYear: e.eventYear,
@@ -91,29 +145,29 @@ export default async function EventualidadesPage() {
     isNewModel: false
   }))
 
-  const allEventsRaw = [...mappedNew, ...mappedLegacy].sort((a,b) => {
+  const allEventsRaw = [...mappedNew, ...mappedPaidBookings, ...mappedLegacy].sort((a,b) => {
     return new Date(b.eventDate).getTime() - new Date(a.eventDate).getTime()
   })
 
   // 🛡️ SERIALIZACIÓN SEGURA: Convertir a POJOs puros para evitar errores de hidratación/Turbopack con objetos Date
   const allEvents = JSON.parse(JSON.stringify(allEventsRaw))
 
-  // Calcular anticipos bancarios reales (agendados/confirmados de eventos próximos que aún no suceden, hasta que pasen a completado)
-  const now = new Date()
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const upcomingRealEvents = newEvents.filter(e => {
-    if (e.status !== "agendado" && e.status !== "confirmed") return false
-    return new Date(e.date) >= startOfToday
+  // Calcular anticipos bancarios reales en hora de México (eventos próximos aún no concluidos)
+  const { startOfTodayMX } = getMexicoTodayBounds()
+  const upcomingAnticiposCandidates = [...mappedNew, ...mappedPaidBookings].filter(e => {
+    if (!isConfirmedOrScheduledEventStatus(e.status)) return false
+    if (e.deposit <= 0) return false
+    return new Date(e.eventDate) >= startOfTodayMX
   })
-  const currentAnticipos = upcomingRealEvents.reduce((acc, e) => acc + (e.deposit || 0), 0)
+  const currentAnticipos = upcomingAnticiposCandidates.reduce((acc, e) => acc + e.deposit, 0)
 
-  const anticiposList = upcomingRealEvents
-    .filter(e => (e.deposit || 0) > 0)
+  const anticiposList = upcomingAnticiposCandidates
     .map(e => ({
       id: e.id,
-      clientName: e.customName || e.client?.user?.name || "Sin nombre",
-      date: e.date,
-      amount: e.deposit || 0
+      bookingId: e.bookingId,
+      clientName: e.clientName || "Sin nombre",
+      date: e.eventDate,
+      amount: e.deposit
     }))
 
   return (

@@ -401,7 +401,7 @@ function ContratosGrid({
                              {(() => {
                               const lineItemsTotal = ((c as any).lineItems || []).reduce((acc: number, it: any) => acc + Number(it.lineTotal || (it.quantity * it.unitCost) || 0), 0)
                               const subtotal = Math.max(0, Number(c.baseAmount || 0) + Number(c.viaticosAmount || 0) + lineItemsTotal - Number(c.discountAmount || 0))
-                              const ivaAmt = (c.event?.invoice || c.invoice) ? (c.event?.ivaAmount || Math.round(subtotal * 0.16 * 100) / 100) : 0
+                              const ivaAmt = (c.event?.invoice || c.invoice) ? Math.round(subtotal * 0.16 * 100) / 100 : 0
                               return MXN(subtotal + ivaAmt)
                              })()}
                           </div>

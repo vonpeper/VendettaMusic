@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import { sendWhatsApp } from "@/lib/notifications/whatsapp"
 import { generateUniqueShortId } from "@/lib/folios"
 import { parseTemplate, TEMPLATE_INQUIRY_RECEIPT } from "@/lib/notifications/templates"
+import { calcularViaticos } from "@/lib/viaticos"
 
 export interface SubmitPublicQuoteInput {
   nombre: string
@@ -256,7 +257,32 @@ export async function submitPublicQuoteAction(
       inquiryId = createdInq.id
     }
 
-    // 4. Crear BookingRequest en estado pendiente_aprobacion (CERO PRECIOS INICIALES)
+    // 4. Resolver viáticos vía Google Maps (usar los calculados para 2 camionetas o fallback)
+    let finalViaticosAmount = 0
+    let finalDistanceKm = 0
+    let finalTollCost = 0
+    let finalFuelCost = 0
+    let finalIsOutside = false
+    let finalLabel = "Zona Local Base ($0 viáticos)"
+
+    const rawViaticos = input.viaticos as any
+    if (rawViaticos && typeof rawViaticos.amount === "number") {
+      finalViaticosAmount = rawViaticos.amount
+      finalDistanceKm = rawViaticos.distanceKm || 0
+      finalTollCost = rawViaticos.tollCost || 0
+      finalFuelCost = rawViaticos.fuelCost || 0
+      finalIsOutside = rawViaticos.isOutsideZone ?? (finalViaticosAmount > 0 || finalDistanceKm > 25)
+      finalLabel = finalIsOutside
+        ? (rawViaticos.requiresManualQuote ? "Logística Extendida (>250 km)" : `Foráneo (${finalDistanceKm.toFixed(0)} km - Google Maps)`)
+        : "Zona Local Base ($0 viáticos)"
+    } else {
+      const viaticosRes = calcularViaticos(municipio, estado)
+      finalViaticosAmount = viaticosRes.amount
+      finalIsOutside = viaticosRes.isOutsideZone
+      finalLabel = viaticosRes.label
+    }
+
+    // 5. Crear BookingRequest en estado pendiente_aprobacion
     const pkgLabel = input.paquete ? `Show Vendetta - ${input.paquete}` : "Show Vendetta (Por definir)"
     const booking = await db.bookingRequest.create({
       data: {
@@ -279,11 +305,11 @@ export async function submitPublicQuoteAction(
         mapsLink: input.mapsLink?.trim() || (input.lugarEvento?.trim().includes("http") ? input.lugarEvento.trim() : null),
         baseAmount: 0,
         depositAmount: 0,
-        viaticosAmount: 0,
+        viaticosAmount: finalViaticosAmount,
         discountAmount: 0,
         paymentMethod: "transferencia",
         paymentStatus: "pending",
-        adminNote: `🚨 Nueva solicitud de cotización [${shortId}]. Pendiente de aprobación técnica y definición de precio por el administrador.${input.paquete ? ` Formato solicitado: ${input.paquete}.` : ""}${input.notas?.trim() ? ` Notas: ${input.notas.trim()}` : ""}`,
+        adminNote: `🚨 Nueva solicitud de cotización [${shortId}]. Pendiente de aprobación técnica y definición de precio por el administrador.${finalIsOutside ? `\n🚗 Logística: ${finalLabel} con viáticos calculados de $${finalViaticosAmount.toLocaleString("es-MX")} MXN (2 camionetas: casetas $${finalTollCost} + gasolina $${finalFuelCost}).` : "\n✅ Logística: Zona local base ($0 viáticos)."}${input.paquete ? ` Formato solicitado: ${input.paquete}.` : ""}${input.notas?.trim() ? ` Notas: ${input.notas.trim()}` : ""}`,
         musicianNotes: input.notas?.trim() || null,
         status: "pendiente_aprobacion",
         source: "cotizador_web"
@@ -323,6 +349,7 @@ export async function submitPublicQuoteAction(
 *WhatsApp:* ${cleanPhone}
 *Fecha:* ${fechaFormateada} (${horario})
 *Lugar:* ${municipio}, ${estado}${input.lugarEvento?.trim() ? ` (${input.lugarEvento.trim()})` : ""}${booking.mapsLink ? `\n*Maps:* ${booking.mapsLink}` : ""}
+*Logística:* ${finalIsOutside ? `🚗 Foráneo / ${finalLabel} (Viáticos est: $${finalViaticosAmount.toLocaleString("es-MX")} MXN)` : "✅ Zona Local Base ($0 viáticos)"}
 *Aforo:* ${aforo} pax
 *Motivo:* ${tipoEvento}${input.paquete ? `\n*Formato:* ${input.paquete}` : ""}${input.notas?.trim() ? `\n*Notas:* ${input.notas.trim()}` : ""}
 👉 *Revisar y Aprobar:* https://vendetta.mx/admin/ventas/${booking.id}`

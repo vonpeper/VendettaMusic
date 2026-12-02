@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label"
 import { WhatsAppIcon } from "@/components/ui/WhatsAppIcon"
 import { submitPublicQuoteAction, saveQuoteDraftAction } from "@/actions/quote-direct"
 import { ESTADOS_MUNICIPIOS } from "@/lib/municipios"
+import { isLocalCity } from "@/lib/viaticos"
 import { toast } from "sonner"
 import {
   User,
@@ -22,7 +23,9 @@ import {
   ArrowRight,
   PartyPopper,
   Clock,
-  AlertCircle
+  AlertCircle,
+  AlertTriangle,
+  Car
 } from "lucide-react"
 import {
   Dialog,
@@ -42,12 +45,12 @@ interface DirectQuoteFormProps {
 }
 
 const MOTIVOS_FESTEJO = [
+  "Corporativo",
+  "Cumpleaños",
+  "Fiesta Privada",
+  "Happening",
   "Boda",
   "XV Años",
-  "Cumpleaños",
-  "Corporativo",
-  "Graduación",
-  "Fiesta Privada",
   "Otro"
 ]
 
@@ -69,6 +72,13 @@ const ESTADOS_DISPONIBLES = [
   "Tlaxcala",
   "Otro"
 ]
+
+const MXN = (v: number) =>
+  new Intl.NumberFormat("es-MX", {
+    style: "currency",
+    currency: "MXN",
+    maximumFractionDigits: 0,
+  }).format(v)
 
 export function DirectQuoteForm({
   adminWhatsapp,
@@ -126,7 +136,7 @@ export function DirectQuoteForm({
       const match = MOTIVOS_FESTEJO.find(m => m.toLowerCase() === initialMotivo.toLowerCase())
       if (match) return match
     }
-    return "Boda"
+    return "Corporativo"
   })
 
   // Sincronizar si cambian los props dinámicamente
@@ -171,6 +181,69 @@ export function DirectQuoteForm({
 
   // Es municipio personalizado si se elige 'Otro municipio...' o estado 'Otro'
   const isCustomMuni = selectedMunicipio === "Otro municipio / cotización manual" || selectedEstado === "Otro"
+
+  // Estado de viáticos calculados vía Google Maps para 2 camionetas SUV (Gasolina + Casetas)
+  const [viaticos, setViaticos] = useState<{
+    amount: number
+    tollCost: number
+    fuelCost: number
+    isOutsideZone: boolean
+    distanceKm: number
+    requiresManualQuote: boolean
+    description?: string
+  } | null>(null)
+  const [loadingViaticos, setLoadingViaticos] = useState(false)
+
+  // Consulta automática de viáticos vía Google Maps (/api/viaticos) para 2 camionetas
+  useEffect(() => {
+    const finalMunicipio = isCustomMuni ? customMunicipio.trim() : selectedMunicipio.trim()
+    if (!finalMunicipio || finalMunicipio.length < 2 || finalMunicipio.includes("cotización manual")) {
+      setViaticos(null)
+      return
+    }
+
+    let isMounted = true
+    const fetchViaticos = async () => {
+      setLoadingViaticos(true)
+      try {
+        const destination = `${finalMunicipio}, ${selectedEstado}`
+        const resp = await fetch(`/api/viaticos?destination=${encodeURIComponent(destination)}`)
+        const data = await resp.json()
+
+        if (!isMounted) return
+
+        if (resp.ok && !data.error) {
+          setViaticos({
+            amount: data.viaticosAmount || 0,
+            tollCost: data.tollCost || 0,
+            fuelCost: data.fuelCost || 0,
+            isOutsideZone: data.isOutsideZone ?? (data.viaticosAmount > 0 || data.distanceKm > 25),
+            distanceKm: data.distanceKm || 0,
+            requiresManualQuote: !!data.requiresManualQuote,
+            description: data.description,
+          })
+        } else {
+          setViaticos(null)
+        }
+      } catch (err) {
+        if (isMounted) {
+          console.warn("Error calculando viáticos vía Google Maps:", err)
+          setViaticos(null)
+        }
+      } finally {
+        if (isMounted) setLoadingViaticos(false)
+      }
+    }
+
+    const timer = setTimeout(() => {
+      fetchViaticos()
+    }, 350)
+
+    return () => {
+      isMounted = false
+      clearTimeout(timer)
+    }
+  }, [selectedMunicipio, customMunicipio, selectedEstado, isCustomMuni])
 
   const handleEstadoChange = (newEstado: string) => {
     setSelectedEstado(newEstado)
@@ -294,7 +367,14 @@ export function DirectQuoteForm({
         lugarEvento,
         mapsLink,
         paquete: pkgLabel,
-        inquiryId
+        inquiryId,
+        viaticos: viaticos ? {
+          amount: viaticos.amount,
+          tollCost: viaticos.tollCost,
+          fuelCost: viaticos.fuelCost,
+          distanceKm: viaticos.distanceKm,
+          requiresManualQuote: viaticos.requiresManualQuote
+        } : undefined
       })
 
       if (res.success && res.shortId) {
@@ -526,6 +606,90 @@ export function DirectQuoteForm({
                 onChange={(e) => setLugarReferencia(e.target.value)}
                 className="bg-black/50 border-white/15 text-white placeholder:text-gray-500 rounded-xl h-12 focus:border-[#f59e0b] focus:ring-[#f59e0b]/20 text-sm"
               />
+            </div>
+
+            {/* Resultado dinámico del Cálculo de Viáticos vía Google Maps (2 camionetas) */}
+            <div className="mt-1">
+              {loadingViaticos ? (
+                <div className="flex items-center gap-2 p-3.5 rounded-xl bg-white/5 border border-white/10 text-xs text-gray-300">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#FF5A5F]" />
+                  <span>Calculando ruta y viáticos vía Google Maps para {isCustomMuni ? customMunicipio || "tu destino" : selectedMunicipio}...</span>
+                </div>
+              ) : viaticos ? (
+                <div
+                  className={`p-4 rounded-xl border transition-all ${
+                    !viaticos.isOutsideZone || viaticos.amount === 0
+                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                      : viaticos.requiresManualQuote
+                      ? "bg-amber-500/10 border-amber-500/30 text-amber-300"
+                      : "bg-[#6F0D2B]/20 border-[#FF5A5F]/40 text-gray-200"
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <Car className="w-4 h-4 text-[#FF5A5F] shrink-0 mt-0.5" />
+                    <div className="space-y-1.5 w-full">
+                      {!viaticos.isOutsideZone || viaticos.amount === 0 ? (
+                        <div>
+                          <span className="font-bold text-sm text-emerald-200">
+                            ✅ Zona Local (Toluca, Metepec, Lerma y alrededores) — Sin costo de viáticos ($0 MXN)
+                          </span>
+                          <p className="text-xs text-emerald-300/80 mt-0.5">
+                            Tu evento está dentro de nuestra zona de cobertura base. Cero cobro de viáticos.
+                          </p>
+                        </div>
+                      ) : viaticos.requiresManualQuote ? (
+                        <div>
+                          <span className="font-bold text-sm text-amber-200">
+                            📍 Límite de Rango Operativo (&gt;250 km) — Logística Especial
+                          </span>
+                          <p className="text-xs text-amber-300/90 mt-1 leading-relaxed">
+                            Este destino excede nuestro radio prudente de cobertura directa (~250 km desde Metepec). La propuesta queda sujeta a revisión logística especial y disponibilidad de agenda de gira.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                            <span className="font-bold text-sm text-white">
+                              Total de Viáticos:
+                            </span>
+                            <span className="text-base sm:text-lg font-black text-[#FF5A5F]">
+                              {MXN(viaticos.amount)} MXN
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 pt-0.5">
+                            <div className="p-2.5 rounded-xl bg-black/50 border border-white/10">
+                              <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block">
+                                Casetas
+                              </span>
+                              <p className="text-xs sm:text-sm text-emerald-400 font-bold mt-0.5">
+                                {MXN(viaticos.tollCost)} MXN
+                              </p>
+                            </div>
+
+                            <div className="p-2.5 rounded-xl bg-black/50 border border-white/10">
+                              <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block">
+                                Traslado
+                              </span>
+                              <p className="text-xs sm:text-sm text-amber-400 font-bold mt-0.5">
+                                {MXN(viaticos.fuelCost)} MXN
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Nota oficial de viáticos */}
+              <div className="mt-2 p-3 rounded-xl bg-white/[0.03] border border-white/10 text-xs text-gray-300 flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-[#f59e0b] shrink-0 mt-0.5" />
+                <div className="leading-relaxed text-[11px] text-gray-300">
+                  <span className="font-bold text-[#f59e0b]">Nota de Viáticos:</span> Cubre casetas y traslado ida y vuelta únicamente. No incluye alimentos ni planta de luz.
+                </div>
+              </div>
             </div>
           </div>
 

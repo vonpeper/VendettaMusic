@@ -67,6 +67,7 @@ export interface FunnelData {
   shortId:     string
   isPublic?:   boolean
   clientProvidesAudio?: boolean
+  clientProvidesContract?: boolean
   invoice?:             boolean
   vehicleType?:         string
 }

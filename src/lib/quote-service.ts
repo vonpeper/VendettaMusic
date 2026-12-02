@@ -46,6 +46,8 @@ export interface CreateQuoteInput {
     order?: number
   }>
   invoice?: boolean
+  clientProvidesAudio?: boolean
+  clientProvidesContract?: boolean
   depositAmount?: number | null
   paymentMethod?: string | null
   originInquiryId?: string | null
@@ -145,6 +147,8 @@ export async function createUnifiedQuote(
         totalIncome: 0,
         invoice: Boolean(input.invoice),
         isPublic: Boolean(input.isPublic),
+        clientProvidesAudio: Boolean(input.clientProvidesAudio),
+        clientProvidesContract: Boolean(input.clientProvidesContract),
         status: quoteStatus === "completado" ? "completado" : "agendado",
         mapsLink: input.mapsLink || null,
         source: "admin"
@@ -181,6 +185,8 @@ export async function createUnifiedQuote(
         clientId: finalClientId || null,
         customName: input.customName || null,
         isPublic: Boolean(input.isPublic),
+        clientProvidesAudio: Boolean(input.clientProvidesAudio),
+        clientProvidesContract: Boolean(input.clientProvidesContract),
         ceremonyType: input.ceremonyType || "",
         requestedDate: dateObj,
         startTime: input.startTime || "",
@@ -276,7 +282,8 @@ export async function convertQuoteToEvent(
   bookingId: string
 ) {
   const booking = await tx.bookingRequest.findUnique({
-    where: { id: bookingId }
+    where: { id: bookingId },
+    include: { lineItems: true }
   })
 
   if (!booking) {
@@ -294,7 +301,11 @@ export async function convertQuoteToEvent(
   }
 
   // Crear nuevo Evento
-  const subtotal = Math.max(0, (booking.baseAmount || 0) + (booking.viaticosAmount || 0) - (booking.discountAmount || 0))
+  const lineItemsTotal = (booking.lineItems || []).reduce(
+    (acc, it) => acc + Number(it.lineTotal || (it.quantity * it.unitCost) || 0),
+    0
+  )
+  const subtotal = Math.max(0, (booking.baseAmount || 0) + (booking.viaticosAmount || 0) + lineItemsTotal - (booking.discountAmount || 0))
   const ivaAmount = booking.invoice ? Math.round(subtotal * 0.16 * 100) / 100 : 0
   const totalWithTax = subtotal + ivaAmount
   const deposit = Number(booking.depositAmount || 0)
@@ -324,6 +335,8 @@ export async function convertQuoteToEvent(
       invoice: booking.invoice,
       status: "agendado",
       isPublic: Boolean(booking.isPublic),
+      clientProvidesAudio: Boolean(booking.clientProvidesAudio),
+      clientProvidesContract: Boolean(booking.clientProvidesContract),
       source: booking.source || "admin"
     }
   })

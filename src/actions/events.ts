@@ -87,6 +87,8 @@ export async function updateEventAction(id: string, _prev: unknown, formData: Fo
         musicianNotes: (data.musicianNotes as string) || null,
         customName: (data.customName as string) || null,
         isPublic: data.isPublic === "on" || data.isPublic === "true",
+        clientProvidesAudio: data.clientProvidesAudio === "on" || data.clientProvidesAudio === "true",
+        clientProvidesContract: data.clientProvidesContract === "on" || data.clientProvidesContract === "true",
         mapsLink: (data.mapsLink as string) || null,
         source: (data.source as string) || "manual",
         bitacora: (data.bitacora as string) || null,
@@ -171,6 +173,7 @@ export async function updateEventAction(id: string, _prev: unknown, formData: Fo
           hasPista: data.hasPista === "on" || data.hasPista === "true",
           hasRobot: data.hasRobot === "on" || data.hasRobot === "true",
           clientProvidesAudio: data.clientProvidesAudio === "on" || data.clientProvidesAudio === "true",
+          clientProvidesContract: data.clientProvidesContract === "on" || data.clientProvidesContract === "true",
           originalPrice: data.originalPrice ? parseFloat(data.originalPrice as string) : undefined,
           discountAmount: data.discountAmount ? parseFloat(data.discountAmount as string) : undefined,
           isPublic: data.isPublic === "on" || data.isPublic === "true",
@@ -437,6 +440,8 @@ export async function createEventAction(_prev: unknown, formData: FormData) {
         depositMethod: (data.depositMethod as string) || null,
         customName: (data.customName as string) || null,
         isPublic: data.isPublic === "on" || data.isPublic === "true",
+        clientProvidesAudio: data.clientProvidesAudio === "on" || data.clientProvidesAudio === "true",
+        clientProvidesContract: data.clientProvidesContract === "on" || data.clientProvidesContract === "true",
         mapsLink: (data.mapsLink as string) || null,
         source: (data.source as string) || "manual",
         bitacora: (data.bitacora as string) || null,
@@ -541,6 +546,7 @@ export async function createEventAction(_prev: unknown, formData: FormData) {
           hasPista: data.hasPista === "on" || data.hasPista === "true",
           hasRobot: data.hasRobot === "on" || data.hasRobot === "true",
           clientProvidesAudio: data.clientProvidesAudio === "on" || data.clientProvidesAudio === "true",
+          clientProvidesContract: data.clientProvidesContract === "on" || data.clientProvidesContract === "true",
           originalPrice: data.originalPrice ? parseFloat(data.originalPrice as string) : 0,
           discountAmount: data.discountAmount ? parseFloat(data.discountAmount as string) : 0,
           arrivalTime: (data.arrivalTime as string) || null,
@@ -591,6 +597,7 @@ export async function createEventAction(_prev: unknown, formData: FormData) {
           hasPista: data.hasPista === "on" || data.hasPista === "true",
           hasRobot: data.hasRobot === "on" || data.hasRobot === "true",
           clientProvidesAudio: data.clientProvidesAudio === "on" || data.clientProvidesAudio === "true",
+          clientProvidesContract: data.clientProvidesContract === "on" || data.clientProvidesContract === "true",
           originalPrice: data.originalPrice ? parseFloat(data.originalPrice as string) : 0,
           discountAmount: data.discountAmount ? parseFloat(data.discountAmount as string) : 0,
           arrivalTime: (data.arrivalTime as string) || null,
@@ -838,6 +845,7 @@ export async function updateEventStatusAction(id: string, newStatus: string) {
 
     revalidatePath("/admin/eventualidades")
     revalidatePath("/admin/eventos")
+    revalidatePath("/admin/finanzas")
     revalidatePath("/admin/ventas")
     revalidatePath("/admin")
     revalidatePath("/agenda")
@@ -1041,6 +1049,8 @@ export async function saveUnifiedEventQuoteAction(rawPayload: unknown) {
               clientId: finalClientId || null,
               customName: val.customName.trim(),
               isPublic: Boolean(val.isPublic),
+              clientProvidesAudio: Boolean(val.clientProvidesAudio),
+              clientProvidesContract: Boolean(val.clientProvidesContract),
               ceremonyType: val.ceremonyType || "boda",
               requestedDate: dateObj,
               startTime: normStart,
@@ -1096,6 +1106,8 @@ export async function saveUnifiedEventQuoteAction(rawPayload: unknown) {
             data: {
               customName: val.customName.trim(),
               isPublic: Boolean(val.isPublic),
+              clientProvidesAudio: Boolean(val.clientProvidesAudio),
+              clientProvidesContract: Boolean(val.clientProvidesContract),
               ceremonyType: val.ceremonyType || "boda",
               date: dateObj,
               startTime: normStart,
@@ -1127,6 +1139,8 @@ export async function saveUnifiedEventQuoteAction(rawPayload: unknown) {
             data: {
               customName: val.customName.trim(),
               isPublic: Boolean(val.isPublic),
+              clientProvidesAudio: Boolean(val.clientProvidesAudio),
+              clientProvidesContract: Boolean(val.clientProvidesContract),
               ceremonyType: val.ceremonyType || "boda",
               date: dateObj,
               startTime: normStart,
@@ -1209,6 +1223,8 @@ export async function saveUnifiedEventQuoteAction(rawPayload: unknown) {
             discountAmount: val.discountAmount,
             additionalItems: val.additionalItems,
             invoice: val.invoice,
+            clientProvidesAudio: val.clientProvidesAudio,
+            clientProvidesContract: val.clientProvidesContract,
             depositAmount: val.depositAmount,
             originInquiryId: val.originInquiryId,
           })
@@ -1253,6 +1269,8 @@ export async function saveUnifiedEventQuoteAction(rawPayload: unknown) {
             discountAmount: val.discountAmount,
             additionalItems: val.additionalItems,
             invoice: val.invoice,
+            clientProvidesAudio: val.clientProvidesAudio,
+            clientProvidesContract: val.clientProvidesContract,
             depositAmount: val.depositAmount,
             originInquiryId: i === 0 ? val.originInquiryId : null,
           })

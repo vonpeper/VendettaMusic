@@ -98,12 +98,35 @@ export function PremiumClientQuoteView({
   const isAgendado = booking.status === "agendado" || booking.status === "completado"
   const isCancelado = booking.status === "cancelado"
   const isPendiente = booking.status === "pendiente" || !booking.status
-  const isSigned = Boolean(
+  const isClientAudio = Boolean(booking.clientProvidesAudio || booking.event?.clientProvidesAudio)
+  const isClientContract = Boolean(booking.clientProvidesContract || booking.event?.clientProvidesContract)
+  const isFestivalVenue =
+    booking.venueType?.toLowerCase() === "festival" ||
+    booking.ceremonyType?.toLowerCase() === "festival"
+  const isSigned = !isClientContract && Boolean(
     booking.clientSignature ||
     booking.signedAt ||
     (booking.event?.contracts?.some((c: any) => c.status === "signed"))
   )
   const signedAt = booking.signedAt || (booking.event?.contracts?.find((c: any) => c.status === "signed")?.signedAt)
+
+  const effectiveBandHours = (() => {
+    const explicitHours = Number(booking.bandHours || booking.event?.bandHours || 0)
+    if (explicitHours > 0) return explicitHours
+    if (booking.startTime && booking.endTime) {
+      const [sH, sM] = String(booking.startTime).split(":").map(Number)
+      const [eH, eM] = String(booking.endTime).split(":").map(Number)
+      if (!isNaN(sH) && !isNaN(eH)) {
+        let diff = (eH * 60 + (eM || 0)) - (sH * 60 + (sM || 0))
+        if (diff < 0) diff += 24 * 60
+        if (diff > 0) return Math.round((diff / 60) * 10) / 10
+      }
+    }
+    return 0
+  })()
+  const showDurationLabel = effectiveBandHours > 0
+    ? `${effectiveBandHours} ${effectiveBandHours === 1 ? "hora" : "horas"} de música en vivo`
+    : null
 
   const isReview = booking.paymentStatus === "review" || booking.paymentStatus === "revisar"
   const isPaid = booking.paymentStatus === "paid"
@@ -262,7 +285,7 @@ export function PremiumClientQuoteView({
   const hasPista = Boolean(booking.hasPista) || lineItems.some(i => i.description.toLowerCase().includes("pista"))
   const hasRobotLed = Boolean(booking.hasRobot) || lineItems.some(i => i.description.toLowerCase().includes("robot") || i.description.toLowerCase().includes("batucada"))
 
-  const hasAudioIncluded = !booking.clientProvidesAudio || hasLargeAudio || lineItems.some(i => i.description.toLowerCase().includes("audio"))
+  const hasAudioIncluded = !isClientAudio
   const hasExtraVendors = lineItems.length > 0 || hasTemplete || hasPantalla || hasPista || hasRobotLed || Boolean(booking.isDjWithTvs)
   const hasAudioOrExtras = hasAudioIncluded || hasExtraVendors
 
@@ -287,8 +310,10 @@ export function PremiumClientQuoteView({
               <div className="flex items-center gap-3">
                 <div className="p-1.5 rounded-xl bg-[#07080D] flex items-center justify-center shrink-0">
                   <img 
-                    src="/images/LOGO VNDETTA 2026.svg" 
+                    src="/images/logo-vendetta-2026.webp" 
                     alt="Vendetta Live Music" 
+                    width={380}
+                    height={116}
                     className="h-10 sm:h-11 w-auto object-contain" 
                   />
                 </div>
@@ -306,13 +331,19 @@ export function PremiumClientQuoteView({
               <div>
                 <h1 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-slate-900 flex items-center gap-2 flex-wrap">
                   {isAgendado ? (
-                    <>Contrato Digital <span className="text-red-600">&</span> Estatus de Fecha</>
+                    isClientContract ? (
+                      <>Estatus de Fecha <span className="text-red-600">&</span> Ficha Técnica</>
+                    ) : (
+                      <>Contrato Digital <span className="text-red-600">&</span> Estatus de Fecha</>
+                    )
                   ) : (
                     <>Cotización Oficial <span className="text-red-600">&</span> Propuesta de Show</>
                   )}
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-600 font-medium max-w-xl leading-relaxed">
-                  Propuesta formal con especificaciones técnicas, desglose de inversión y términos legales de presentación.
+                  {isClientContract
+                    ? "Propuesta formal con especificaciones técnicas y desglose de inversión. Formalización mediante contrato proporcionado por el cliente."
+                    : "Propuesta formal con especificaciones técnicas, desglose de inversión y términos legales de presentación."}
                 </p>
               </div>
             </div>
@@ -374,11 +405,14 @@ export function PremiumClientQuoteView({
                     {remainingAmount > 0 
                       ? ` Saldo restante a liquidar el día del show: ${formatMXN(remainingAmount)}.` 
                       : ` Monto total liquidado al 100%.`}
-                    {" "}A continuación puedes consultar todos los detalles acordados y firmar digitalmente tu contrato con plena validez legal.
+                    {" "}
+                    {isClientContract
+                      ? "A continuación puedes consultar todos los detalles acordados; la formalización legal se realizará mediante el contrato proporcionado por el cliente."
+                      : "A continuación puedes consultar todos los detalles acordados y firmar digitalmente tu contrato con plena validez legal."}
                   </p>
                 </div>
               </div>
-              {isSigned && downloadContractUrl && (
+              {!isClientContract && isSigned && downloadContractUrl && (
                 <Button size="sm" asChild className="bg-emerald-700 hover:bg-emerald-600 text-white shrink-0 text-xs font-black h-10 rounded-xl px-4 shadow-sm">
                   <a href={downloadContractUrl} target="_blank" rel="noopener noreferrer">
                     <Download className="w-3.5 h-3.5 mr-1.5" /> Descargar Contrato
@@ -402,9 +436,25 @@ export function PremiumClientQuoteView({
           )}
         </header>
 
-        {/* Banner Prioritario de Firma Digital de Contrato */}
+        {/* Banner Prioritario de Firma Digital de Contrato (Omitido cuando el cliente provee su propio contrato) */}
         <div className="mb-8">
-          {!isSigned ? (
+          {isClientContract ? (
+            <div className="p-5 rounded-3xl bg-slate-50 border-2 border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm text-slate-900">
+              <div className="flex items-center gap-3.5">
+                <div className="p-2.5 rounded-2xl bg-slate-900 text-white shrink-0 shadow-sm">
+                  <FileText className="w-6 h-6" />
+                </div>
+                <div>
+                  <Badge className="bg-slate-800 text-white border-0 text-[10px] font-black uppercase tracking-wider mb-1">
+                    Contrato del Cliente
+                  </Badge>
+                  <p className="text-xs sm:text-sm text-slate-700 font-semibold">
+                    La formalización legal de este evento se realizará mediante el contrato proporcionado directamente por el cliente (no se requiere firma de contrato digital de Vendetta).
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : !isSigned ? (
             <div className="p-6 rounded-3xl bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 text-white shadow-xl shadow-red-600/20 flex flex-col sm:flex-row sm:items-center justify-between gap-5 relative overflow-hidden">
               <div className="space-y-1 relative z-10">
                 <span className="text-[10px] uppercase tracking-widest font-black text-amber-200 flex items-center gap-1.5">
@@ -531,8 +581,15 @@ export function PremiumClientQuoteView({
               <div className="text-base font-black text-slate-950 leading-snug">
                 {booking.startTime && booking.endTime ? `${booking.startTime} a ${booking.endTime} hrs` : "A convenir con cliente"}
               </div>
-              <div className="text-[11px] text-slate-600 font-medium">
-                {booking.setupTime ? `Soundcheck & montaje: ${booking.setupTime} hrs` : "Soundcheck previo el mismo día"}
+              <div className="text-[11px] text-slate-600 font-medium space-y-0.5">
+                {showDurationLabel && (
+                  <div className="font-bold text-slate-800">{showDurationLabel}</div>
+                )}
+                <div>
+                  {isClientAudio
+                    ? (booking.setupTime ? `Montaje de backline: ${booking.setupTime} hrs` : "Montaje previo de backline")
+                    : (booking.setupTime ? `Soundcheck & montaje: ${booking.setupTime} hrs` : "Soundcheck previo el mismo día")}
+                </div>
               </div>
             </div>
 
@@ -570,8 +627,12 @@ export function PremiumClientQuoteView({
               <div className="text-base font-black text-slate-950 leading-snug">
                 {booking.packageName || "Show Completo Vendetta"}
               </div>
-              <div className="text-[11px] text-slate-600 font-medium">
-                {booking.guestCount ? `Aforo estimado: ~${booking.guestCount} personas` : "Show de alto impacto"}
+              <div className="text-[11px] text-slate-600 font-medium space-y-0.5">
+                {showDurationLabel && <div className="font-bold text-slate-800">{showDurationLabel}</div>}
+                <div>
+                  {booking.guestCount ? `Aforo estimado: ~${booking.guestCount} personas` : "Show de alto impacto"}
+                  {isClientAudio ? " • Sin audio PA (cliente)" : ""}
+                </div>
               </div>
             </div>
           </div>
@@ -634,7 +695,7 @@ export function PremiumClientQuoteView({
                       </div>
                     </td>
                     <td className="py-4 px-4 text-slate-700 font-medium">
-                      {booking.packageName} • Formación completa de músicos profesionales en vivo
+                      {booking.packageName}{showDurationLabel ? ` • ${showDurationLabel}` : ""} • Formación completa de músicos profesionales en vivo{isClientAudio ? " • Sin obligación de audio PA (provisto por el cliente)" : ""}
                     </td>
                     <td className="py-4 px-4 text-right font-black text-slate-950 font-mono text-sm">
                       {formatMXN(baseAmount)}
@@ -720,7 +781,7 @@ export function PremiumClientQuoteView({
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-600 leading-relaxed font-medium">
-                  {booking.packageName} • Formación completa de músicos profesionales en vivo.
+                  {booking.packageName}{showDurationLabel ? ` • ${showDurationLabel}` : ""} • Formación completa de músicos profesionales en vivo{isClientAudio ? " • Sin obligación de audio PA (provisto por el cliente)" : ""}.
                 </p>
               </div>
 
@@ -786,7 +847,11 @@ export function PremiumClientQuoteView({
                 <Sparkles className="w-3.5 h-3.5 text-red-600" /> Cotización vigente por 15 días naturales.
               </div>
               <div>• Disponibilidad de fecha sujeta a confirmación del anticipo correspondiente.</div>
-              <div>• Sin costos sorpresa el día del evento: todo queda estipulado formalmente por contrato.</div>
+              <div>
+                {isClientContract
+                  ? "• Sin costos sorpresa el día del evento: todo queda estipulado conforme a los términos acordados."
+                  : "• Sin costos sorpresa el día del evento: todo queda estipulado formalmente por contrato."}
+              </div>
               {hasAudioOrExtras && (
                 <div className="pt-1.5">
                   <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-900 text-[11px] leading-relaxed flex items-start gap-2 font-medium">
@@ -896,7 +961,7 @@ export function PremiumClientQuoteView({
                   Se liquida el mismo día de la presentación al momento de arribo de la banda al recinto, o mediante transferencia bancaria verificada previa al show.
                 </p>
                 <div className="pt-2 text-xs text-slate-500 flex items-center gap-1 font-bold">
-                  <Lock className="w-3.5 h-3.5 text-slate-600" /> Monto congelado por contrato sin incrementos.
+                  <Lock className="w-3.5 h-3.5 text-slate-600" /> {isClientContract ? "Monto congelado conforme a propuesta sin incrementos." : "Monto congelado por contrato sin incrementos."}
                 </div>
               </div>
             </div>
@@ -906,6 +971,32 @@ export function PremiumClientQuoteView({
           {/* MÓDULO INTERACTIVO DE FORMALIZACIÓN Y FIRMA DE CONTRATO */}
           {/* -------------------------------------------------------- */}
           <div id="modulo-firma-contrato" className="mt-8 pt-6 border-t-2 border-slate-100 space-y-8">
+            {isClientContract ? (
+              <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2.5 rounded-2xl bg-slate-100 border-2 border-slate-300 text-slate-700">
+                      <FileText className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="text-lg font-black uppercase tracking-tight text-slate-900">
+                        Contrato Provisto por el Cliente
+                      </h4>
+                      <p className="text-xs text-slate-600 font-medium">
+                        La formalización legal de este evento se realizará mediante el contrato proporcionado directamente por el cliente.
+                      </p>
+                    </div>
+                  </div>
+                  <Badge className="bg-slate-800 text-white border-0 text-xs font-black uppercase px-3 py-1.5 self-start sm:self-auto">
+                    Contrato del Cliente
+                  </Badge>
+                </div>
+
+                <div className="bg-slate-50 p-5 rounded-2xl border-2 border-slate-200 text-xs sm:text-sm text-slate-700 leading-relaxed font-medium">
+                  Para esta presentación, <strong className="text-slate-950">el cliente nos proporcionará su propio contrato</strong> de prestación de servicios. Vendetta no emite ni requiere la firma de un contrato digital propio en este portal.
+                </div>
+              </div>
+            ) : (
             <div className="space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
                 <div className="flex items-center gap-3">
@@ -959,9 +1050,11 @@ export function PremiumClientQuoteView({
                   packageName={booking.packageName}
                   eventAddress={fullAddress}
                   downloadContractUrl={downloadContractUrl}
+                  clientProvidesAudio={isClientAudio}
                 />
               </div>
             </div>
+            )}
 
             {/* Si no está pagado, mostramos los Datos Bancarios SPEI & Reporte de Anticipo */}
             {!isPaid && (
@@ -1171,7 +1264,12 @@ export function PremiumClientQuoteView({
                 </li>
                 <li className="flex items-start gap-2.5">
                   <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span><strong className="text-slate-950">Backline profesional propio:</strong> Batería acústica sonorizada, amplificación de guitarras y bajo de alta fidelidad.</span>
+                  <span>
+                    <strong className="text-slate-950">Backline propio:</strong>{" "}
+                    {isClientAudio
+                      ? "Vendetta acude únicamente con su backline e instrumentos propios (batería acústica, amplificadores de guitarra y bajo; sin suministro de audio PA)."
+                      : "Batería acústica sonorizada, amplificación de guitarras y bajo de alta fidelidad."}
+                  </span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -1185,7 +1283,7 @@ export function PremiumClientQuoteView({
               <div className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-red-600">
                 <Speaker className="w-4 h-4 text-red-600" /> 2. Producción Técnica & Audio
               </div>
-              {!booking.clientProvidesAudio ? (
+              {!isClientAudio ? (
                 <ul className="space-y-2.5 text-xs text-slate-700 leading-relaxed font-medium">
                   <li className="flex items-start gap-2.5">
                     <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -1219,11 +1317,37 @@ export function PremiumClientQuoteView({
                   </li>
                 </ul>
               ) : (
-                <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 leading-relaxed font-medium">
-                  <strong className="text-amber-900">Rider Técnico Homologado (Formato Festival):</strong>
-                  <p className="mt-1">
-                    La banda se presenta con su backline profesional, microfonía y procesadores, operando sobre el sistema PA y consola masiva homologada del festival.
-                  </p>
+                <div className="space-y-3">
+                  <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 leading-relaxed font-medium">
+                    <strong className="text-amber-900 block mb-1">
+                      {isFestivalVenue
+                        ? "Rider Técnico Homologado (Formato Festival):"
+                        : "Audio PA a Cargo del Cliente (Vendetta solo lleva Backline):"}
+                    </strong>
+                    <p>
+                      {isFestivalVenue
+                        ? "La banda se presenta con su backline profesional, microfonía y procesadores, operando sobre el sistema PA y consola masiva homologada del festival."
+                        : "Vendetta NO suministra ni incluye sistema de audio PA (bocinas principales, subwoofers, consolas ni refuerzo sonoro); únicamente llevará su backline e instrumentos propios. El cliente proporciona el sistema de audio PA y asume la responsabilidad por fallas técnicas, fidelidad y calidad de sonido, limitándose Vendetta exclusivamente a la ejecución musical."}
+                    </p>
+                  </div>
+                  {!isFestivalVenue && (
+                    <ul className="space-y-2 text-xs text-slate-700 leading-relaxed font-medium">
+                      <li className="flex items-start gap-2.5">
+                        <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <span><strong className="text-slate-950">Solo Backline & Instrumentos:</strong> Vendetta acude únicamente con su backline e instrumentos propios para conectarse al sistema de audio PA provisto por el cliente.</span>
+                      </li>
+                      <li className="flex items-start gap-2.5">
+                        <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <span><strong className="text-slate-950">Responsabilidad Sonora:</strong> El cliente es responsable de las fallas técnicas, fidelidad acústica y calidad del sonido del sistema PA; Vendetta responde únicamente por su ejecución artística.</span>
+                      </li>
+                      {showDurationLabel && (
+                        <li className="flex items-start gap-2.5">
+                          <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                          <span><strong className="text-slate-950">Duración del Show:</strong> {showDurationLabel}.</span>
+                        </li>
+                      )}
+                    </ul>
+                  )}
                 </div>
               )}
             </div>
@@ -1276,7 +1400,9 @@ export function PremiumClientQuoteView({
               </div>
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                 <span className="font-black text-slate-950 block mb-0.5">🚚 Montaje & Carga</span>
-                Acceso vehicular para descarga de equipo con 2 a 3 horas de anticipación.
+                {isClientAudio
+                  ? "Acceso vehicular para descarga de instrumentos y backline previo al horario del show."
+                  : "Acceso vehicular para descarga de equipo con 2 a 3 horas de anticipación."}
               </div>
             </div>
           </div>
@@ -1309,8 +1435,14 @@ export function PremiumClientQuoteView({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
               <ShieldCheck className="w-6 h-6 text-emerald-600 mx-auto mb-2" />
-              <strong className="block text-slate-950 text-xs sm:text-sm font-black">Contrato Legal Formal</strong>
-              <p className="text-[11px] text-slate-600 font-medium">Respaldo legal total de tu fecha con términos claros y sin letras chiquitas.</p>
+              <strong className="block text-slate-950 text-xs sm:text-sm font-black">
+                {isClientContract ? "Contrato del Cliente" : "Contrato Legal Formal"}
+              </strong>
+              <p className="text-[11px] text-slate-600 font-medium">
+                {isClientContract
+                  ? "Formalizamos tu fecha bajo el contrato y lineamientos proporcionados directamente por el cliente."
+                  : "Respaldo legal total de tu fecha con términos claros y sin letras chiquitas."}
+              </p>
             </div>
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
               <Clock className="w-6 h-6 text-amber-600 mx-auto mb-2" />
@@ -1319,8 +1451,14 @@ export function PremiumClientQuoteView({
             </div>
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
               <Sparkles className="w-6 h-6 text-red-600 mx-auto mb-2" />
-              <strong className="block text-slate-950 text-xs sm:text-sm font-black">Producción Directa</strong>
-              <p className="text-[11px] text-slate-600 font-medium">Equipo profesional propio y músicos titulares, sin intermediarios.</p>
+              <strong className="block text-slate-950 text-xs sm:text-sm font-black">
+                {isClientAudio ? "Ejecución Directa" : "Producción Directa"}
+              </strong>
+              <p className="text-[11px] text-slate-600 font-medium">
+                {isClientAudio
+                  ? "Backline propio y músicos titulares, sin intermediarios."
+                  : "Equipo profesional propio y músicos titulares, sin intermediarios."}
+              </p>
             </div>
           </div>
         </section>

@@ -241,12 +241,20 @@ export async function updateBookingStatusAction(bookingId: string, newStatus: st
 
         const lineItems = await db.bookingLineItem.findMany({ where: { bookingRequestId: canonicalBookingId } })
         const lineItemsTotal = lineItems.reduce((acc, it) => acc + (it.lineTotal || (it.quantity * it.unitCost) || 0), 0)
-        const subtotal = Math.max(0, Number(brCheck.baseAmount || 0) + Number(brCheck.viaticosAmount || 0) + lineItemsTotal - Number(brCheck.discountAmount || 0))
-        const hasInvoice = Boolean(brCheck.invoice)
-        const ivaAmount = hasInvoice ? Math.round(subtotal * 0.16 * 100) / 100 : 0
-        const totalWithTax = subtotal + ivaAmount
-        const deposit = (Number(brCheck.depositAmount || 0) > 0) ? Number(brCheck.depositAmount) : Math.round(totalWithTax * 0.5)
-        const balance = Math.max(0, totalWithTax - deposit)
+        const financials = computeCanonicalFinancials({
+          baseAmount: Number(brCheck.baseAmount || 0),
+          viaticosAmount: Number(brCheck.viaticosAmount || 0),
+          additionalItemsTotal: lineItemsTotal,
+          discountAmount: Number(brCheck.discountAmount || 0),
+          invoice: Boolean(brCheck.invoice),
+          depositAmount: Number(brCheck.depositAmount || 0) > 0
+            ? Number(brCheck.depositAmount)
+            : undefined,
+        })
+        const deposit = Number(brCheck.depositAmount || 0) > 0
+          ? financials.deposit
+          : Math.round(financials.totalWithTax * 0.5)
+        const balance = Math.max(0, financials.totalWithTax - deposit)
 
         // Crear Evento
         const event = await db.event.create({
@@ -258,12 +266,13 @@ export async function updateBookingStatusAction(bookingId: string, newStatus: st
             performanceStart: brCheck.startTime,
             startTime:        brCheck.startTime,
             performanceEnd:   brCheck.endTime,
-            amount:           subtotal,
+            amount:           financials.subtotal,
             deposit:          deposit,
             balance:          balance,
-            ivaAmount:        ivaAmount,
-            totalWithTax:     totalWithTax,
-            totalIncome:      totalWithTax,
+            ivaAmount:        financials.ivaAmount,
+            totalWithTax:     financials.totalWithTax,
+            totalIncome:      financials.totalWithTax,
+            invoice:          financials.invoice,
             depositMethod:    brCheck.paymentMethod,
             status:           "agendado",
             venueType:        brCheck.venueType,
@@ -272,6 +281,7 @@ export async function updateBookingStatusAction(bookingId: string, newStatus: st
             locationId:       locationId || null,
             isPublic:         brCheck.isPublic,
             clientProvidesAudio: brCheck.clientProvidesAudio,
+            clientProvidesContract: brCheck.clientProvidesContract,
             setupTime:        brCheck.setupTime || null,
             arrivalTime:      brCheck.arrivalTime || null,
             dressCode:        brCheck.dressCode || null,
@@ -302,12 +312,20 @@ export async function updateBookingStatusAction(bookingId: string, newStatus: st
       } else {
         const lineItems = await db.bookingLineItem.findMany({ where: { bookingRequestId: canonicalBookingId } })
         const lineItemsTotal = lineItems.reduce((acc, it) => acc + (it.lineTotal || (it.quantity * it.unitCost) || 0), 0)
-        const subtotal = Math.max(0, Number(brCheck.baseAmount || 0) + Number(brCheck.viaticosAmount || 0) + lineItemsTotal - Number(brCheck.discountAmount || 0))
-        const hasInvoice = Boolean(brCheck.invoice)
-        const ivaAmount = hasInvoice ? Math.round(subtotal * 0.16 * 100) / 100 : 0
-        const totalWithTax = subtotal + ivaAmount
-        const deposit = (Number(brCheck.depositAmount || 0) > 0) ? Number(brCheck.depositAmount) : Math.round(totalWithTax * 0.5)
-        const balance = Math.max(0, totalWithTax - deposit)
+        const financials = computeCanonicalFinancials({
+          baseAmount: Number(brCheck.baseAmount || 0),
+          viaticosAmount: Number(brCheck.viaticosAmount || 0),
+          additionalItemsTotal: lineItemsTotal,
+          discountAmount: Number(brCheck.discountAmount || 0),
+          invoice: Boolean(brCheck.invoice),
+          depositAmount: Number(brCheck.depositAmount || 0) > 0
+            ? Number(brCheck.depositAmount)
+            : undefined,
+        })
+        const deposit = Number(brCheck.depositAmount || 0) > 0
+          ? financials.deposit
+          : Math.round(financials.totalWithTax * 0.5)
+        const balance = Math.max(0, financials.totalWithTax - deposit)
 
         await db.event.update({
           where: { id: eventId },
@@ -315,12 +333,13 @@ export async function updateBookingStatusAction(bookingId: string, newStatus: st
             clientId: clientId,
             locationId: locationId,
             status: newStatus,
-            amount: subtotal,
+            amount: financials.subtotal,
             deposit: deposit,
             balance: balance,
-            ivaAmount: ivaAmount,
-            totalWithTax: totalWithTax,
-            totalIncome: totalWithTax,
+            ivaAmount: financials.ivaAmount,
+            totalWithTax: financials.totalWithTax,
+            totalIncome: financials.totalWithTax,
+            invoice: financials.invoice,
           }
         })
       }
@@ -421,26 +440,39 @@ export async function markBookingAsPaidAction(bookingId: string) {
     const booking = await db.$transaction(async (tx) => {
       const b = await tx.bookingRequest.update({
         where: { id: bookingId },
-        data: { paymentStatus: "paid", status: "completado" }
+        data: { paymentStatus: "paid", status: "completado" },
+        include: { lineItems: true }
       })
 
       if (b.eventId) {
-        // Create payment record for the remaining balance
         const event = await tx.event.findUnique({
           where: { id: b.eventId },
           include: { payments: true }
         })
         
-        const total = b.baseAmount + (b.viaticosAmount || 0) - (b.discountAmount || 0);
-        const paid = (event?.payments || []).filter(p => p.status === 'completed' || p.status === 'paid').reduce((sum, p) => sum + Number(p.amount), 0);
-        const balance = total - paid;
+        const lineItemsTotal = (b.lineItems || []).reduce(
+          (acc, it) => acc + Number(it.lineTotal || (it.quantity * it.unitCost) || 0),
+          0
+        )
+        const financials = computeCanonicalFinancials({
+          baseAmount: b.baseAmount,
+          viaticosAmount: b.viaticosAmount || 0,
+          additionalItemsTotal: lineItemsTotal,
+          discountAmount: b.discountAmount || 0,
+          invoice: Boolean(b.invoice || event?.invoice),
+          depositAmount: b.depositAmount ?? event?.deposit ?? 0,
+        })
+        const paid = (event?.payments || [])
+          .filter(p => p.status === "completed" || p.status === "paid")
+          .reduce((sum, p) => sum + Number(p.amount), 0)
+        const remaining = Math.max(0, financials.totalWithTax - paid)
         
-        if (balance > 0) {
+        if (remaining > 0) {
           await tx.payment.create({
             data: {
               eventId: b.eventId,
               bookingRequestId: b.id,
-              amount: balance,
+              amount: remaining,
               method: "TRANSFER",
               status: "completed",
               reference: "Liquidación Manual"
@@ -451,8 +483,13 @@ export async function markBookingAsPaidAction(bookingId: string) {
         await tx.event.update({
           where: { id: b.eventId },
           data: { 
+            amount: financials.subtotal,
+            ivaAmount: financials.ivaAmount,
+            totalWithTax: financials.totalWithTax,
+            totalIncome: financials.totalWithTax,
+            invoice: financials.invoice,
             balance: 0,
-            status: "completado"  // Excluye el anticipo del cálculo de "anticipos en banco" en eventualidades
+            status: "completado"
           }
         })
       }
@@ -463,10 +500,11 @@ export async function markBookingAsPaidAction(bookingId: string) {
     const { dispatchAdminAlert } = await import("@/lib/notifications")
     await dispatchAdminAlert(`💰 *PAGO RECIBIDO*\nEl cliente *${booking.clientName}* ha liquidado su evento.\n\nFolio: ${booking.shortId}`)
 
-    revalidatePath("/admin/ventas")
-    revalidatePath(`/admin/ventas/${bookingId}`)
-    revalidatePath("/admin/eventualidades")
-    revalidatePath("/admin/eventos")
+    revalidateEventRoutes({
+      bookingId,
+      shortId: booking.shortId,
+      eventId: booking.eventId,
+    })
     return { success: true }
   } catch (error) {
     console.error("Error marking booking as paid:", error)
@@ -669,7 +707,7 @@ export async function confirmDepositPaidAction(bookingId: string) {
   try {
     const booking = await db.bookingRequest.findUnique({
       where: { id: bookingId },
-      include: { lineItems: true }
+      include: { lineItems: true, event: true }
     })
     
     if (!booking) return { success: false, error: "Reserva no encontrada" }
@@ -680,13 +718,22 @@ export async function confirmDepositPaidAction(bookingId: string) {
       if (!updateRes.success) return updateRes
     }
 
-    // Calcular el anticipo requerido canónico (50%)
+    // Calcular el anticipo requerido canónico (50% si no se definió un monto explícito > 0)
     const lineItemsTotal = (booking.lineItems || []).reduce((acc: number, it: any) => acc + Number(it.lineTotal || (it.quantity * it.unitCost) || 0), 0)
-    const subtotal = Math.max(0, Number(booking.baseAmount || 0) + Number(booking.viaticosAmount || 0) + lineItemsTotal - Number(booking.discountAmount || 0))
-    const hasInvoice = Boolean(booking.invoice)
-    const iva = hasInvoice ? Math.round(subtotal * 0.16 * 100) / 100 : 0
-    const totalCalc = subtotal + iva
-    const deposit = (booking.depositAmount && booking.depositAmount > 0) ? booking.depositAmount : Math.round(totalCalc * 0.5)
+    const financials = computeCanonicalFinancials({
+      baseAmount: Number(booking.baseAmount || 0),
+      viaticosAmount: Number(booking.viaticosAmount || 0),
+      additionalItemsTotal: lineItemsTotal,
+      discountAmount: Number(booking.discountAmount || 0),
+      invoice: Boolean(booking.invoice || booking.event?.invoice),
+      depositAmount: (booking.depositAmount && booking.depositAmount > 0) ? booking.depositAmount : 0,
+    })
+    const deposit = (booking.depositAmount && booking.depositAmount > 0)
+      ? financials.deposit
+      : Math.round(financials.totalWithTax * 0.5)
+    const balance = Math.max(0, financials.totalWithTax - deposit)
+
+    let linkedEventId: string | null = booking.eventId || null
 
     await db.$transaction(async (tx) => {
       await tx.bookingRequest.update({
@@ -699,12 +746,12 @@ export async function confirmDepositPaidAction(bookingId: string) {
 
       const updatedBooking = await tx.bookingRequest.findUnique({ where: { id: bookingId } })
       const eventId = updatedBooking?.eventId || booking.eventId
+      linkedEventId = eventId || null
 
       if (eventId) {
-        // Crear registro de pago si no existe
         const existingPayments = await tx.payment.findMany({
           where: { bookingRequestId: booking.id, status: { in: ["completed", "paid"] } }
-        });
+        })
         
         if (existingPayments.length === 0) {
           await tx.payment.create({
@@ -714,32 +761,31 @@ export async function confirmDepositPaidAction(bookingId: string) {
               amount: deposit,
               method: "TRANSFER",
               status: "completed",
-              reference: "Anticipo 50% Confirmado"
+              reference: "Anticipo Confirmado"
             }
           })
         }
 
-        // Al confirmar anticipo, actualizamos el balance del evento
-        const currentEvent = await tx.event.findUnique({ where: { id: eventId } })
-        const totalAmount = currentEvent?.totalWithTax || currentEvent?.amount || totalCalc
         await tx.event.update({
           where: { id: eventId },
           data: { 
+            amount: financials.subtotal,
+            ivaAmount: financials.ivaAmount,
+            totalWithTax: financials.totalWithTax,
+            totalIncome: financials.totalWithTax,
+            invoice: financials.invoice,
             deposit: deposit,
-            balance: Math.max(0, totalAmount - deposit)
+            balance: balance
           }
         })
       }
     })
 
-    revalidatePath("/admin/ventas")
-    revalidatePath(`/admin/ventas/${bookingId}`)
-    if (booking.shortId) {
-      revalidatePath(`/admin/ventas/${booking.shortId}`)
-      revalidatePath(`/status/${booking.shortId}`)
-      revalidatePath(`/propuesta/${booking.shortId}`)
-    }
-    revalidatePath("/admin/eventos")
+    revalidateEventRoutes({
+      bookingId,
+      shortId: booking.shortId,
+      eventId: linkedEventId,
+    })
     return { success: true }
   } catch (error) {
     console.error("Error confirming deposit:", error)
@@ -788,77 +834,84 @@ export async function updateDepositAmountAction(bookingId: string, amount: numbe
     })
     if (!booking) return { success: false, error: "Reserva no encontrada" }
 
+    const cleanAmount = Math.max(0, Number(amount) || 0)
+
     await db.$transaction(async (tx) => {
       // 1. Actualizar BookingRequest
       await tx.bookingRequest.update({
         where: { id: bookingId },
         data: { 
-          depositAmount: amount,
-          paymentStatus: amount > 0 ? "paid" : "pendiente"
+          depositAmount: cleanAmount,
+          paymentStatus: cleanAmount > 0 ? "paid" : "pendiente"
         }
       })
 
-      // 2. Si tiene evento sincronizado, actualizarlo también
+      // 2. Si tiene evento sincronizado, recalcular cifras canónicas y actualizarlo también
       if (booking.eventId) {
         const discount = Number(booking.discountAmount || 0)
         const lineItemsTotal = (booking.lineItems || []).reduce((acc: number, it: any) => acc + Number(it.lineTotal || (it.quantity * it.unitCost) || 0), 0)
-        const subtotal = Math.max(0, Number(booking.baseAmount || 0) + Number(booking.viaticosAmount || 0) + lineItemsTotal - discount)
-        const hasInvoice = Boolean(booking.invoice || booking.event?.invoice)
-        const ivaAmount = hasInvoice ? (booking.event?.ivaAmount || Math.round(subtotal * 0.16 * 100) / 100) : 0
-        const totalWithTax = subtotal + ivaAmount
-        const balance = Math.max(0, totalWithTax - amount)
+        const financials = computeCanonicalFinancials({
+          baseAmount: Number(booking.baseAmount || 0),
+          viaticosAmount: Number(booking.viaticosAmount || 0),
+          additionalItemsTotal: lineItemsTotal,
+          discountAmount: discount,
+          invoice: Boolean(booking.invoice || booking.event?.invoice),
+          depositAmount: cleanAmount,
+        })
+        const isCompleted = booking.event?.status === "completado" || booking.status === "completado"
 
         await tx.event.update({
           where: { id: booking.eventId },
           data: {
-            deposit: amount,
-            balance: balance
+            amount: financials.subtotal,
+            ivaAmount: financials.ivaAmount,
+            totalWithTax: financials.totalWithTax,
+            totalIncome: financials.totalWithTax,
+            invoice: financials.invoice,
+            deposit: financials.deposit,
+            balance: isCompleted ? 0 : financials.balance,
           }
         })
+      }
 
-        // 3. Sincronizar tabla de pagos (Payment)
-        const existingPayment = await tx.payment.findFirst({
-          where: { bookingRequestId: bookingId }
-        })
+      // 3. Sincronizar tabla de pagos (Payment), exista o no un Event vinculado aún
+      const existingPayment = await tx.payment.findFirst({
+        where: { bookingRequestId: bookingId }
+      })
 
-        if (existingPayment) {
-          if (amount > 0) {
-            await tx.payment.update({
-              where: { id: existingPayment.id },
-              data: { amount }
-            })
-          } else {
-            // Si el anticipo se edita a 0, borramos el registro de pago
-            await tx.payment.delete({
-              where: { id: existingPayment.id }
-            })
-          }
-        } else if (amount > 0) {
-          // Crear nuevo registro de pago
-          await tx.payment.create({
+      if (existingPayment) {
+        if (cleanAmount > 0) {
+          await tx.payment.update({
+            where: { id: existingPayment.id },
             data: {
-              eventId: booking.eventId,
-              bookingRequestId: bookingId,
-              amount,
-              method: "TRANSFER",
-              status: "completed",
-              reference: "Anticipo Manual"
+              amount: cleanAmount,
+              ...(booking.eventId ? { eventId: booking.eventId } : {}),
             }
           })
+        } else {
+          await tx.payment.delete({
+            where: { id: existingPayment.id }
+          })
         }
+      } else if (cleanAmount > 0) {
+        await tx.payment.create({
+          data: {
+            eventId: booking.eventId || null,
+            bookingRequestId: bookingId,
+            amount: cleanAmount,
+            method: "TRANSFER",
+            status: "completed",
+            reference: "Anticipo Manual"
+          }
+        })
       }
     })
 
-    revalidatePath("/admin/ventas")
-    revalidatePath(`/admin/ventas/${bookingId}`)
-    if (booking.shortId) {
-      revalidatePath(`/admin/ventas/${booking.shortId}`)
-      revalidatePath(`/status/${booking.shortId}`)
-      revalidatePath(`/propuesta/${booking.shortId}`)
-    }
-    revalidatePath("/admin/eventos")
-    revalidatePath("/admin/eventualidades")
-    revalidatePath("/admin")
+    revalidateEventRoutes({
+      bookingId,
+      shortId: booking.shortId,
+      eventId: booking.eventId,
+    })
 
     if (booking.eventId) {
       const { syncEventToGoogleCalendar } = await import("@/lib/google-calendar")

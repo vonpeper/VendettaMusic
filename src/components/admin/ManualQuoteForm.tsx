@@ -120,6 +120,7 @@ export function ManualQuoteForm({
               adminNote: `Reactivación de reserva ${data.shortId}. ${data.adminNote || ""}`,
               depositConfirmed: false, // Siempre empezamos sin confirmar depósito en nuevos datos
               clientProvidesAudio: data.clientProvidesAudio || false,
+              clientProvidesContract: data.clientProvidesContract || false,
               locationId: "", // Podríamos intentar matchear pero mejor que lo elijan o se quede como manual
               venueName: data.venueName || "",
               venuePhone: data.venuePhone || "",
@@ -170,6 +171,7 @@ export function ManualQuoteForm({
     adminNote: "Cotización manual registrada por administrador.",
     depositConfirmed: false,
     clientProvidesAudio: false,
+    clientProvidesContract: false,
     locationId: "",
     venueName: "",
     venuePhone: "",
@@ -841,7 +843,18 @@ export function ManualQuoteForm({
                     onChange={e => setFormData({...formData, clientProvidesAudio: e.target.checked})}
                     className="w-4 h-4 accent-primary rounded"
                   />
-                  <span className="text-sm font-bold text-foreground group-hover:text-primary transition-colors">Cliente provee audio</span>
+                  <span className="text-sm font-bold text-foreground group-hover:text-primary transition-colors">Cliente provee audio PA</span>
+                </label>
+              </div>
+              <div className="space-y-4 flex flex-col justify-end pb-1.5">
+                <label className="flex items-center gap-2 cursor-pointer group">
+                  <input 
+                    type="checkbox" 
+                    checked={formData.clientProvidesContract} 
+                    onChange={e => setFormData({...formData, clientProvidesContract: e.target.checked})}
+                    className="w-4 h-4 accent-primary rounded"
+                  />
+                  <span className="text-sm font-bold text-foreground group-hover:text-primary transition-colors">Cliente provee contrato</span>
                 </label>
               </div>
               <div className="space-y-4 flex flex-col justify-end pb-1.5">

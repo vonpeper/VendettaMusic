@@ -18,6 +18,12 @@ import { auth } from "@/lib/auth"
 import { RepairSyncButton } from "@/components/admin/RepairSyncButton"
 import { NuevoEventoButton } from "@/components/admin/EventActions"
 import { GoogleMetricsWidget, GoogleMetricsSkeleton } from "@/components/admin/GoogleMetricsWidget"
+import {
+  getMexicoCalendarParts,
+  getMexicoTodayBounds,
+  isActiveFinancialEventStatus,
+  resolveEventFinancialSummary,
+} from "@/lib/financial-helpers"
 import { Plus, UserPlus, FilePlus, CalendarDays } from "lucide-react"
 
 export default async function AdminDashboardPage() {
@@ -25,8 +31,9 @@ export default async function AdminDashboardPage() {
   const isAdmin = session?.user?.role === "ADMIN"
 
   const now = new Date()
-  const thisMonthName = MONTHS[now.getMonth()]
-  const thisYear = now.getFullYear()
+  const todayMX = getMexicoTodayBounds(now)
+  const thisMonthName = todayMX.monthName
+  const thisYear = todayMX.year
   
   // -- Fetch en paralelo con proyecciones select exactas (Zero Overfetching) --
   const [
@@ -76,17 +83,21 @@ export default async function AdminDashboardPage() {
       orderBy: [{ eventYear: "asc" }, { eventDate: "asc" }]
     }),
     db.event.findMany({
-      where: { status: { notIn: ["cancelado", "cancelled", "pendiente", "pending"] } },
-      select: {
-        date: true,
-        totalIncome: true,
-        amount: true,
+      where: { status: { notIn: ["cancelado", "cancelled", "pendiente", "pending", "pendiente_aprobacion", "propuesta_enviada", "discarded", "EXPIRED", "expirado"] } },
+      include: {
+        payments: true,
+        bookingRequest: {
+          include: {
+            lineItems: true,
+            payments: true,
+          }
+        }
       },
       orderBy: { date: "asc" }
     }),
     // Pipeline: Booking Requests (Web Funnel)
     db.bookingRequest.findMany({
-      where: { status: { in: ["pending", "pendiente"] } },
+      where: { status: { in: ["pending", "pendiente", "pendiente_aprobacion", "propuesta_enviada"] } },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -108,7 +119,7 @@ export default async function AdminDashboardPage() {
     db.bookingRequest.count(),
     // Confirmados para cálculo paralelo de conversión (sin serial waterfall)
     db.bookingRequest.count({
-      where: { status: "CONFIRMED" }
+      where: { status: { in: ["agendado", "completado", "confirmed", "CONFIRMED"] } }
     }),
     // Para el Semáforo de Producción (Robust Lookup acotado a eventos y confirmados)
     db.bookingRequest.findMany({
@@ -125,18 +136,24 @@ export default async function AdminDashboardPage() {
 
   // -- Métricas de ingresos unificadas ------------------------------
   const allEventsIncome = [
-    ...bandEvents.map(e => ({ month: e.eventMonth, year: e.eventYear, income: e.totalIncome })),
-    ...newEvents.map(e => ({ 
-      month: MONTHS[new Date(e.date).getMonth()], 
-      year: new Date(e.date).getFullYear(), 
-      income: e.totalIncome || e.amount || 0 
-    }))
+    ...bandEvents.map(e => ({ month: e.eventMonth.trim(), year: e.eventYear, income: e.totalIncome })),
+    ...newEvents
+      .filter(e => isActiveFinancialEventStatus(e.status))
+      .map(e => {
+        const cal = getMexicoCalendarParts(e.date)
+        const fin = resolveEventFinancialSummary(e)
+        return {
+          month: cal.monthName,
+          year: cal.year,
+          income: fin.totalIncome,
+        }
+      })
   ]
 
   const thisMonthEventsIncome = allEventsIncome.filter(e => e.month === thisMonthName && e.year === thisYear)
-  const lastMonthDate = new Date(thisYear, now.getMonth() - 1, 1)
-  const lastMonthName = MONTHS[lastMonthDate.getMonth()]
-  const lastMonthYear = lastMonthDate.getFullYear()
+  const lastMonthIdx = todayMX.monthIndex === 0 ? 11 : todayMX.monthIndex - 1
+  const lastMonthName = MONTHS[lastMonthIdx]
+  const lastMonthYear = todayMX.monthIndex === 0 ? thisYear - 1 : thisYear
   const lastMonthEventsIncome = allEventsIncome.filter(e => e.month === lastMonthName && e.year === lastMonthYear)
 
   const thisMonthTotal = thisMonthEventsIncome.reduce((s, e) => s + e.income, 0)

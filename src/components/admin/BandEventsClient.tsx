@@ -6,8 +6,10 @@ import { deleteBandEventAction, updateBandEventStatusAction } from "@/actions/ba
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Pencil, Trash2, Eye, Loader2 } from "lucide-react"
+import { Pencil, Trash2, Eye, Loader2, ExternalLink } from "lucide-react"
+import Link from "next/link"
 import { formatDateMX } from "@/lib/utils"
+import { getMexicoTodayBounds, isActiveFinancialEventStatus } from "@/lib/financial-helpers"
 import { updateEventStatusAction } from "@/actions/events"
 import { toast } from "sonner"
 
@@ -30,6 +32,8 @@ const STATUS_OPTIONS = [
 
 type BandEvent = {
   id: string
+  bookingId?: string | null
+  shortId?: string | null
   eventDate: Date
   eventMonth: string
   eventYear: number
@@ -49,11 +53,12 @@ type BandEvent = {
   notes: string | null
   source: string
   isNewModel?: boolean
+  isUnlinkedBooking?: boolean
 }
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 
-export function BandEventsClient({ events = [], currentAnticipos = 0, anticiposList = [] }: { events: BandEvent[], currentAnticipos?: number, anticiposList?: {id: string, clientName: string, date: Date, amount: number}[] }) {
+export function BandEventsClient({ events = [], currentAnticipos = 0, anticiposList = [] }: { events: BandEvent[], currentAnticipos?: number, anticiposList?: {id: string, bookingId?: string | null, clientName: string, date: Date, amount: number}[] }) {
   // 🛡️ GUARD: Evitar crashes si events no es un array
   const safeEvents = Array.isArray(events) ? events : []
 
@@ -88,28 +93,26 @@ export function BandEventsClient({ events = [], currentAnticipos = 0, anticiposL
     if (statusFilter && e.status !== statusFilter) return false
     if (typeFilter && e.eventType !== typeFilter) return false
     return true
-  }), [events, search, monthFilter, yearFilter, statusFilter, typeFilter])
+  }), [safeEvents, search, monthFilter, yearFilter, statusFilter, typeFilter])
 
-  // KPIs sobre datos filtrados (Solo eventos que ya sucedieron para ingresos reales)
+  // KPIs sobre datos filtrados (Solo eventos confirmados/ejecutados en hora de México)
   const kpis = useMemo(() => {
-    const now = new Date()
-    const confirmed = filtered.filter(e => {
-        // Excluimos estrictamente cancelados y pendientes para el acumulado real
-        return e.status !== "cancelado" && e.status !== "pendiente" && e.status !== "cancelled"
-    })
+    const todayMX = getMexicoTodayBounds()
+    const confirmed = filtered.filter(e => isActiveFinancialEventStatus(e.status))
 
-    const total    = confirmed.reduce((s,e) => s+e.totalIncome, 0)
-    const base     = confirmed.reduce((s,e) => s+e.baseIncome, 0)
-    const viaticos = confirmed.reduce((s,e) => s+(e.viaticos || 0), 0)
-    const iva      = confirmed.reduce((s,e) => s+e.ivaAmount, 0)
+    const total    = confirmed.reduce((s,e) => s + (e.totalIncome || 0), 0)
+    const base     = confirmed.reduce((s,e) => s + (e.baseIncome || 0), 0)
+    const viaticos = confirmed.reduce((s,e) => s + (e.viaticos || 0), 0)
+    const iva      = confirmed.reduce((s,e) => s + (e.ivaAmount || 0), 0)
+    const deposit  = confirmed.reduce((s,e) => s + (e.deposit || 0), 0)
     const count    = confirmed.length
     const avg      = count ? total/count : 0
     
-    // De los confirmados, buscar los de este mes
-    const thisMonth = confirmed.filter(e => e.eventYear===now.getFullYear() && e.eventMonth===MONTHS[now.getMonth()])
-    const monthTotal = thisMonth.reduce((s,e) => s+e.totalIncome, 0)
+    // De los confirmados, buscar los del mes actual en México
+    const thisMonth = confirmed.filter(e => e.eventYear === todayMX.year && e.eventMonth === todayMX.monthName)
+    const monthTotal = thisMonth.reduce((s,e) => s + (e.totalIncome || 0), 0)
     
-    return { total, base, viaticos, iva, count, avg, monthTotal }
+    return { total, base, viaticos, iva, deposit, count, avg, monthTotal }
   }, [filtered])
 
   async function handleDelete(id: string) {
@@ -182,7 +185,15 @@ export function BandEventsClient({ events = [], currentAnticipos = 0, anticiposL
                 {anticiposList && anticiposList.length > 0 ? (
                   anticiposList.map((ant) => (
                     <tr key={ant.id} className="hover:bg-muted/20">
-                      <td className="px-4 py-3 font-medium">{ant.clientName}</td>
+                      <td className="px-4 py-3 font-medium">
+                        {ant.bookingId ? (
+                          <Link href={`/admin/ventas/${ant.bookingId}`} className="hover:text-primary hover:underline">
+                            {ant.clientName}
+                          </Link>
+                        ) : (
+                          ant.clientName
+                        )}
+                      </td>
                       <td className="px-4 py-3 text-muted-foreground">{formatDateMX(new Date(ant.date), "dd MMM yyyy")}</td>
                       <td className="px-4 py-3 text-right font-black text-foreground">{MXN(ant.amount)}</td>
                     </tr>
@@ -283,7 +294,18 @@ export function BandEventsClient({ events = [], currentAnticipos = 0, anticiposL
                 </td>
                 <td className="px-4 py-3 text-muted-foreground">{ev.eventMonth} {ev.eventYear}</td>
                 <td className="px-4 py-3">
-                  <div className="font-medium text-foreground">{ev.clientName}</div>
+                  <div className="font-medium text-foreground flex items-center gap-1.5">
+                    {ev.bookingId ? (
+                      <Link href={`/admin/ventas/${ev.bookingId}`} className="hover:text-primary hover:underline flex items-center gap-1.5">
+                        <span>{ev.clientName}</span>
+                        {ev.shortId && (
+                          <span className="text-[10px] font-mono text-muted-foreground bg-muted px-1.5 py-0.5 rounded">{ev.shortId}</span>
+                        )}
+                      </Link>
+                    ) : (
+                      ev.clientName
+                    )}
+                  </div>
                   {ev.location && <div className="text-xs text-muted-foreground">📍 {ev.location}</div>}
                 </td>
                 <td className="px-4 py-3 text-right text-muted-foreground">{MXN(ev.baseIncome)}</td>
@@ -317,16 +339,24 @@ export function BandEventsClient({ events = [], currentAnticipos = 0, anticiposL
                   </Badge>
                 </td>
                 <td className="px-4 py-3 text-right">
-                  <div className="flex items-center gap-1 justify-end">
-                    <Button variant="ghost" size="icon" className="h-7 w-7 hover:text-primary hover:bg-primary/10"
-                      onClick={() => setEditing(ev)} title="Editar">
-                      <Pencil className="w-3.5 h-3.5" />
+                  {ev.isUnlinkedBooking && ev.bookingId ? (
+                    <Button variant="ghost" size="sm" asChild className="h-7 text-xs hover:text-primary hover:bg-primary/10">
+                      <Link href={`/admin/ventas/${ev.bookingId}`} title="Ver venta">
+                        <ExternalLink className="w-3.5 h-3.5 mr-1" /> Ver Venta
+                      </Link>
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-7 w-7 hover:text-destructive hover:bg-destructive/10"
-                      onClick={() => handleDelete(ev.id)} disabled={deleting === ev.id} title="Eliminar">
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
+                  ) : (
+                    <div className="flex items-center gap-1 justify-end">
+                      <Button variant="ghost" size="icon" className="h-7 w-7 hover:text-primary hover:bg-primary/10"
+                        onClick={() => setEditing(ev)} title="Editar">
+                        <Pencil className="w-3.5 h-3.5" />
+                      </Button>
+                      <Button variant="ghost" size="icon" className="h-7 w-7 hover:text-destructive hover:bg-destructive/10"
+                        onClick={() => handleDelete(ev.id)} disabled={deleting === ev.id} title="Eliminar">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  )}
                 </td>
               </tr>
             ))}
@@ -341,6 +371,7 @@ export function BandEventsClient({ events = [], currentAnticipos = 0, anticiposL
                 <td className="px-4 py-3 text-right font-bold text-blue-600 dark:text-blue-400">{MXN(kpis.viaticos)}</td>
                 <td className="px-4 py-3 text-right font-bold text-muted-foreground">{MXN(kpis.iva)}</td>
                 <td className="px-4 py-3 text-right font-black text-primary text-base">{MXN(kpis.total)}</td>
+                <td className="px-4 py-3 text-right font-bold text-amber-600 dark:text-amber-400">{MXN(kpis.deposit)}</td>
                 <td colSpan={4}></td>
               </tr>
             </tfoot>
@@ -404,14 +435,24 @@ export function BandEventsClient({ events = [], currentAnticipos = 0, anticiposL
               )}
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-border/40 mt-1">
-                <Button variant="ghost" size="sm" className="h-8 text-xs hover:text-primary hover:bg-primary/10"
-                  onClick={() => setEditing(ev)}>
-                  <Pencil className="w-3.5 h-3.5 mr-1.5" /> Editar
-                </Button>
-                <Button variant="ghost" size="sm" className="h-8 text-xs hover:text-destructive hover:bg-destructive/10"
-                  onClick={() => handleDelete(ev.id)} disabled={deleting === ev.id}>
-                  <Trash2 className="w-3.5 h-3.5 mr-1.5" /> Eliminar
-                </Button>
+                {ev.isUnlinkedBooking && ev.bookingId ? (
+                  <Button variant="ghost" size="sm" asChild className="h-8 text-xs hover:text-primary hover:bg-primary/10">
+                    <Link href={`/admin/ventas/${ev.bookingId}`}>
+                      <ExternalLink className="w-3.5 h-3.5 mr-1.5" /> Ver Venta
+                    </Link>
+                  </Button>
+                ) : (
+                  <>
+                    <Button variant="ghost" size="sm" className="h-8 text-xs hover:text-primary hover:bg-primary/10"
+                      onClick={() => setEditing(ev)}>
+                      <Pencil className="w-3.5 h-3.5 mr-1.5" /> Editar
+                    </Button>
+                    <Button variant="ghost" size="sm" className="h-8 text-xs hover:text-destructive hover:bg-destructive/10"
+                      onClick={() => handleDelete(ev.id)} disabled={deleting === ev.id}>
+                      <Trash2 className="w-3.5 h-3.5 mr-1.5" /> Eliminar
+                    </Button>
+                  </>
+                )}
               </div>
             </div>
           ))
@@ -426,6 +467,7 @@ export function BandEventsClient({ events = [], currentAnticipos = 0, anticiposL
                 <div className="text-xs text-muted-foreground">Base: {MXN(kpis.base)}</div>
                 {kpis.viaticos > 0 && <div className="text-xs text-blue-600 dark:text-blue-400 font-bold">Viáticos: {MXN(kpis.viaticos)}</div>}
                 <div className="text-xs text-muted-foreground">IVA: {MXN(kpis.iva)}</div>
+                <div className="text-xs text-amber-600 dark:text-amber-400 font-bold">Anticipos: {MXN(kpis.deposit)}</div>
               </div>
               <div className="text-lg font-black text-primary">{MXN(kpis.total)}</div>
             </div>

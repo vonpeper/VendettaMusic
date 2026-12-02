@@ -11,14 +11,18 @@ import {
   ArrowLeft, Wallet, Calendar, TrendingUp, DollarSign, 
   Tag, Activity, ChevronRight 
 } from "lucide-react"
+import {
+  MEXICO_MONTHS,
+  getMexicoCalendarParts,
+  getMexicoTodayBounds,
+  isActiveFinancialEventStatus,
+  resolveEventFinancialSummary,
+} from "@/lib/financial-helpers"
 
 const MXN = (v: number) => 
   new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 }).format(v)
 
-const MONTHS = [
-  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", 
-  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
-]
+const MONTHS = [...MEXICO_MONTHS]
 
 export default async function AdminFinanzasPage() {
   const session = await auth()
@@ -27,11 +31,11 @@ export default async function AdminFinanzasPage() {
     redirect("/auth/login")
   }
 
-  const now = new Date()
-  const thisYear = now.getFullYear()
+  const todayMX = getMexicoTodayBounds()
+  const thisYear = todayMX.year
 
   // 1. Fetch de todos los eventos del año actual
-  const [bandEvents, dbEvents] = await Promise.all([
+  const [bandEvents, allDbEvents] = await Promise.all([
     db.bandEvent.findMany({
       where: {
         eventYear: thisYear,
@@ -40,17 +44,29 @@ export default async function AdminFinanzasPage() {
     }),
     db.event.findMany({
       where: {
-        status: { notIn: ["cancelado", "cancelled", "pendiente", "pending"] },
         date: {
-          gte: new Date(`${thisYear}-01-01T00:00:00.000Z`),
-          lte: new Date(`${thisYear}-12-31T23:59:59.999Z`)
+          gte: new Date(`${thisYear - 1}-12-31T00:00:00.000Z`),
+          lte: new Date(`${thisYear + 1}-01-02T23:59:59.999Z`)
         }
       },
       include: {
-        package: true
+        package: true,
+        payments: true,
+        bookingRequest: {
+          include: {
+            lineItems: true,
+            payments: true,
+          }
+        }
       }
     })
   ])
+
+  const dbEvents = allDbEvents.filter(e => {
+    if (!isActiveFinancialEventStatus(e.status)) return false
+    const cal = getMexicoCalendarParts(e.date)
+    return cal.year === thisYear
+  })
 
   // 2. Pre-inicializar los 12 meses del año en curso con $0 y 0 shows
   const monthlyData = MONTHS.map(m => ({
@@ -61,21 +77,19 @@ export default async function AdminFinanzasPage() {
 
   // 3. Acumular ingresos de BandEvents (shows manuales cargados previamente)
   bandEvents.forEach(e => {
-    const idx = MONTHS.indexOf(e.eventMonth)
+    const idx = MONTHS.indexOf(e.eventMonth.trim() as typeof MONTHS[number])
     if (idx !== -1) {
       monthlyData[idx].total += e.totalIncome || 0
       monthlyData[idx].count += 1
     }
   })
 
-  // 4. Acumular ingresos de Events (reservas del nuevo funnel y manuales confirmadas)
+  // 4. Acumular ingresos de Events con cálculo canónico unificado
   dbEvents.forEach(e => {
-    const m = MONTHS[new Date(e.date).getMonth()]
-    const idx = MONTHS.indexOf(m)
-    if (idx !== -1) {
-      monthlyData[idx].total += e.totalIncome || e.amount || 0
-      monthlyData[idx].count += 1
-    }
+    const cal = getMexicoCalendarParts(e.date)
+    const fin = resolveEventFinancialSummary(e)
+    monthlyData[cal.monthIndex].total += fin.totalIncome
+    monthlyData[cal.monthIndex].count += 1
   })
 
   // 5. Cálculos para KPIs anuales
@@ -83,15 +97,15 @@ export default async function AdminFinanzasPage() {
   const totalShows = monthlyData.reduce((acc, curr) => acc + curr.count, 0)
   const averageTicket = totalShows > 0 ? totalRevenue / totalShows : 0
 
-  // 6. Proyecciones (Futuro vs Pasado basado en la fecha de hoy)
+  // 6. Proyecciones (Futuro vs Pasado basado en inicio del día en México)
   let pastRevenue = 0
   let futureRevenue = 0
   let pastShows = 0
   let futureShows = 0
 
   dbEvents.forEach(e => {
-    const isFuture = new Date(e.date) >= now
-    const income = e.totalIncome || e.amount || 0
+    const isFuture = new Date(e.date) >= todayMX.startOfTodayMX
+    const income = resolveEventFinancialSummary(e).totalIncome
     if (isFuture) {
       futureRevenue += income
       futureShows += 1
@@ -102,7 +116,7 @@ export default async function AdminFinanzasPage() {
   })
 
   bandEvents.forEach(e => {
-    const isFuture = e.eventDate >= now
+    const isFuture = e.eventDate >= todayMX.startOfTodayMX
     const income = e.totalIncome || 0
     if (isFuture) {
       futureRevenue += income
@@ -119,7 +133,7 @@ export default async function AdminFinanzasPage() {
   dbEvents.forEach(e => {
     const name = e.package?.name || e.ceremonyType || "Personalizado"
     if (!packageMap[name]) packageMap[name] = { total: 0, count: 0 }
-    packageMap[name].total += e.totalIncome || e.amount || 0
+    packageMap[name].total += resolveEventFinancialSummary(e).totalIncome
     packageMap[name].count += 1
   })
 
@@ -275,7 +289,7 @@ export default async function AdminFinanzasPage() {
               <tbody className="divide-y divide-border/20">
                 {monthlyData.map((d) => {
                   const monthlyAvg = d.count > 0 ? d.total / d.count : 0
-                  const isCurrentMonth = MONTHS[now.getMonth()] === d.month
+                  const isCurrentMonth = todayMX.monthName === d.month
                   
                   return (
                     <tr 

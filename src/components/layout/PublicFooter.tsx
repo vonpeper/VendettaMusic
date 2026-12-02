@@ -33,12 +33,11 @@ export async function PublicFooter() {
           <div className="space-y-8">
             <Link href="/" className="inline-block group transition-transform hover:scale-105 duration-500">
               <Image 
-                src="/images/LOGO VNDETTA 2026.svg" 
+                src="/images/logo-vendetta-2026.webp" 
                 alt="Vendetta Live Music" 
                 width={220}
                 height={68}
                 unoptimized
-                sizes="220px"
                 className="h-16 md:h-18 w-auto object-contain drop-shadow-[0_4px_16px_rgba(0,0,0,0.8)]"
               />
             </Link>

@@ -94,8 +94,21 @@ const DynamicVendettaExperience = dynamic(
   { ssr: false }
 )
 
-export const VinylShowcase = DynamicVinylShowcase
+const DynamicMusiciansSection = dynamic(
+  () => import("@/components/public/MusiciansSection").then((mod) => mod.MusiciansSection),
+  { ssr: false }
+)
+
+const DynamicTestimonialsScroll = dynamic(
+  () => import("@/components/public/TestimonialsScroll").then((mod) => mod.TestimonialsScroll),
+  { ssr: false }
+)
+
+export const VinylShowcase = withLazyScrollMount(DynamicVinylShowcase, "400px")
 export const AutographWall = withLazyScrollMount(DynamicAutographWall, "500px")
 export const InstagramReelsSection = withLazyScrollMount(DynamicInstagramReelsSection, "450px")
 export const PhotoGallery = withLazyScrollMount(DynamicPhotoGallery, "500px")
 export const VendettaExperience = withLazyScrollMount(DynamicVendettaExperience, "400px")
+export const MusiciansSection = withLazyScrollMount(DynamicMusiciansSection, "400px")
+export const TestimonialsScroll = withLazyScrollMount(DynamicTestimonialsScroll, "400px")
+

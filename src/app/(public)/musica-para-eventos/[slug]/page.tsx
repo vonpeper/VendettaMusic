@@ -10,6 +10,8 @@ const LOCATIONS: Record<string, any> = {
   "metepec": {
     name: "Metepec",
     fullName: "Metepec y Alrededores",
+    estado: "Estado de México",
+    municipio: "Metepec",
     title: "Banda de Pop & Rock en Vivo en Metepec | Fiestas Privadas y Cumpleaños | Vendetta",
     description: "Banda de pop & rock 100% en vivo en inglés y español para fiestas privadas, cumpleaños, aniversarios y eventos corporativos en Metepec y Toluca. Experiencia real de concierto.",
     heroImage: "https://images.unsplash.com/photo-1468359601543-843bfaef291a?q=80&w=2074&auto=format&fit=crop",
@@ -17,6 +19,8 @@ const LOCATIONS: Record<string, any> = {
   "toluca": {
     name: "Toluca",
     fullName: "Toluca y Lerma",
+    estado: "Estado de México",
+    municipio: "Toluca",
     title: "Banda de Pop & Rock en Vivo en Toluca | Eventos Privados y Fiestas | Vendetta",
     description: "Show de pop & rock en vivo con metales y sonido de festival para cumpleaños, eventos corporativos y fiestas privadas en Toluca, Lerma y Metepec. Producción profesional completa.",
     heroImage: "https://images.unsplash.com/photo-1468359601543-843bfaef291a?q=80&w=2074&auto=format&fit=crop",
@@ -24,6 +28,8 @@ const LOCATIONS: Record<string, any> = {
   "cdmx": {
     name: "CDMX",
     fullName: "Ciudad de México y Poniente",
+    estado: "Ciudad de México",
+    municipio: "Cuajimalpa",
     title: "Banda de Pop & Rock en Vivo en CDMX | Eventos Corporativos y Fiestas | Vendetta",
     description: "Banda en vivo con sonido de festival para eventos corporativos, aniversarios y fiestas privadas en CDMX (Santa Fe, Polanco, Interlomas, Bosques). Himnos en inglés y español.",
     heroImage: "https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?w=1600&auto=format&fit=crop",
@@ -31,6 +37,8 @@ const LOCATIONS: Record<string, any> = {
   "valle-de-bravo": {
     name: "Valle de Bravo",
     fullName: "Valle de Bravo y el Lago",
+    estado: "Estado de México",
+    municipio: "Valle de Bravo",
     title: "Banda de Pop & Rock en Vivo en Valle de Bravo | Fiestas Privadas y Eventos | Vendetta",
     description: "Música en vivo para casas de fin de semana, jardines, ranchos y celebraciones exclusivas en Valle de Bravo. Experiencia premium de concierto con metales y sonido de festival.",
     heroImage: "https://images.unsplash.com/photo-1464375117522-1311d6a5b81f?q=80&w=2070&auto=format&fit=crop",
@@ -38,6 +46,8 @@ const LOCATIONS: Record<string, any> = {
   "avandaro": {
     name: "Avándaro",
     fullName: "Avándaro y Valle de Bravo",
+    estado: "Estado de México",
+    municipio: "Valle de Bravo",
     title: "Música en Vivo para Fiestas Privadas en Avándaro | Banda Pop & Rock | Vendetta",
     description: "Lleva un show de pop & rock de primer nivel a tu casa, rancho o club en Avándaro. Cero pistas pregrabadas, músicos de sesión y energía real de festival.",
     heroImage: "https://images.unsplash.com/photo-1464375117522-1311d6a5b81f?q=80&w=2070&auto=format&fit=crop",
@@ -45,6 +55,8 @@ const LOCATIONS: Record<string, any> = {
   "cuernavaca": {
     name: "Cuernavaca",
     fullName: "Cuernavaca y Morelos",
+    estado: "Morelos",
+    municipio: "Cuernavaca",
     title: "Banda de Pop & Rock en Vivo en Cuernavaca | Jardines y Fiestas | Vendetta",
     description: "Show estelar de pop & rock en vivo para jardines de eventos, haciendas, cumpleaños y eventos corporativos en Cuernavaca, Jiutepec y Morelos. Gran formato con metales.",
     heroImage: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?q=80&w=1974&auto=format&fit=crop",
@@ -52,6 +64,8 @@ const LOCATIONS: Record<string, any> = {
   "queretaro": {
     name: "Querétaro",
     fullName: "Querétaro, Viñedos y San Juan del Río",
+    estado: "Querétaro",
+    municipio: "Querétaro",
     title: "Banda de Pop & Rock en Vivo en Querétaro | Haciendas, Viñedos y Eventos | Vendetta",
     description: "Show musical en vivo para haciendas, viñedos, fiestas privadas y eventos corporativos en Querétaro, Juriquilla y Tequisquiapan. Producción de audio de gira.",
     heroImage: "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?q=80&w=2070&auto=format&fit=crop",
@@ -95,6 +109,8 @@ export default async function LocationPage({ params }: { params: Promise<{ slug:
   const loc = LOCATIONS[slug]
   if (!loc) notFound()
 
+  const quoteHref = `/cotizar?estado=${encodeURIComponent(loc.estado || "Estado de México")}&municipio=${encodeURIComponent(loc.municipio || "Metepec")}`
+
   return (
     <div className="flex flex-col min-h-screen">
       <NeonBorder />
@@ -124,7 +140,7 @@ export default async function LocationPage({ params }: { params: Promise<{ slug:
             Energía real de concierto, metales en vivo y los mejores himnos de pop & rock en inglés y español. Cero pistas pregrabadas, 100% adrenalina para celebraciones en {loc.fullName}.
           </p>
           <div className="flex flex-col sm:flex-row items-center gap-4">
-            <a href="/cotizar">
+            <a href={quoteHref}>
               <Button size="lg" className="font-black text-base px-8 h-14 rounded-xl shadow-xl shadow-primary/25 gap-2 bg-gradient-to-r from-[#6F0D2B] via-[#A91D4D] to-[#FF5A5F] text-[#F2F0EB]">
                 Cotizar Fecha en {loc.name} <ChevronRight className="w-5 h-5" />
               </Button>
@@ -203,7 +219,7 @@ export default async function LocationPage({ params }: { params: Promise<{ slug:
             Disponibilidad para eventos privados, cumpleaños y corporativos en {loc.fullName}.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-             <a href="/cotizar">
+             <a href={quoteHref}>
                 <Button size="lg" className="h-16 px-10 rounded-2xl font-black text-lg shadow-2xl shadow-primary/40 gap-3 bg-gradient-to-r from-[#6F0D2B] via-[#A91D4D] to-[#FF5A5F] text-[#F2F0EB]">
                   <Zap className="w-6 h-6 fill-white" /> Cotizar ahora en {loc.name}
                 </Button>

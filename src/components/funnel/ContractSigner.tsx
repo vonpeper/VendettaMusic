@@ -29,6 +29,7 @@ interface ContractSignerProps {
   packageName?: string
   eventAddress?: string
   downloadContractUrl?: string
+  clientProvidesAudio?: boolean
 }
 
 export function ContractSigner({ 
@@ -49,7 +50,8 @@ export function ContractSigner({
   bandHours,
   packageName,
   eventAddress,
-  downloadContractUrl
+  downloadContractUrl,
+  clientProvidesAudio = false,
 }: ContractSignerProps) {
   const [loading, setLoading] = useState(false)
   const [showPad, setShowPad] = useState(false)
@@ -82,7 +84,43 @@ export function ContractSigner({
     ? Math.round((eventAmount / contractedHours) / 100) * 100
     : 3500
 
-  const defaultClauses = `PRIMERA.- DECLARA Y ACEPTA "{{cliente}}" Conocer el trabajo que desempeña “VENDETTA” y estar de acuerdo en su modalidad de “BANDA DE ROCK DE COVERS EN INGLES Y ESPAÑOL”
+  const hoursLabel = contractedHours === 1 ? "hora" : "horas"
+
+  const defaultClauses = clientProvidesAudio
+    ? `PRIMERA.- DECLARA Y ACEPTA "{{cliente}}" Conocer el trabajo que desempeña “VENDETTA” y estar de acuerdo en su modalidad de “BANDA DE ROCK DE COVERS EN INGLES Y ESPAÑOL”.
+
+SEGUNDA.- DECLARA “VENDETTA” tener la capacidad, instrumental, backline y experiencia profesional necesaria para cumplir con la ejecución artística y musical motivo de este contrato de forma profesional (sin suministro de equipo de audio PA).
+
+TERCERA.- “VENDETTA” se compromete a tocar en el evento que se efectuará el día {{fecha}} en {{ubicación}}.
+
+CUARTA.- La actuación de “VENDETTA” será efectuada en el siguiente programa: {{horario}} HRS (${contractedHours} ${hoursLabel} de música en vivo).
+
+QUINTA.- Por esta actuación "{{cliente}}" se compromete a pagar a “VENDETTA” la cantidad de: {{monto}} por concepto de la actuación. {{detallesPago}}
+
+SEXTA.- En caso de alternar con otro grupo, si dicho grupo no respeta el horario establecido y ocupara más tiempo del establecido, “VENDETTA” no repondrá dicho tiempo y será sujeto a cumplir dentro del horario estipulado.
+
+SÉPTIMA.- "{{cliente}}" se compromete a poner a la disposición de “VENDETTA” un espacio con servicio para sus descansos y contar con el espacio adecuado para la instalación de su backline e instrumentos con dos tomas de corriente de 110 V a un máximo 10 metros de distancia.
+
+OCTAVA.- "{{cliente}}" se compromete a proporcionar a “VENDETTA” bebidas hidratantes durante el desarrollo del evento.
+
+NOVENA.- “VENDETTA” asegura presentarse en tiempo y forma con vestimenta, limpieza y respeto para el cumplimiento del evento.
+
+DÉCIMA.- "{{cliente}}" se obliga a proporcionar a “VENDETTA” las condiciones adecuadas para la correcta, cómoda y segura ejecución del servicio.
+
+DÉCIMA PRIMERA.- Si por algún motivo el evento no se realizara por causas imputables a "{{cliente}}", éste mismo se compromete a pagar a “VENDETTA” el 50% del costo total de la presentación por concepto de indemnización.
+
+DÉCIMA SEGUNDA.- Las partes están de acuerdo en que una vez terminada la actuación de “VENDETTA” y si fuese necesario seguir tocando por tiempo extra, la tarifa por hora extra se estipula calculando el monto final acordado entre las horas contratadas ({{monto}} / {{horasContratadas}} hrs = {{montoHoraExtra}} por hora), fijándose en la cantidad de {{montoHoraExtra}} MN por cada hora extra de música en vivo, debiendo ser autorizada y liquidada en efectivo antes de iniciar dicho tiempo adicional.
+
+DÉCIMA TERCERA.- "{{cliente}}" hace constar bajo protesta de decir verdad que la información es verídica, comprometiéndose a resarcir los daños por una falsa declaración.
+
+DÉCIMA CUARTA.- Para la interpretación de este contrato las partes se someten a la jurisdicción de Toluca, Estado de México.
+
+DÉCIMA QUINTA.- “VENDETTA” podrá interrumpir la presentación en el caso específico donde alguno de sus miembros sea molestado con motivo sexual, racial, de clase, género o violencia verbal o física.
+
+DÉCIMA SEXTA.- EXCLUSIÓN DE AUDIO PA Y RESPONSABILIDAD DE SONIDO: Las partes convienen expresamente que “VENDETTA” NO suministra, incluye ni está obligada a proporcionar sistema de audio PA (bocinas principales, subwoofers, consolas ni equipo de refuerzo sonoro), limitándose exclusivamente a llevar su backline e instrumentos propios. “{{cliente}}” proporcionará el sistema de audio PA completo en el recinto y será el único responsable por cualquier falla técnica, interrupción, fidelidad acústica, volumen, cobertura y calidad de sonido, obligándose “VENDETTA” única y exclusivamente a la ejecución artística y musical de su presentación en vivo.
+
+DÉCIMA SÉPTIMA.- LOGÍSTICA EXTENDIDA Y SERVICIOS FORÁNEOS: Se considerarán cargos extra o necesidad de hospedaje si los traslados o la logística superan los tiempos estándar de operación.`
+    : `PRIMERA.- DECLARA Y ACEPTA "{{cliente}}" Conocer el trabajo que desempeña “VENDETTA” y estar de acuerdo en su modalidad de “BANDA DE ROCK DE COVERS EN INGLES Y ESPAÑOL”
 
 SEGUNDA.- DECLARA “VENDETTA” tener la capacidad y experiencia necesaria en términos musicales para cumplir con el compromiso motivo de este contrato de forma profesional.
 

@@ -28,7 +28,7 @@ export function ContractTemplate({ data, shortId }: Props) {
       <div className="border-b-4 border-black pb-4 mb-8 flex justify-between items-end">
         <div className="flex items-center gap-4">
           <div className="p-1.5 rounded-xl bg-[#07080D] flex items-center justify-center">
-            <img src="/images/LOGO VNDETTA 2026.svg" alt="Vendetta" className="h-14 w-auto" />
+            <img src="/images/logo-vendetta-2026.webp" alt="Vendetta" width={380} height={116} className="h-14 w-auto" />
           </div>
           <div>
             <h1 className="text-4xl font-black tracking-tighter m-0 uppercase leading-none">VENDETTA</h1>

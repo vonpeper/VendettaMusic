@@ -341,6 +341,8 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
                 deposit: booking.event.deposit ?? resolvedDeposit,
                 depositAmount: booking.event.deposit ?? resolvedDeposit,
                 invoice: booking.event.invoice ?? booking.invoice ?? false,
+                clientProvidesAudio: Boolean(booking.event.clientProvidesAudio || booking.clientProvidesAudio),
+                clientProvidesContract: Boolean(booking.event.clientProvidesContract || booking.clientProvidesContract),
                 venueName: booking.event.location?.name || booking.venueType || booking.address || "",
                 venueAddress: booking.event.location?.address || booking.address || "",
                 venueCity: booking.event.location?.city || booking.city || "Toluca",
@@ -393,6 +395,8 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
                 endTime: booking.endTime,
                 status: booking.status || "pendiente_aprobacion",
                 invoice: booking.invoice || false,
+                clientProvidesAudio: Boolean(booking.clientProvidesAudio),
+                clientProvidesContract: Boolean(booking.clientProvidesContract),
                 customName: booking.customName || (booking.clientName ? `Evento de ${booking.clientName}` : "Evento Vendetta"),
                 arrivalTime: booking.arrivalTime,
                 setupTime: booking.setupTime,
@@ -419,9 +423,9 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
               variant="outline"
               asChild
               className="inline-flex items-center justify-center h-10 w-10 rounded-xl bg-red-600/10 border border-red-600/20 text-red-600 hover:bg-red-600/20 transition-all cursor-pointer p-0"
-              title={booking.status === "pendiente" ? "Descargar Cotización PDF" : "Descargar Contrato PDF"}
+              title={(booking.clientProvidesContract || booking.status === "pendiente") ? "Descargar Cotización PDF" : "Descargar Contrato PDF"}
             >
-              <a href={`/api/admin/contract/${booking.id}?t=${Date.now()}`}>
+              <a href={`/api/admin/contract/${booking.id}?t=${Date.now()}${booking.clientProvidesContract ? "&type=quote" : ""}`}>
                 <FileText className="w-4 h-4" />
               </a>
             </Button>
@@ -452,7 +456,11 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
           <div className="flex flex-wrap items-center gap-3">
             <VenueTypeSwitcher bookingId={booking.id} currentType={booking.venueType || ''} />
 
-            {(booking.status === "agendado" || booking.status === "confirmed" || booking.status === "pendiente" || booking.status === "completado") && (
+            {booking.clientProvidesContract ? (
+              <Badge variant="outline" className="border-slate-400/50 text-slate-700 dark:text-slate-300 bg-slate-500/10 px-3 py-1 text-xs font-bold">
+                Contrato provisto por el cliente
+              </Badge>
+            ) : (booking.status === "agendado" || booking.status === "confirmed" || booking.status === "pendiente" || booking.status === "completado") && (
               <ContractStatusSwitcher 
                 bookingId={booking.id} 
                 status={booking.event?.contracts?.[0]?.status || "pending"} 

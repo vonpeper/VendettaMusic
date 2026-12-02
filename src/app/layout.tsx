@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import { Plus_Jakarta_Sans, Advent_Pro } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 import { SchemaMarkup } from "@/components/public/SchemaMarkup"
 import { Toaster } from "sonner"
@@ -17,31 +18,18 @@ export const viewport: Viewport = {
 
 const nohemi = localFont({
   src: [
-    { path: "../../public/fonts/nohemi/Nohemi-Thin.woff2", weight: "100", style: "normal" },
-    { path: "../../public/fonts/nohemi/Nohemi-ExtraLight.woff2", weight: "200", style: "normal" },
-    { path: "../../public/fonts/nohemi/Nohemi-Light.woff2", weight: "300", style: "normal" },
-    { path: "../../public/fonts/nohemi/Nohemi-Regular.woff2", weight: "400", style: "normal" },
-    { path: "../../public/fonts/nohemi/Nohemi-Medium.woff2", weight: "500", style: "normal" },
-    { path: "../../public/fonts/nohemi/Nohemi-SemiBold.woff2", weight: "600", style: "normal" },
     { path: "../../public/fonts/nohemi/Nohemi-Bold.woff2", weight: "700", style: "normal" },
-    { path: "../../public/fonts/nohemi/Nohemi-ExtraBold.woff2", weight: "800", style: "normal" },
     { path: "../../public/fonts/nohemi/Nohemi-Black.woff2", weight: "900", style: "normal" },
   ],
   variable: "--font-nohemi",
   display: "swap",
+  preload: false,
 });
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   variable: "--font-sans",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  display: "swap",
-});
-
-const advent = Advent_Pro({
-  variable: "--font-advent",
-  subsets: ["latin"],
-  weight: ["500"],
+  weight: ["400", "600", "700"],
   display: "swap",
 });
 
@@ -71,6 +59,9 @@ export async function generateMetadata(): Promise<Metadata> {
       google: siteVerification,
     },
     icons: {
+      icon: '/favicon.ico',
+      shortcut: '/favicon.ico',
+      apple: '/icon.png',
       other: [
         {
           rel: 'image_src',
@@ -124,21 +115,22 @@ export default async function RootLayout({
   return (
     <html
       lang="es"
-      className={`${nohemi.variable} ${plusJakartaSans.variable} ${advent.variable} dark antialiased scroll-smooth`}
+      className={`${nohemi.variable} ${plusJakartaSans.variable} dark antialiased scroll-smooth`}
     >
       <head>
-        {/* Google Tag & Analytics (GA4) - Justo después de <head> */}
-        <script async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              window.dataLayer = window.dataLayer || [];
-              function gtag(){dataLayer.push(arguments);}
-              gtag('js', new Date());
-              gtag('config', '${gaId}');
-            `,
-          }}
+        {/* Google Tag & Analytics (GA4) diferido para no competir con el LCP */}
+        <Script
+          src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}
+          strategy="lazyOnload"
         />
+        <Script id="ga4-init" strategy="lazyOnload">
+          {`
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+            gtag('config', '${gaId}');
+          `}
+        </Script>
         <meta name="google-site-verification" content={siteVerification} />
         {/* Redirección instantánea a la agenda si la app se abre en modo standalone (PWA en Android / iOS) */}
         <script

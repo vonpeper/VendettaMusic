@@ -1,19 +1,53 @@
-"use client"
-
 import Image from "next/image"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
-import * as Icons from "lucide-react"
+import {
+  Check,
+  X,
+  Sparkles,
+  ArrowUpRight,
+  Volume2,
+  Music2,
+  Lightbulb,
+  Users,
+  Mic2,
+  Monitor,
+  Star,
+  Radio,
+  Zap,
+  Disc3,
+  Clock,
+  MapPin,
+  Flame,
+  Activity,
+  type LucideIcon
+} from "lucide-react"
 
-const {
-  Check, X, Sparkles, ArrowUpRight
-} = Icons
+const ICON_MAP: Record<string, LucideIcon> = {
+  Check,
+  X,
+  Sparkles,
+  ArrowUpRight,
+  Volume2,
+  Music2,
+  Lightbulb,
+  Users,
+  Mic2,
+  Monitor,
+  Star,
+  Radio,
+  Zap,
+  Disc3,
+  Clock,
+  MapPin,
+  Flame,
+  Activity,
+}
 
-// Helper to get Lucide icon from string
-const getIcon = (name: string | null) => {
+// Helper to get Lucide icon from string without importing the entire library
+const getIcon = (name: string | null): LucideIcon => {
   if (!name) return Check
-  const Icon = (Icons as any)[name]
-  return Icon || Check
+  return ICON_MAP[name] || Check
 }
 
 interface ServiceItem {
@@ -138,7 +172,7 @@ export function PaquetesSection({ dbPackages }: PaquetesSectionProps) {
           <div className="relative mb-8 flex justify-center group">
             <div className="absolute inset-0 bg-[#bb84eb]/30 blur-3xl rounded-full scale-150 pointer-events-none" />
             <Image
-              src="/images/LOGO VNDETTA 2026.svg"
+              src="/images/logo-vendetta-2026.webp"
               alt="Vendetta Live Music"
               width={300}
               height={90}

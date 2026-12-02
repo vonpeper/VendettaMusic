@@ -243,8 +243,10 @@ export function AdminSidebar({ user, pendingInbox = 0, pendingLeads = 0 }: Admin
         </button>
         <div className="h-8 flex items-center">
           <img 
-            src="/images/LOGO VNDETTA 2026.svg" 
+            src="/images/logo-vendetta-2026.webp" 
             alt="Vendetta Logo" 
+            width={380}
+            height={116}
             className="h-full w-auto object-contain"
           />
         </div>
@@ -278,8 +280,10 @@ export function AdminSidebar({ user, pendingInbox = 0, pendingLeads = 0 }: Admin
           <Link href="/" className="flex items-center gap-2">
             <div className="h-12 flex items-center">
               <img 
-                src="/images/LOGO VNDETTA 2026.svg" 
+                src="/images/logo-vendetta-2026.webp" 
                 alt="Vendetta Logo" 
+                width={380}
+                height={116}
                 className="h-full w-auto object-contain"
               />
             </div>

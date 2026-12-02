@@ -451,7 +451,7 @@ export function CommercialClosingCard({
 
   // Facturación fiscal IVA (16%)
   const [hasInvoice, setHasInvoice] = useState<boolean>(Boolean(initialInvoice))
-  const ivaAmount = hasInvoice ? Math.round(subtotal * 0.16) : 0
+  const ivaAmount = hasInvoice ? Math.round(subtotal * 0.16 * 100) / 100 : 0
   const totalAmount = subtotal + ivaAmount
 
   // Anticipo reactivo obligatorio del 50% (Default)
