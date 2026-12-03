@@ -75,6 +75,30 @@ export function getMexicoTodayBounds(now: Date = new Date()) {
   }
 }
 
+/**
+ * Formatea una fecha a YYYY-MM-DD usando calendario de America/Mexico_City.
+ */
+export function formatMexicoDateKey(dateInput: Date | string): string {
+  const { year, monthIndex, day } = getMexicoCalendarParts(dateInput)
+  if (!year) return ""
+  return `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+}
+
+/**
+ * Devuelve inicio (00:00:00-06:00) y fin (23:59:59.999-06:00) de un día calendario
+ * en America/Mexico_City desplazado `offsetDays` respecto a `now`.
+ */
+export function getMexicoDayBounds(offsetDays: number = 0, now: Date = new Date()) {
+  const today = getMexicoTodayBounds(now)
+  const shiftedNoonUTC = new Date(Date.UTC(today.year, today.monthIndex, today.day + offsetDays, 12, 0, 0))
+  const dateStr = shiftedNoonUTC.toISOString().slice(0, 10)
+  return {
+    dateStr,
+    start: new Date(`${dateStr}T00:00:00-06:00`),
+    end: new Date(`${dateStr}T23:59:59.999-06:00`),
+  }
+}
+
 const CONFIRMED_EVENT_STATUSES = new Set([
   "agendado",
   "confirmed",

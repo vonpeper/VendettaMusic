@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation"
 import { formatDateMX } from "@/lib/utils"
 import { generateResourceToken } from "@/lib/security"
 import { PremiumClientQuoteView } from "@/components/quote/PremiumClientQuoteView"
+import { PUBLIC_GLOBAL_CONFIG_SELECT, sanitizeBookingForPublicView } from "@/lib/public-quote-sanitizer"
 import type { Metadata } from "next"
 
 export const dynamic = "force-dynamic"
@@ -119,7 +120,8 @@ export default async function ProposalDetailPage({ params }: { params: Promise<{
   }
 
   const globalConfig = await db.globalConfig.findUnique({
-    where: { id: "vendetta_config" }
+    where: { id: "vendetta_config" },
+    select: PUBLIC_GLOBAL_CONFIG_SELECT,
   })
 
   // Generar token seguro para descarga pública de cotización / contrato
@@ -130,10 +132,12 @@ export default async function ProposalDetailPage({ params }: { params: Promise<{
     ? undefined
     : `/api/admin/contract/${booking.id}?token=${pdfToken}`
 
+  const publicBooking = sanitizeBookingForPublicView(booking)
+
   return (
     <PremiumClientQuoteView
-      booking={booking}
-      lineItems={booking.lineItems}
+      booking={publicBooking}
+      lineItems={publicBooking?.lineItems || []}
       globalConfig={globalConfig}
       downloadQuoteUrl={downloadQuoteUrl}
       downloadContractUrl={downloadContractUrl}

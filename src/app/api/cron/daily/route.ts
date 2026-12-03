@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { dispatchNotification } from "@/lib/notifications"
-import { subDays, addDays, startOfDay, endOfDay } from "date-fns"
+import { getMexicoDayBounds } from "@/lib/financial-helpers"
 import { formatDateMX } from "@/lib/utils"
 import { getAppUrl } from "@/lib/url"
 
@@ -66,9 +66,8 @@ async function handleCron(request: Request) {
         return phone.replace(/\D+/g, "").slice(-10)
       }
 
-      // Fetch followups already sent today to avoid duplicates
-      const startOfToday = startOfDay(now)
-      const endOfToday = endOfDay(now)
+      // Fetch followups already sent today to avoid duplicates (America/Mexico_City)
+      const { start: startOfToday, end: endOfToday } = getMexicoDayBounds(0, now)
 
       const sentFollowUpsToday = await db.notification.findMany({
         where: {
@@ -90,9 +89,8 @@ async function handleCron(request: Request) {
           .filter(Boolean)
       )
 
-      // 1. Follow-ups (5 días) - Solo para eventos con fecha futura
-      const fiveDaysAgo = startOfDay(subDays(now, 5))
-      const fiveDaysAgoEnd = endOfDay(subDays(now, 5))
+      // 1. Follow-ups (5 días) - Solo para eventos con fecha futura (America/Mexico_City)
+      const { start: fiveDaysAgo, end: fiveDaysAgoEnd } = getMexicoDayBounds(-5, now)
       
       const pending5Days = await db.bookingRequest.findMany({
         where: {
@@ -143,9 +141,8 @@ async function handleCron(request: Request) {
         }
       }
 
-      // 2. Follow-ups (10 días) - Solo para eventos con fecha futura
-      const tenDaysAgo = startOfDay(subDays(now, 10))
-      const tenDaysAgoEnd = endOfDay(subDays(now, 10))
+      // 2. Follow-ups (10 días) - Solo para eventos con fecha futura (America/Mexico_City)
+      const { start: tenDaysAgo, end: tenDaysAgoEnd } = getMexicoDayBounds(-10, now)
       
       const pending10Days = await db.bookingRequest.findMany({
         where: {
@@ -197,9 +194,8 @@ async function handleCron(request: Request) {
       }
     }
 
-    // 3. VIP Reminders (7 días antes del evento)
-    const sevenDaysFromNow = startOfDay(addDays(now, 7))
-    const sevenDaysFromNowEnd = endOfDay(addDays(now, 7))
+    // 3. VIP Reminders (7 días antes del evento en America/Mexico_City)
+    const { start: sevenDaysFromNow, end: sevenDaysFromNowEnd } = getMexicoDayBounds(7, now)
 
     const upcomingEvents = await db.bookingRequest.findMany({
       where: {
@@ -233,8 +229,7 @@ async function handleCron(request: Request) {
 
     // 3.3. Recordatorio a Músicos a 3 días del show si siguen en estatus 'pending' (para suplencias)
     try {
-      const threeDaysFromNow = startOfDay(addDays(now, 3))
-      const threeDaysFromNowEnd = endOfDay(addDays(now, 3))
+      const { start: threeDaysFromNow, end: threeDaysFromNowEnd } = getMexicoDayBounds(3, now)
 
       const eventsIn3Days = await db.event.findMany({
         where: {
@@ -385,8 +380,8 @@ async function handleCron(request: Request) {
 
     if (cdmxDayOfWeek === "Mon") {
       try {
-        const weekStart = startOfDay(now)
-        const weekEnd = endOfDay(addDays(now, 6))
+        const { start: weekStart } = getMexicoDayBounds(0, now)
+        const { end: weekEnd } = getMexicoDayBounds(6, now)
 
         const weekEvents = await db.event.findMany({
           where: {
@@ -445,18 +440,9 @@ async function handleCron(request: Request) {
       if (!isPrudentHour) {
         console.log(`ℹ️ [CRON TESTIMONIALES] Fuera de horario prudente (hora actual CDMX: ${cdmxHour}:00 hrs). Las solicitudes de reseña solo se envían a partir de las 9:00 AM.`)
       } else {
-        // Obtener la fecha de hoy en hora CDMX (UTC-6)
-        const cdmxTodayStr = new Intl.DateTimeFormat("en-CA", {
-          timeZone: "America/Mexico_City",
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit"
-        }).format(now)
-        const startOfTodayMX = new Date(`${cdmxTodayStr}T00:00:00-06:00`)
-
-        // Ventana de búsqueda: Eventos concluidos estrictamente antes de hoy (al día siguiente)
-        // Máximo 4 días atrás para capturar eventos del fin de semana sin revivir eventos históricos
-        const windowStartMX = subDays(startOfTodayMX, 4)
+        // Ventana de búsqueda en hora CDMX: eventos concluidos estrictamente antes de hoy (máximo 4 días atrás)
+        const { start: startOfTodayMX } = getMexicoDayBounds(0, now)
+        const { start: windowStartMX } = getMexicoDayBounds(-4, now)
         const windowEndMX = new Date(startOfTodayMX.getTime() - 1) // 23:59:59.999 del día de ayer
 
         const candidateBookings = await db.bookingRequest.findMany({

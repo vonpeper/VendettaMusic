@@ -1,67 +1,62 @@
-import paramiko
+import os
 import sys
+import paramiko
+
 
 def redeploy():
+    host = os.environ.get("VPS_HOST")
+    port = int(os.environ.get("VPS_PORT", "22"))
+    username = os.environ.get("VPS_USER")
+    password = os.environ.get("VPS_PASSWORD")
+    key_filename = os.environ.get("VPS_SSH_KEY")
+    image_tag = os.environ.get("IMAGE_TAG", "latest")
+
+    if not host or not username or (not password and not key_filename):
+        print(
+            "Error: faltan variables de entorno requeridas "
+            "(VPS_HOST, VPS_USER y VPS_SSH_KEY o VPS_PASSWORD).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     ssh = paramiko.SSHClient()
-    ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    ssh.load_system_host_keys()
+    ssh.set_missing_host_key_policy(paramiko.RejectPolicy())
+
     try:
-        print("Connecting to VPS 66.29.152.229:2226 via SSH...")
+        print(f"Connecting to VPS {host}:{port} via SSH...")
         ssh.connect(
-            hostname='66.29.152.229', 
-            port=2226, 
-            username='jose', 
-            password='VuQmPgXP3EiDNSx1GHsR',
-            look_for_keys=False,
-            allow_agent=False,
-            timeout=25
+            hostname=host,
+            port=port,
+            username=username,
+            password=password,
+            key_filename=key_filename,
+            timeout=25,
         )
         print("Connected successfully to VPS.")
 
-        compose_path = "/etc/dokploy/compose/vendetta-prod-gcqoaf/code/docker-compose.yml"
-        
-        # 0. Ensure SQLite columns are present in VPS database
-        db_path = "/opt/vendetta/prisma/prod.db"
-        mig_sql = (
-            "ALTER TABLE BookingRequest ADD COLUMN customMusicianPay REAL; "
-            "ALTER TABLE BookingRequest ADD COLUMN customStaffPay REAL; "
-            "ALTER TABLE Event ADD COLUMN customMusicianPay REAL; "
-            "ALTER TABLE Event ADD COLUMN customStaffPay REAL;"
-        )
-        mig_cmd = f'sqlite3 {db_path} "{mig_sql}" 2>&1 || true'
-        print(f"Applying database schema update: {mig_cmd}")
-        stdin, stdout, stderr = ssh.exec_command(mig_cmd)
-        print(stdout.read().decode('utf-8', errors='ignore'))
-
-        # 1. Pull latest image
-        pull_cmd = f"docker compose -f {compose_path} pull"
-        print(f"Running: {pull_cmd}")
-        stdin, stdout, stderr = ssh.exec_command(pull_cmd)
-        print(stdout.read().decode('utf-8', errors='ignore'))
-        err = stderr.read().decode('utf-8', errors='ignore')
-        if err:
-            print("STDERR:", err)
-
-        # 2. Recreate container
-        up_cmd = f"docker compose -f {compose_path} up -d --force-recreate"
-        print(f"Running: {up_cmd}")
-        stdin, stdout, stderr = ssh.exec_command(up_cmd)
-        print(stdout.read().decode('utf-8', errors='ignore'))
-        err = stderr.read().decode('utf-8', errors='ignore')
-        if err:
-            print("STDERR:", err)
-
-        # 3. Verify running container
-        verify_cmd = "docker ps --filter name=vendetta --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'"
-        print(f"Running: {verify_cmd}")
-        stdin, stdout, stderr = ssh.exec_command(verify_cmd)
-        print(stdout.read().decode('utf-8', errors='ignore'))
+        image_ref = f"ghcr.io/vonpeper/vendettamusic:{image_tag}"
+        commands = [
+            f"podman pull {image_ref}",
+            "systemctl --user restart vendetta || sudo systemctl restart vendetta",
+        ]
+        for cmd in commands:
+            print(f"Running: {cmd}")
+            _, stdout, stderr = ssh.exec_command(cmd)
+            out = stdout.read().decode("utf-8", errors="ignore")
+            err = stderr.read().decode("utf-8", errors="ignore")
+            if out:
+                print(out)
+            if err:
+                print("STDERR:", err)
 
         print("VPS Redeployment finished successfully!")
     except Exception as e:
-        print(f"Error during VPS redeploy: {e}")
+        print(f"Error during VPS redeploy: {e}", file=sys.stderr)
         sys.exit(1)
     finally:
         ssh.close()
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     redeploy()

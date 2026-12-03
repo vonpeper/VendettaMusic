@@ -2,6 +2,7 @@
 
 import { db } from "@/lib/db"
 import { autoCompleteConcludedEvents } from "@/lib/events-automation"
+import { formatMexicoDateKey } from "@/lib/financial-helpers"
 
 export interface AgendaEvent {
   id: string
@@ -52,11 +53,7 @@ export async function getAgendaEventsAction(): Promise<AgendaEvent[]> {
     ])
 
     const mappedEvents: AgendaEvent[] = events.map((e) => {
-      const d = new Date(e.date)
-      const year = d.getUTCFullYear()
-      const month = String(d.getUTCMonth() + 1).padStart(2, "0")
-      const day = String(d.getUTCDate()).padStart(2, "0")
-      const dateKey = `${year}-${month}-${day}`
+      const dateKey = formatMexicoDateKey(e.date)
 
       const title =
         e.customName ||
@@ -100,11 +97,7 @@ export async function getAgendaEventsAction(): Promise<AgendaEvent[]> {
     const mappedBandEvents: AgendaEvent[] = bandEvents
       .filter((be) => !eventIds.has(be.id))
       .map((be) => {
-        const d = new Date(be.eventDate)
-        const year = d.getUTCFullYear()
-        const month = String(d.getUTCMonth() + 1).padStart(2, "0")
-        const day = String(d.getUTCDate()).padStart(2, "0")
-        const dateKey = `${year}-${month}-${day}`
+        const dateKey = formatMexicoDateKey(be.eventDate)
 
         return {
           id: be.id,

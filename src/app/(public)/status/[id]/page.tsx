@@ -5,6 +5,7 @@ import { isValidShortIdFormat } from "@/lib/folios"
 import { formatDateMX } from "@/lib/utils"
 import { generateResourceToken } from "@/lib/security"
 import { PremiumClientQuoteView } from "@/components/quote/PremiumClientQuoteView"
+import { PUBLIC_GLOBAL_CONFIG_SELECT, sanitizeBookingForPublicView } from "@/lib/public-quote-sanitizer"
 import type { Metadata } from "next"
 
 export const dynamic = 'force-dynamic'
@@ -207,7 +208,8 @@ export default async function StatusDetailPage({ params }: { params: Promise<{ i
   }
 
   const globalConfig = await db.globalConfig.findUnique({
-    where: { id: "vendetta_config" }
+    where: { id: "vendetta_config" },
+    select: PUBLIC_GLOBAL_CONFIG_SELECT,
   })
 
   const isClientContract = Boolean(mainBooking.clientProvidesContract || mainBooking.event?.clientProvidesContract)
@@ -217,10 +219,12 @@ export default async function StatusDetailPage({ params }: { params: Promise<{ i
     ? undefined
     : `/api/admin/contract/${mainBooking.id}?token=${pdfToken}`
 
+  const publicBooking = sanitizeBookingForPublicView(mainBooking)
+
   return (
     <PremiumClientQuoteView
-      booking={mainBooking}
-      lineItems={mainBooking.lineItems || []}
+      booking={publicBooking}
+      lineItems={publicBooking?.lineItems || []}
       globalConfig={globalConfig}
       downloadQuoteUrl={downloadQuoteUrl}
       downloadContractUrl={downloadContractUrl}

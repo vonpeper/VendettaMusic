@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache"
 import { notifyMusicians, dispatchNotification, notifyEventCancellation } from "@/lib/notifications"
 import { formatDateMX } from "@/lib/utils"
 import { computeCanonicalFinancials, revalidateEventRoutes, safeSyncGoogleCalendar } from "@/lib/events-sync"
+import { convertQuoteToEvent } from "@/lib/quote-service"
 
 export async function markBookingAsCompleted(bookingId: string) {
   try {
@@ -719,14 +720,11 @@ export async function confirmDepositPaidAction(bookingId: string) {
       where: { id: bookingId },
       include: { lineItems: true, event: true }
     })
-    
-    if (!booking) return { success: false, error: "Reserva no encontrada" }
 
-    // Si aún no estaba agendado o quedó 'agendado' sin Event vinculado, ejecutar updateBookingStatusAction para crear el Event y sincronizar agenda/calendario
-    if (booking.status !== "agendado" || !booking.eventId) {
-      const updateRes = await updateBookingStatusAction(bookingId, "agendado")
-      if (!updateRes.success) return updateRes
-    }
+    if (!booking) return { success: false, error: "Reserva no encontrada" }
+    if (!booking.requestedDate) return { success: false, error: "Falta definir la fecha del evento." }
+    if (!booking.packageId && !booking.packageName) return { success: false, error: "Falta asignar un paquete." }
+    if (!booking.clientName || !booking.clientPhone) return { success: false, error: "Falta asignar información del cliente." }
 
     // Calcular el anticipo requerido canónico (50% si no se definió un monto explícito > 0)
     const lineItemsTotal = (booking.lineItems || []).reduce((acc: number, it: any) => acc + Number(it.lineTotal || (it.quantity * it.unitCost) || 0), 0)
@@ -743,60 +741,80 @@ export async function confirmDepositPaidAction(bookingId: string) {
       : Math.round(financials.totalWithTax * 0.5)
     const balance = Math.max(0, financials.totalWithTax - deposit)
 
-    let linkedEventId: string | null = booking.eventId || null
+    // Operación atómica: crea o vincula Event dentro de la misma transacción, confirma anticipo y registra Payment
+    const txResult = await db.$transaction(async (tx) => {
+      const converted = await convertQuoteToEvent(tx, bookingId)
+      const eventId = converted.eventId
 
-    await db.$transaction(async (tx) => {
       await tx.bookingRequest.update({
         where: { id: bookingId },
         data: {
+          status: "agendado",
+          eventId,
           paymentStatus: "paid",
           depositAmount: deposit
         }
       })
 
-      const updatedBooking = await tx.bookingRequest.findUnique({ where: { id: bookingId } })
-      const eventId = updatedBooking?.eventId || booking.eventId
-      linkedEventId = eventId || null
+      const existingPayments = await tx.payment.findMany({
+        where: { bookingRequestId: booking.id, status: { in: ["completed", "paid"] } }
+      })
 
-      if (eventId) {
-        const existingPayments = await tx.payment.findMany({
-          where: { bookingRequestId: booking.id, status: { in: ["completed", "paid"] } }
-        })
-        
-        if (existingPayments.length === 0) {
-          await tx.payment.create({
-            data: {
-              eventId: eventId,
-              bookingRequestId: booking.id,
-              amount: deposit,
-              method: "TRANSFER",
-              status: "completed",
-              reference: "Anticipo Confirmado"
-            }
-          })
-        }
-
-        await tx.event.update({
-          where: { id: eventId },
-          data: { 
-            amount: financials.subtotal,
-            ivaAmount: financials.ivaAmount,
-            totalWithTax: financials.totalWithTax,
-            totalIncome: financials.totalWithTax,
-            invoice: financials.invoice,
-            deposit: deposit,
-            balance: balance
+      if (existingPayments.length === 0) {
+        await tx.payment.create({
+          data: {
+            eventId,
+            bookingRequestId: booking.id,
+            amount: deposit,
+            method: "TRANSFER",
+            status: "completed",
+            reference: "Anticipo Confirmado"
           }
         })
       }
+
+      await tx.event.update({
+        where: { id: eventId },
+        data: {
+          status: "agendado",
+          amount: financials.subtotal,
+          ivaAmount: financials.ivaAmount,
+          totalWithTax: financials.totalWithTax,
+          totalIncome: financials.totalWithTax,
+          invoice: financials.invoice,
+          deposit: deposit,
+          balance: balance
+        }
+      })
+
+      return { eventId, isNewEvent: converted.isNew }
     })
+
+    if (txResult.isNewEvent) {
+      const { assignDefaultMusicians } = await import("@/lib/musicians")
+      await assignDefaultMusicians(txResult.eventId, db).catch((e) =>
+        console.error("Error auto-assigning default musicians on confirmDepositPaidAction:", e)
+      )
+      const existingClientNotif = await db.notification.findFirst({
+        where: {
+          bookingRequestId: bookingId,
+          type: { in: ["CLIENT_CONFIRMED", "client_confirmed"] }
+        }
+      })
+      if (!existingClientNotif) {
+        await dispatchNotification({
+          type: "CLIENT_CONFIRMED",
+          bookingId
+        }).catch((e) => console.error("Error sending CLIENT_CONFIRMED notification:", e))
+      }
+    }
 
     revalidateEventRoutes({
       bookingId,
       shortId: booking.shortId,
-      eventId: linkedEventId,
+      eventId: txResult.eventId,
     })
-    await safeSyncGoogleCalendar(linkedEventId)
+    await safeSyncGoogleCalendar(txResult.eventId)
     return { success: true }
   } catch (error) {
     console.error("Error confirming deposit:", error)
@@ -837,54 +855,67 @@ export async function deleteContractAction(bookingId: string) {
   }
 }
 
-export async function updateDepositAmountAction(bookingId: string, amount: number) {
+export async function updateDepositAmountAction(
+  bookingId: string,
+  amount: number,
+  options?: { markAsPaid?: boolean }
+) {
   try {
-    let booking = await db.bookingRequest.findUnique({
+    const booking = await db.bookingRequest.findUnique({
       where: { id: bookingId },
       include: { event: true, lineItems: true }
     })
     if (!booking) return { success: false, error: "Reserva no encontrada" }
 
-    // Si el booking quedó en 'agendado' sin Event vinculado, materializar el Event antes de actualizar montos
-    if (booking.status === "agendado" && !booking.eventId) {
-      const repairRes = await updateBookingStatusAction(bookingId, "agendado")
-      if (repairRes.success) {
-        booking = await db.bookingRequest.findUnique({
-          where: { id: bookingId },
-          include: { event: true, lineItems: true }
-        })
-        if (!booking) return { success: false, error: "Reserva no encontrada" }
-      }
+    const cleanAmount = Math.max(0, Number(amount) || 0)
+    const markAsPaid = Boolean(options?.markAsPaid)
+    const willBePaid = markAsPaid && cleanAmount > 0
+
+    if (willBePaid && (!booking.requestedDate || (!booking.packageId && !booking.packageName) || !booking.clientName)) {
+      return { success: false, error: "Faltan fecha, paquete o cliente para registrar pago y agendar el evento." }
     }
 
-    const cleanAmount = Math.max(0, Number(amount) || 0)
+    const discount = Number(booking.discountAmount || 0)
+    const lineItemsTotal = (booking.lineItems || []).reduce((acc: number, it: any) => acc + Number(it.lineTotal || (it.quantity * it.unitCost) || 0), 0)
+    const financials = computeCanonicalFinancials({
+      baseAmount: Number(booking.baseAmount || 0),
+      viaticosAmount: Number(booking.viaticosAmount || 0),
+      additionalItemsTotal: lineItemsTotal,
+      discountAmount: discount,
+      invoice: Boolean(booking.invoice || booking.event?.invoice),
+      depositAmount: cleanAmount,
+    })
 
-    await db.$transaction(async (tx) => {
-      // 1. Actualizar BookingRequest
+    const txResult = await db.$transaction(async (tx) => {
+      let targetEventId: string | null = booking.eventId || null
+      let isNewEvent = false
+
+      // Si se registra un pago real recibido (o si ya estaba 'agendado' huérfano), garantizar Event atómicamente
+      if (willBePaid || (booking.status === "agendado" && !targetEventId)) {
+        const converted = await convertQuoteToEvent(tx, bookingId)
+        targetEventId = converted.eventId
+        isNewEvent = converted.isNew
+      }
+
+      // 1. Actualizar BookingRequest: separar 'anticipo requerido' de 'pago real recibido'
       await tx.bookingRequest.update({
         where: { id: bookingId },
-        data: { 
+        data: {
           depositAmount: cleanAmount,
-          paymentStatus: cleanAmount > 0 ? "paid" : "pendiente"
+          ...(markAsPaid
+            ? {
+                paymentStatus: cleanAmount > 0 ? "paid" : "pending",
+                ...(cleanAmount > 0 ? { status: "agendado" } : {}),
+              }
+            : {}),
         }
       })
 
-      // 2. Si tiene evento sincronizado, recalcular cifras canónicas y actualizarlo también
-      if (booking.eventId) {
-        const discount = Number(booking.discountAmount || 0)
-        const lineItemsTotal = (booking.lineItems || []).reduce((acc: number, it: any) => acc + Number(it.lineTotal || (it.quantity * it.unitCost) || 0), 0)
-        const financials = computeCanonicalFinancials({
-          baseAmount: Number(booking.baseAmount || 0),
-          viaticosAmount: Number(booking.viaticosAmount || 0),
-          additionalItemsTotal: lineItemsTotal,
-          discountAmount: discount,
-          invoice: Boolean(booking.invoice || booking.event?.invoice),
-          depositAmount: cleanAmount,
-        })
+      // 2. Si existe Event vinculado, sincronizar cifras canónicas
+      if (targetEventId) {
         const isCompleted = booking.event?.status === "completado" || booking.status === "completado"
-
         await tx.event.update({
-          where: { id: booking.eventId },
+          where: { id: targetEventId },
           data: {
             amount: financials.subtotal,
             ivaAmount: financials.ivaAmount,
@@ -893,53 +924,62 @@ export async function updateDepositAmountAction(bookingId: string, amount: numbe
             invoice: financials.invoice,
             deposit: financials.deposit,
             balance: isCompleted ? 0 : financials.balance,
+            ...(willBePaid && !isCompleted ? { status: "agendado" } : {}),
           }
         })
       }
 
-      // 3. Sincronizar tabla de pagos (Payment), exista o no un Event vinculado aún
-      const existingPayment = await tx.payment.findFirst({
-        where: { bookingRequestId: bookingId }
-      })
+      // 3. Sincronizar tabla de pagos únicamente cuando se registra o revierte un pago real
+      if (markAsPaid) {
+        const existingPayment = await tx.payment.findFirst({
+          where: { bookingRequestId: bookingId }
+        })
 
-      if (existingPayment) {
-        if (cleanAmount > 0) {
-          await tx.payment.update({
-            where: { id: existingPayment.id },
+        if (existingPayment) {
+          if (cleanAmount > 0) {
+            await tx.payment.update({
+              where: { id: existingPayment.id },
+              data: {
+                amount: cleanAmount,
+                ...(targetEventId ? { eventId: targetEventId } : {}),
+              }
+            })
+          } else {
+            await tx.payment.delete({
+              where: { id: existingPayment.id }
+            })
+          }
+        } else if (cleanAmount > 0) {
+          await tx.payment.create({
             data: {
+              eventId: targetEventId,
+              bookingRequestId: bookingId,
               amount: cleanAmount,
-              ...(booking.eventId ? { eventId: booking.eventId } : {}),
+              method: "TRANSFER",
+              status: "completed",
+              reference: "Anticipo Manual"
             }
           })
-        } else {
-          await tx.payment.delete({
-            where: { id: existingPayment.id }
-          })
         }
-      } else if (cleanAmount > 0) {
-        await tx.payment.create({
-          data: {
-            eventId: booking.eventId || null,
-            bookingRequestId: bookingId,
-            amount: cleanAmount,
-            method: "TRANSFER",
-            status: "completed",
-            reference: "Anticipo Manual"
-          }
-        })
       }
+
+      return { targetEventId, isNewEvent }
     })
+
+    if (txResult.isNewEvent && txResult.targetEventId) {
+      const { assignDefaultMusicians } = await import("@/lib/musicians")
+      await assignDefaultMusicians(txResult.targetEventId, db).catch((e) =>
+        console.error("Error auto-assigning musicians in updateDepositAmountAction:", e)
+      )
+    }
 
     revalidateEventRoutes({
       bookingId,
       shortId: booking.shortId,
-      eventId: booking.eventId,
+      eventId: txResult.targetEventId,
     })
 
-    if (booking.eventId) {
-      const { syncEventToGoogleCalendar } = await import("@/lib/google-calendar")
-      syncEventToGoogleCalendar(booking.eventId).catch(e => console.error("Error syncing to Google Calendar:", e))
-    }
+    await safeSyncGoogleCalendar(txResult.targetEventId)
 
     return { success: true }
   } catch (error) {

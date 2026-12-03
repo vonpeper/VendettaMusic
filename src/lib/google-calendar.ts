@@ -1,4 +1,5 @@
 import { db } from "@/lib/db"
+import { getMexicoCalendarParts, formatMexicoDateKey } from "@/lib/financial-helpers"
 
 const MXN = (v: number) => new Intl.NumberFormat("es-MX", { 
   style: "currency", 
@@ -42,6 +43,23 @@ interface CalendarEventInput {
   endTime: string // HH:MM
 }
 
+function buildGoogleCalendarDateTimes(dateInput: Date | string, startTime: string, endTime: string) {
+  const { year, monthIndex, day } = getMexicoCalendarParts(dateInput)
+  const startDateKey = formatMexicoDateKey(dateInput)
+  const startDateTime = `${startDateKey}T${startTime}:00`
+
+  let endDateTime: string
+  if (endTime <= startTime) {
+    // Midnight crossing in America/Mexico_City: increment calendar day by 1
+    const nextDateKey = new Date(Date.UTC(year, monthIndex, day + 1, 12, 0, 0)).toISOString().slice(0, 10)
+    endDateTime = `${nextDateKey}T${endTime}:00`
+  } else {
+    endDateTime = `${startDateKey}T${endTime}:00`
+  }
+
+  return { startDateTime, endDateTime }
+}
+
 export async function createGoogleCalendarEvent(input: CalendarEventInput): Promise<string | null> {
   try {
     const config = await db.globalConfig.findUnique({ where: { id: "vendetta_config" } })
@@ -53,25 +71,7 @@ export async function createGoogleCalendarEvent(input: CalendarEventInput): Prom
     const accessToken = await getAccessToken()
     const calendarId = config.googleCalendarId || "primary"
 
-    const eventDate = new Date(input.date)
-    const y = eventDate.getUTCFullYear()
-    const m = String(eventDate.getUTCMonth() + 1).padStart(2, "0")
-    const d = String(eventDate.getUTCDate()).padStart(2, "0")
-
-    const startDateTime = `${y}-${m}-${d}T${input.startTime}:00`
-    
-    let endDateTime;
-    if (input.endTime <= input.startTime) {
-      // Midnight crossing: increment day by 1 for the end date
-      const nextDay = new Date(eventDate)
-      nextDay.setUTCDate(nextDay.getUTCDate() + 1)
-      const ny = nextDay.getUTCFullYear()
-      const nm = String(nextDay.getUTCMonth() + 1).padStart(2, "0")
-      const nd = String(nextDay.getUTCDate()).padStart(2, "0")
-      endDateTime = `${ny}-${nm}-${nd}T${input.endTime}:00`
-    } else {
-      endDateTime = `${y}-${m}-${d}T${input.endTime}:00`
-    }
+    const { startDateTime, endDateTime } = buildGoogleCalendarDateTimes(input.date, input.startTime, input.endTime)
 
     const body = {
       summary: input.summary,
@@ -121,25 +121,7 @@ export async function updateGoogleCalendarEvent(calendarEventId: string, input: 
     const accessToken = await getAccessToken()
     const calendarId = config.googleCalendarId || "primary"
 
-    const eventDate = new Date(input.date)
-    const y = eventDate.getUTCFullYear()
-    const m = String(eventDate.getUTCMonth() + 1).padStart(2, "0")
-    const d = String(eventDate.getUTCDate()).padStart(2, "0")
-
-    const startDateTime = `${y}-${m}-${d}T${input.startTime}:00`
-    
-    let endDateTime;
-    if (input.endTime <= input.startTime) {
-      // Midnight crossing: increment day by 1 for the end date
-      const nextDay = new Date(eventDate)
-      nextDay.setUTCDate(nextDay.getUTCDate() + 1)
-      const ny = nextDay.getUTCFullYear()
-      const nm = String(nextDay.getUTCMonth() + 1).padStart(2, "0")
-      const nd = String(nextDay.getUTCDate()).padStart(2, "0")
-      endDateTime = `${ny}-${nm}-${nd}T${input.endTime}:00`
-    } else {
-      endDateTime = `${y}-${m}-${d}T${input.endTime}:00`
-    }
+    const { startDateTime, endDateTime } = buildGoogleCalendarDateTimes(input.date, input.startTime, input.endTime)
 
     const body = {
       summary: input.summary,

@@ -22,9 +22,18 @@ const MXN = (v: number) => new Intl.NumberFormat("es-MX", {
   maximumFractionDigits: 0 
 }).format(v)
 
-export function EditDepositInline({ bookingId, initialDeposit }: { bookingId: string; initialDeposit: number }) {
+export function EditDepositInline({
+  bookingId,
+  initialDeposit,
+  currentPaymentStatus = "pending",
+}: {
+  bookingId: string
+  initialDeposit: number
+  currentPaymentStatus?: string
+}) {
   const [isOpen, setIsOpen] = useState(false)
   const [value, setValue] = useState(initialDeposit.toString())
+  const [markAsPaid, setMarkAsPaid] = useState(currentPaymentStatus === "paid")
   const [isPending, startTransition] = useTransition()
 
   async function handleSave() {
@@ -36,9 +45,13 @@ export function EditDepositInline({ bookingId, initialDeposit }: { bookingId: st
 
     startTransition(async () => {
       try {
-        const res = await updateDepositAmountAction(bookingId, numValue)
+        const res = await updateDepositAmountAction(bookingId, numValue, { markAsPaid })
         if (res.success) {
-          toast.success("Anticipo actualizado con éxito")
+          toast.success(
+            markAsPaid && numValue > 0
+              ? "Pago de anticipo registrado y evento sincronizado en agenda"
+              : "Anticipo requerido actualizado con éxito"
+          )
           setIsOpen(false)
         } else {
           toast.error(res.error || "Fallo al actualizar anticipo")
@@ -73,21 +86,39 @@ export function EditDepositInline({ bookingId, initialDeposit }: { bookingId: st
                 Ingresa el nuevo monto para el anticipo pactado o requerido (MXN).
               </DialogDescription>
             </DialogHeader>
-            <div className="py-4">
-              <label htmlFor="modalDepositAmount" className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest mb-1.5 block">
-                Monto del Anticipo (MXN)
+            <div className="py-4 space-y-4">
+              <div>
+                <label htmlFor="modalDepositAmount" className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest mb-1.5 block">
+                  Monto del Anticipo (MXN)
+                </label>
+                <Input
+                  id="modalDepositAmount"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={value}
+                  disabled={isPending}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => setValue(e.target.value)}
+                  className="bg-background text-foreground border-border/40 focus-visible:ring-2 focus-visible:ring-blue-600/50 w-full"
+                />
+              </div>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl border border-border/40 bg-muted/20 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={markAsPaid}
+                  disabled={isPending}
+                  onChange={(e) => setMarkAsPaid(e.target.checked)}
+                  className="mt-0.5 rounded border-border"
+                />
+                <span className="text-xs leading-snug text-foreground">
+                  <strong className="block">Registrar como pago real ya recibido</strong>
+                  <span className="text-muted-foreground">
+                    Si está desmarcado, solo cambia el monto requerido sin marcarlo pagado ni crear abono. Si lo marcas, crea/vincula el evento en Agenda y registra el pago.
+                  </span>
+                </span>
               </label>
-              <Input
-                id="modalDepositAmount"
-                type="number"
-                step="0.01"
-                min="0"
-                value={value}
-                disabled={isPending}
-                onFocus={(e) => e.target.select()}
-                onChange={(e) => setValue(e.target.value)}
-                className="bg-background text-foreground border-border/40 focus-visible:ring-2 focus-visible:ring-blue-600/50 w-full"
-              />
             </div>
             <DialogFooter className="flex gap-2">
               <Button 

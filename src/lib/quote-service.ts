@@ -144,7 +144,7 @@ export async function createUnifiedQuote(
         balance: totals.balanceAmount,
         ivaAmount: totals.ivaAmount,
         totalWithTax: totals.totalAmount,
-        totalIncome: 0,
+        totalIncome: totals.totalAmount,
         invoice: Boolean(input.invoice),
         isPublic: Boolean(input.isPublic),
         clientProvidesAudio: Boolean(input.clientProvidesAudio),
@@ -300,6 +300,35 @@ export async function convertQuoteToEvent(
     }
   }
 
+  // Garantizar Cliente y Location si no estaban vinculados aún
+  let finalClientId = booking.clientId || null
+  if (!finalClientId && booking.clientName) {
+    finalClientId = await findOrCreateClient({
+      name: booking.clientName,
+      email: booking.clientEmail || null,
+      whatsapp: booking.clientPhone || null,
+      city: booking.city || null,
+    }, tx)
+  }
+
+  let finalLocationId: string | null = null
+  if (booking.address || booking.city || booking.venueType) {
+    const locationName = booking.clientName
+      ? `Show - ${booking.clientName} (${booking.shortId || "Web"})`
+      : "Evento Vendetta"
+    const locationAddress = [booking.calle, booking.numero, booking.colonia, booking.municipio, booking.state, booking.zipCode]
+      .filter(Boolean)
+      .join(", ") || booking.address || "Dirección no especificada"
+
+    finalLocationId = await findOrCreateLocation({
+      name: locationName,
+      address: locationAddress,
+      city: booking.city || null,
+      state: booking.state || "México",
+      mapsLink: booking.mapsLink || null,
+    }, tx)
+  }
+
   // Crear nuevo Evento
   const lineItemsTotal = (booking.lineItems || []).reduce(
     (acc, it) => acc + Number(it.lineTotal || (it.quantity * it.unitCost) || 0),
@@ -314,7 +343,9 @@ export async function convertQuoteToEvent(
   const newEvent = await tx.event.create({
     data: {
       customName: booking.customName || `Evento ${booking.clientName}`,
-      ceremonyType: booking.ceremonyType || "boda",
+      ceremonyType: booking.ceremonyType || booking.venueType || "boda",
+      venueType: booking.venueType || null,
+      mapsLink: booking.mapsLink || null,
       date: booking.requestedDate,
       startTime: booking.startTime || "",
       performanceStart: booking.startTime || "",
@@ -323,15 +354,17 @@ export async function convertQuoteToEvent(
       setupTime: booking.setupTime || null,
       guestCount: booking.guestCount || 0,
       dressCode: booking.dressCode || "",
-      musicianNotes: booking.musicianNotes || null,
+      musicianNotes: booking.musicianNotes || booking.adminNote || null,
       package: booking.packageId ? { connect: { id: booking.packageId } } : undefined,
-      client: booking.clientId ? { connect: { id: booking.clientId } } : undefined,
+      location: finalLocationId ? { connect: { id: finalLocationId } } : undefined,
+      client: finalClientId ? { connect: { id: finalClientId } } : undefined,
       amount: subtotal,
       deposit: deposit,
       balance: balance,
       ivaAmount: ivaAmount,
       totalWithTax: totalWithTax,
-      totalIncome: 0,
+      totalIncome: totalWithTax,
+      depositMethod: booking.paymentMethod || null,
       invoice: booking.invoice,
       status: "agendado",
       isPublic: Boolean(booking.isPublic),
@@ -341,11 +374,21 @@ export async function convertQuoteToEvent(
     }
   })
 
+  if (booking.signedAt || booking.clientSignature) {
+    await tx.contract.create({
+      data: {
+        eventId: newEvent.id,
+        status: "signed",
+      }
+    }).catch(() => null)
+  }
+
   // Vincular a BookingRequest
   await tx.bookingRequest.update({
     where: { id: bookingId },
     data: {
       eventId: newEvent.id,
+      ...(finalClientId && !booking.clientId ? { clientId: finalClientId } : {}),
       status: "agendado"
     }
   })

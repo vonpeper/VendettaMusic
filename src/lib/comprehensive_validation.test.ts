@@ -182,7 +182,8 @@ describe("Validación Exhaustiva de las 16 Reglas de Negocio (Servicios Producti
     const event = await testPrisma.event.findUnique({ where: { id: booking.eventId! } })
 
     assert.equal(paymentsAfter, paymentsBefore, "No debe inventar pagos en BD")
-    assert.equal(event?.totalIncome, 0, "El ingreso real debe mantenerse en 0 hasta que haya pagos registrados")
+    assert.equal(event?.totalIncome, event?.totalWithTax, "totalIncome debe coincidir con el monto total acordado (totalWithTax)")
+    assert.equal(booking.paymentStatus, "pending", "No debe marcar paymentStatus como pagado automáticamente")
     assert.equal(event?.status, "completado")
   })
 
