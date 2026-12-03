@@ -10,7 +10,7 @@ import crypto from "crypto"
 import { getAppUrl } from "@/lib/url"
 import { requireAdminApi as requireAdmin } from "@/lib/auth-guards"
 import { generateUniqueShortId } from "@/lib/folios"
-import { computeCanonicalFinancials, revalidateEventRoutes } from "@/lib/events-sync"
+import { computeCanonicalFinancials, revalidateEventRoutes, safeSyncGoogleCalendar } from "@/lib/events-sync"
 
 // --- 🛡️ IN-MEMORY RATE LIMITER (Anti-Spam) ---
 const bookingAttempts = new Map<string, { count: number; firstAttempt: number }>()
@@ -254,6 +254,9 @@ export async function PATCH(req: NextRequest) {
           }
         }
 
+        await safeSyncGoogleCalendar(eventId)
+        revalidateEventRoutes({ eventId })
+
         return NextResponse.json({ success: true, eventId })
       }
 
@@ -459,6 +462,7 @@ export async function PATCH(req: NextRequest) {
         shortId: booking.shortId,
         eventId: eventId as string,
       })
+      await safeSyncGoogleCalendar(eventId as string)
 
       return NextResponse.json({ success: true, eventId: eventId })
     }
@@ -659,6 +663,7 @@ export async function PUT(req: NextRequest) {
           mapsLink:         booking.mapsLink,
           isPublic:         booking.isPublic,
           clientProvidesAudio: booking.clientProvidesAudio,
+          clientProvidesContract: booking.clientProvidesContract,
           musicianNotes:    booking.adminNote || null,
           ...(locationId ? { location: { connect: { id: locationId } } } : {})
         }
@@ -670,6 +675,7 @@ export async function PUT(req: NextRequest) {
       shortId: booking.shortId,
       eventId: booking.eventId,
     })
+    await safeSyncGoogleCalendar(booking.eventId)
 
     return NextResponse.json({ success: true, booking })
   } catch (error) {

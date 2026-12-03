@@ -86,8 +86,22 @@ export function revalidateEventRoutes(params?: {
     revalidatePath("/admin/eventualidades")
     revalidatePath("/admin/finanzas")
     revalidatePath("/agenda")
+    revalidatePath("/fechas")
     revalidatePath("/admin")
   } catch (err) {
     console.warn("⚠️ Error en revalidateEventRoutes (ignorado si no está en contexto de request):", err)
+  }
+}
+
+/**
+ * Sincroniza un evento con Google Calendar de forma segura sin interrumpir la respuesta principal.
+ */
+export async function safeSyncGoogleCalendar(eventId?: string | null): Promise<void> {
+  if (!eventId) return
+  try {
+    const { syncEventToGoogleCalendar } = await import("@/lib/google-calendar")
+    await syncEventToGoogleCalendar(eventId)
+  } catch (err) {
+    console.error(`⚠️ Error syncing event ${eventId} to Google Calendar:`, err)
   }
 }

@@ -159,59 +159,40 @@ export async function acceptProposalAction(bookingId: string) {
       return { success: false, error: "Propuesta no encontrada" }
     }
 
-    if (booking.status === "agendado" || booking.status === "completado") {
+    if (booking.status === "agendado" && booking.eventId) {
+      return { success: false, error: "Esta propuesta ya fue aceptada previamente" }
+    }
+    if (booking.status === "completado") {
       return { success: false, error: "Esta propuesta ya fue aceptada previamente" }
     }
 
-    // Aceptar la cotización y cambiar estado a 'agendado' (Confirmado)
-    const updatedBooking = await db.bookingRequest.update({
-      where: { id: bookingId },
-      data: {
-        status: "agendado"
-      }
-    })
-
-    // Sincronizar o crear el Event y el Contract asociado
-    let eventId = booking.eventId
-    if (!eventId) {
-      // Si no hay evento creado, creamos uno
-      const newEvent = await db.event.create({
-        data: {
-          clientId: booking.clientId,
-          date: booking.requestedDate,
-          startTime: booking.startTime,
-          performanceStart: booking.startTime,
-          performanceEnd: booking.endTime,
-          amount: booking.baseAmount,
-          deposit: booking.depositAmount,
-          balance: booking.baseAmount - booking.depositAmount,
-          totalIncome: booking.baseAmount,
-          status: "scheduled",
-          venueType: booking.venueType,
-          mapsLink: booking.mapsLink,
-          customName: booking.customName || "Colegio Mexicano de Anestesiología A.C.",
-          source: "manual"
-        }
-      })
-      eventId = newEvent.id
-      await db.bookingRequest.update({
-        where: { id: bookingId },
-        data: { eventId }
-      })
+    // Aceptar la cotización delegando al flujo canónico (crea Event, Location, Client, asigna músicos y sincroniza Google Calendar)
+    const { updateBookingStatusAction } = await import("@/actions/ventas")
+    const statusRes = await updateBookingStatusAction(bookingId, "agendado")
+    if (!statusRes.success) {
+      return { success: false, error: statusRes.error || "No se pudo confirmar el evento al aceptar la propuesta" }
     }
 
-    // Crear Contrato si no existe
-    const existingContract = await db.contract.findFirst({
-      where: { eventId: eventId! }
+    const refreshed = await db.bookingRequest.findUnique({
+      where: { id: bookingId },
+      select: { eventId: true }
     })
+    const eventId = refreshed?.eventId || booking.eventId
 
-    if (!existingContract) {
-      await db.contract.create({
-        data: {
-          eventId: eventId!,
-          status: "pending"
-        }
+    // Crear Contrato si no existe
+    if (eventId) {
+      const existingContract = await db.contract.findFirst({
+        where: { eventId }
       })
+
+      if (!existingContract) {
+        await db.contract.create({
+          data: {
+            eventId,
+            status: booking.signedAt || booking.clientSignature ? "signed" : "pending"
+          }
+        })
+      }
     }
 
     // Alerta al admin
@@ -221,6 +202,7 @@ export async function acceptProposalAction(bookingId: string) {
 
     revalidatePath(`/propuesta/${booking.shortId}`)
     revalidatePath(`/status/${booking.shortId}`)
+    revalidatePath("/agenda")
     return { success: true }
   } catch (error: any) {
     console.error("Error accepting proposal:", error)

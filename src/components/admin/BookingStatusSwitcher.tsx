@@ -26,11 +26,13 @@ import { updateBookingStatusAction } from "@/actions/ventas"
 export function BookingStatusSwitcher({ 
   bookingId, 
   currentStatus,
-  missingFields = []
+  missingFields = [],
+  hasLinkedEvent = true,
 }: { 
   bookingId: string, 
   currentStatus: string,
-  missingFields?: string[]
+  missingFields?: string[],
+  hasLinkedEvent?: boolean,
 }) {
   const [loading, setLoading] = useState(false)
   const [showWarning, setShowWarning] = useState(false)
@@ -51,8 +53,10 @@ export function BookingStatusSwitcher({
   const normalizedStatus = currentStatus === "pending" ? "pendiente" : currentStatus
   const cfg = configs[normalizedStatus] || configs.pendiente
 
+  const isOrphanConfirmed = normalizedStatus === "agendado" && !hasLinkedEvent
+
   const attemptStatusChange = (newStatus: string) => {
-    if (newStatus === normalizedStatus) return
+    if (newStatus === normalizedStatus && !(newStatus === "agendado" && !hasLinkedEvent)) return
     
     if (newStatus === "agendado" && missingFields.length > 0) {
       setPendingStatus(newStatus)
@@ -120,7 +124,7 @@ export function BookingStatusSwitcher({
             <div className="w-1.5 h-1.5 rounded-full bg-current opacity-70" />
           )}
           <span className="text-[10px] font-black uppercase tracking-widest">
-            {cfg.label}
+            {cfg.label}{isOrphanConfirmed ? " (Sin Evento)" : ""}
           </span>
           <ChevronDown className="w-3 h-3 ml-1 opacity-50" />
         </Button>

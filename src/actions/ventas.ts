@@ -4,7 +4,7 @@ import { db } from "@/lib/db"
 import { revalidatePath } from "next/cache"
 import { notifyMusicians, dispatchNotification, notifyEventCancellation } from "@/lib/notifications"
 import { formatDateMX } from "@/lib/utils"
-import { computeCanonicalFinancials, revalidateEventRoutes } from "@/lib/events-sync"
+import { computeCanonicalFinancials, revalidateEventRoutes, safeSyncGoogleCalendar } from "@/lib/events-sync"
 
 export async function markBookingAsCompleted(bookingId: string) {
   try {
@@ -297,6 +297,16 @@ export async function updateBookingStatusAction(bookingId: string, newStatus: st
           where: { id: canonicalBookingId },
           data:  { eventId: eventId }
         })
+
+        // Si el contrato ya había sido firmado previamente (cuando aún no había Event), enlazar el registro Contract
+        if (brCheck.signedAt || brCheck.clientSignature) {
+          const existingContract = await db.contract.findFirst({ where: { eventId } })
+          if (!existingContract) {
+            await db.contract.create({
+              data: { eventId, status: "signed" }
+            }).catch(() => {})
+          }
+        }
 
         // Asignar automáticamente los músicos titulares al evento
         const { assignDefaultMusicians } = await import("@/lib/musicians")
@@ -712,8 +722,8 @@ export async function confirmDepositPaidAction(bookingId: string) {
     
     if (!booking) return { success: false, error: "Reserva no encontrada" }
 
-    // Si aún no estaba agendado, cambiar a agendado para crear el evento y disparar CLIENT_CONFIRMED con la firma de contrato
-    if (booking.status !== "agendado") {
+    // Si aún no estaba agendado o quedó 'agendado' sin Event vinculado, ejecutar updateBookingStatusAction para crear el Event y sincronizar agenda/calendario
+    if (booking.status !== "agendado" || !booking.eventId) {
       const updateRes = await updateBookingStatusAction(bookingId, "agendado")
       if (!updateRes.success) return updateRes
     }
@@ -786,6 +796,7 @@ export async function confirmDepositPaidAction(bookingId: string) {
       shortId: booking.shortId,
       eventId: linkedEventId,
     })
+    await safeSyncGoogleCalendar(linkedEventId)
     return { success: true }
   } catch (error) {
     console.error("Error confirming deposit:", error)
@@ -828,11 +839,23 @@ export async function deleteContractAction(bookingId: string) {
 
 export async function updateDepositAmountAction(bookingId: string, amount: number) {
   try {
-    const booking = await db.bookingRequest.findUnique({
+    let booking = await db.bookingRequest.findUnique({
       where: { id: bookingId },
       include: { event: true, lineItems: true }
     })
     if (!booking) return { success: false, error: "Reserva no encontrada" }
+
+    // Si el booking quedó en 'agendado' sin Event vinculado, materializar el Event antes de actualizar montos
+    if (booking.status === "agendado" && !booking.eventId) {
+      const repairRes = await updateBookingStatusAction(bookingId, "agendado")
+      if (repairRes.success) {
+        booking = await db.bookingRequest.findUnique({
+          where: { id: bookingId },
+          include: { event: true, lineItems: true }
+        })
+        if (!booking) return { success: false, error: "Reserva no encontrada" }
+      }
+    }
 
     const cleanAmount = Math.max(0, Number(amount) || 0)
 
@@ -1499,6 +1522,7 @@ export async function approveAndSendProposalAction(params: ApproveProposalInput)
       shortId: booking.shortId,
       eventId: targetEventId,
     })
+    await safeSyncGoogleCalendar(targetEventId)
 
     if (params.saveOnly) {
       return {

@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache"
 import { notifyMusicians, notifyEventCancellation } from "@/lib/notifications"
 import { assignDefaultMusicians } from "@/lib/musicians"
 import crypto from "crypto"
-import { computeCanonicalFinancials, revalidateEventRoutes } from "@/lib/events-sync"
+import { computeCanonicalFinancials, revalidateEventRoutes, safeSyncGoogleCalendar } from "@/lib/events-sync"
 
 export async function updateEventAction(id: string, _prev: unknown, formData: FormData) {
   try {
@@ -1281,6 +1281,7 @@ export async function saveUnifiedEventQuoteAction(rawPayload: unknown) {
           ...createdResults[0],
           createdCount: createdResults.length,
           allDates: datesToCreate,
+          allEventIds: createdResults.map((r) => r.eventId).filter((id): id is string => Boolean(id)),
         }
       }
     })
@@ -1295,6 +1296,18 @@ export async function saveUnifiedEventQuoteAction(rawPayload: unknown) {
       sId = b?.shortId || null
     }
     const eId = (result && typeof result === "object" && "eventId" in result) ? (result as any).eventId : null
+    const allEventIds: string[] = (result && typeof result === "object" && Array.isArray((result as any).allEventIds))
+      ? (result as any).allEventIds
+      : (eId ? [eId] : [])
+
+    for (const evId of allEventIds) {
+      if (!val.targetId) {
+        await assignDefaultMusicians(evId, db).catch((err) =>
+          console.error("Error auto-assigning default musicians in saveUnifiedEventQuoteAction:", err)
+        )
+      }
+      await safeSyncGoogleCalendar(evId)
+    }
 
     revalidateEventRoutes({
       bookingId: bId,
@@ -1303,8 +1316,6 @@ export async function saveUnifiedEventQuoteAction(rawPayload: unknown) {
     })
     revalidatePath("/admin/prospectos")
     revalidatePath("/admin/clientes")
-    revalidatePath("/fechas")
-    revalidatePath("/agenda")
 
     return { success: true, ...result }
   } catch (err: unknown) {
@@ -1328,20 +1339,23 @@ export async function convertBookingToEventAction(bookingId: string) {
       return await convertQuoteToEvent(tx, bookingId)
     })
 
+    if (result.isNew && result.eventId) {
+      await assignDefaultMusicians(result.eventId, db).catch((err) =>
+        console.error("Error auto-assigning default musicians in convertBookingToEventAction:", err)
+      )
+    }
+    await safeSyncGoogleCalendar(result.eventId)
+
     const b = await db.bookingRequest.findUnique({
       where: { id: bookingId },
       select: { shortId: true }
     })
 
-    revalidatePath("/admin/eventos")
-    revalidatePath("/admin/ventas")
-    revalidatePath(`/admin/ventas/${bookingId}`)
-    if (b?.shortId) {
-      revalidatePath(`/admin/ventas/${b.shortId}`)
-      revalidatePath(`/status/${b.shortId}`)
-      revalidatePath(`/propuesta/${b.shortId}`)
-    }
-    revalidatePath("/agenda")
+    revalidateEventRoutes({
+      bookingId,
+      shortId: b?.shortId || null,
+      eventId: result.eventId,
+    })
 
     return { success: true, eventId: result.eventId, alreadyConverted: !result.isNew }
   } catch (err: unknown) {

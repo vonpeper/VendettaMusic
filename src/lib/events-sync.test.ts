@@ -1,6 +1,6 @@
 import { test, describe } from "node:test"
 import assert from "node:assert/strict"
-import { computeCanonicalFinancials } from "./events-sync"
+import { computeCanonicalFinancials, safeSyncGoogleCalendar } from "./events-sync"
 
 describe("Motor Canónico de Sincronización Financiera (events-sync.ts)", () => {
   test("debe calcular subtotal y saldo correctamente con valores estándar", () => {
@@ -77,5 +77,11 @@ describe("Motor Canónico de Sincronización Financiera (events-sync.ts)", () =>
     assert.equal(res.subtotal, 8500)
     assert.equal(res.deposit, 0)
     assert.equal(res.balance, 8500)
+  })
+
+  test("safeSyncGoogleCalendar ignora eventId nulo o vacío sin lanzar errores", async () => {
+    await safeSyncGoogleCalendar(null)
+    await safeSyncGoogleCalendar(undefined)
+    await safeSyncGoogleCalendar("")
   })
 })

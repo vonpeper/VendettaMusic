@@ -448,7 +448,7 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
           <div>
             <div className="flex items-center gap-3">
               <h1 className="text-3xl font-heading font-black text-foreground tracking-tight">Solicitud {booking.shortId}</h1>
-              <BookingStatusSwitcher bookingId={booking.id} currentStatus={booking.status} missingFields={missingFields} />
+              <BookingStatusSwitcher bookingId={booking.id} currentStatus={booking.status} missingFields={missingFields} hasLinkedEvent={Boolean(booking.eventId)} />
             </div>
             <p className="text-muted-foreground mt-1">Registrado el {formatDateMX(booking.createdAt, "PPPP")}</p>
           </div>
