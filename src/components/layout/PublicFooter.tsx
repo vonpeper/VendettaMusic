@@ -6,7 +6,15 @@ import { db } from "@/lib/db"
 
 
 export async function PublicFooter() {
-  const config = await db.globalConfig.findUnique({ where: { id: "vendetta_config" } })
+  const config = await db.globalConfig.findUnique({
+    where: { id: "vendetta_config" },
+    select: {
+      facebookUrl: true,
+      instagramUrl: true,
+      tiktokUrl: true,
+      whatsappUrl: true,
+    }
+  }).catch(() => null)
 
   const fbUrl = config?.facebookUrl || "https://www.facebook.com/vendettamusica"
   const igUrl = config?.instagramUrl || "https://www.instagram.com/vendettamusica"

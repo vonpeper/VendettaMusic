@@ -1,0 +1,108 @@
+import path from "path"
+import { createClient } from "@libsql/client"
+
+export function resolveDbUrl(): string {
+  const env = process.env.DATABASE_URL?.trim()
+  if (env) {
+    if (env.startsWith("file:") || env.startsWith("libsql:") || env.startsWith("http")) {
+      return env
+    }
+    return `file:${env}`
+  }
+  const defaultPath = path.join(process.cwd(), "prisma", "prod.db")
+  return `file:${defaultPath}`
+}
+
+interface ColumnMigration {
+  table: string
+  column: string
+  definition: string
+}
+
+const REQUIRED_COLUMNS: ColumnMigration[] = [
+  { table: "BookingRequest", column: "customMusicianPay", definition: "REAL" },
+  { table: "BookingRequest", column: "customStaffPay", definition: "REAL" },
+  { table: "BookingRequest", column: "cancellationReason", definition: "TEXT" },
+  { table: "BookingRequest", column: "closedAt", definition: "DATETIME" },
+  { table: "BookingRequest", column: "clientProvidesContract", definition: "BOOLEAN NOT NULL DEFAULT false" },
+  { table: "Event", column: "customMusicianPay", definition: "REAL" },
+  { table: "Event", column: "customStaffPay", definition: "REAL" },
+  { table: "Event", column: "clientProvidesContract", definition: "BOOLEAN NOT NULL DEFAULT false" },
+  { table: "GlobalConfig", column: "googleAnalyticsPropertyId", definition: "TEXT" },
+  { table: "GlobalConfig", column: "googleAnalyticsMeasurementId", definition: "TEXT" },
+  { table: "GlobalConfig", column: "googleSearchConsoleSiteUrl", definition: "TEXT" },
+  { table: "GlobalConfig", column: "googleSiteVerification", definition: "TEXT" },
+]
+
+const globalForBootstrap = globalThis as unknown as {
+  sqliteBootstrapPromise?: Promise<void>
+}
+
+/**
+ * Ensures SQLite pragmas and any newly added schema columns exist before Next.js
+ * serves HTTP requests, preventing runtime crashes if host deploy scripts lag behind Prisma migrations.
+ */
+export async function ensureSqliteSchemaReady(): Promise<void> {
+  if (process.env.NEXT_PHASE === "phase-production-build" || process.env.npm_lifecycle_event === "build") {
+    return
+  }
+
+  const dbUrl = resolveDbUrl()
+  if (!dbUrl.startsWith("file:")) return
+
+  if (!globalForBootstrap.sqliteBootstrapPromise) {
+    globalForBootstrap.sqliteBootstrapPromise = (async () => {
+      const client = createClient({ url: dbUrl })
+      try {
+        await client.execute("PRAGMA journal_mode = WAL;")
+        await client.execute("PRAGMA busy_timeout = 5000;")
+        await client.execute("PRAGMA synchronous = NORMAL;")
+
+        const tables = Array.from(new Set(REQUIRED_COLUMNS.map((c) => c.table)))
+        const existingColumnsByTable = new Map<string, Set<string>>()
+
+        for (const table of tables) {
+          try {
+            const info = await client.execute(`PRAGMA table_info("${table}");`)
+            const cols = new Set<string>(
+              info.rows
+                .map((row) => String((row as Record<string, unknown>).name ?? ""))
+                .filter(Boolean)
+            )
+            if (cols.size > 0) {
+              existingColumnsByTable.set(table, cols)
+            }
+          } catch (err) {
+            console.warn(`[DB Bootstrap] Could not inspect table ${table}:`, err)
+          }
+        }
+
+        for (const item of REQUIRED_COLUMNS) {
+          const cols = existingColumnsByTable.get(item.table)
+          if (!cols || cols.has(item.column)) continue
+          try {
+            await client.execute(
+              `ALTER TABLE "${item.table}" ADD COLUMN "${item.column}" ${item.definition};`
+            )
+            cols.add(item.column)
+            console.log(`[DB Bootstrap] Added missing column ${item.table}.${item.column}`)
+          } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : String(err)
+            if (!msg.toLowerCase().includes("duplicate column name")) {
+              console.error(`[DB Bootstrap] Failed adding ${item.table}.${item.column}:`, err)
+            }
+          }
+        }
+      } catch (err: unknown) {
+        const code = (err as { code?: string } | null)?.code
+        if (code !== "SQLITE_BUSY") {
+          console.error("[DB Bootstrap] Error initializing SQLite schema:", err)
+        }
+      } finally {
+        client.close()
+      }
+    })()
+  }
+
+  return globalForBootstrap.sqliteBootstrapPromise
+}

@@ -2,20 +2,36 @@ import Script from 'next/script'
 import { db } from "@/lib/db"
 
 export async function SchemaMarkup() {
-  const config = await db.globalConfig.findUnique({ where: { id: "vendetta_config" } })
-  const reviews = await db.review.findMany({ where: { status: "approved" } })
-  const musicians = await db.publicBandMember.findMany({ orderBy: { order: "asc" } })
-  
-  // Obtener fechas futuras que sean públicas
-  const publicEvents = await db.event.findMany({
-    where: { 
-      isPublic: true,
-      date: { gte: new Date() }
-    },
-    include: { location: true },
-    orderBy: { date: "asc" },
-    take: 5
-  })
+  const [config, reviews, musicians, publicEvents] = await Promise.all([
+    db.globalConfig.findUnique({
+      where: { id: "vendetta_config" },
+      select: { facebookUrl: true, instagramUrl: true, tiktokUrl: true }
+    }).catch(() => null),
+    db.review.findMany({ where: { status: "approved" } }).catch(() => []),
+    db.publicBandMember.findMany({ orderBy: { order: "asc" } }).catch(() => []),
+    // Obtener fechas futuras que sean públicas (solo columnas requeridas para JSON-LD)
+    db.event.findMany({
+      where: {
+        isPublic: true,
+        date: { gte: new Date() }
+      },
+      select: {
+        id: true,
+        customName: true,
+        date: true,
+        musicianNotes: true,
+        location: {
+          select: {
+            name: true,
+            address: true,
+            city: true,
+          }
+        }
+      },
+      orderBy: { date: "asc" },
+      take: 5
+    }).catch(() => []),
+  ])
 
   // 1. URLs de Redes y Configuración Base
   const logo = "https://vendetta.mx/images/logo-vendetta-2026.webp"

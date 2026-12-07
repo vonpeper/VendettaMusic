@@ -63,7 +63,10 @@ export default async function CotizarPage({ searchParams }: CotizarPageProps) {
   const initialMotivo = resolvedParams?.motivo || null
   const initialEstado = resolvedParams?.estado || null
   const initialMunicipio = resolvedParams?.municipio || null
-  const config = await db.globalConfig.findUnique({ where: { id: "vendetta_config" } })
+  const config = await db.globalConfig.findUnique({
+    where: { id: "vendetta_config" },
+    select: { adminWhatsapp: true }
+  }).catch(() => null)
 
   const adminWhatsapp =
     config?.adminWhatsapp ||
