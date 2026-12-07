@@ -777,10 +777,6 @@ export async function DELETE(req: NextRequest) {
           where: { bookingRequestId: bookingId },
           data: { bookingRequestId: null }
         }),
-        db.inboxItem.updateMany({
-          where: { bookingRequestId: bookingId },
-          data: { bookingRequestId: null }
-        }),
         db.payment.deleteMany({
           where: { bookingRequestId: bookingId }
         }),

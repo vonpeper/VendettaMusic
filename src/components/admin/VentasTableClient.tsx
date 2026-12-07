@@ -69,9 +69,22 @@ import {
   confirmDepositPaidAction,
   discardLeadAction
 } from "@/actions/ventas"
+import { convertInquiryToBookingAction, updateInquiryStatusAction } from "@/actions/contact"
 import { FollowUpButton } from "./FollowUpButton"
 import { ContractStatusSwitcher } from "./ContractStatusSwitcher"
 import { PreConfirmChecklist, PreConfirmData } from "./PreConfirmChecklist"
+
+export interface PendingInquiryItem {
+  id: string
+  name: string
+  phone: string
+  email?: string | null
+  requestedDate?: string | null
+  eventType?: string | null
+  message: string
+  status: string
+  createdAt: Date | string
+}
 
 export interface Booking {
   id: string
@@ -226,50 +239,49 @@ export const DISCARD_REASONS = [
 type SortKey = "fecha" | "cliente" | "monto" | "estado"
 type SortDir = "asc" | "desc"
 
-const FUNNEL_TABS: { id: FunnelTab; label: string; subtitle: string; icon: any; activeClass: string }[] = [
+const FUNNEL_TABS: { id: Exclude<FunnelTab, "archivo">; label: string; subtitle: string; icon: any; activeClass: string }[] = [
   {
     id: "nuevos",
-    label: "Nuevos Leads",
+    label: "1. Por Cotizar",
     subtitle: "Sin propuesta",
     icon: Sparkles,
     activeClass: "bg-blue-600 text-white shadow-sm shadow-blue-600/30"
   },
   {
     id: "cotizados",
-    label: "Cotizados",
+    label: "2. Cotizados",
     subtitle: "En seguimiento",
     icon: Send,
     activeClass: "bg-cyan-600 text-white shadow-sm shadow-cyan-600/30"
   },
   {
     id: "confirmados",
-    label: "Confirmados",
+    label: "3. Confirmados",
     subtitle: "En Agenda",
     icon: CalendarCheck2,
     activeClass: "bg-emerald-600 text-white shadow-sm shadow-emerald-600/30"
-  },
-  {
-    id: "archivo",
-    label: "Archivo",
-    subtitle: "Cancelados / Vencidos",
-    icon: Archive,
-    activeClass: "bg-zinc-700 text-white shadow-sm"
   },
 ]
 
 export function VentasTableClient({
   items,
+  inquiries = [],
   followUpTemplate,
   initialTab = "nuevos",
 }: {
   items: Booking[]
+  inquiries?: PendingInquiryItem[]
   followUpTemplate?: string | null
   initialTab?: FunnelTab
 }) {
   const [localItems, setLocalItems] = useState<Booking[]>(items)
+  const [localInquiries, setLocalInquiries] = useState<PendingInquiryItem[]>(inquiries)
   useEffect(() => {
     setLocalItems(items)
   }, [items])
+  useEffect(() => {
+    setLocalInquiries(inquiries)
+  }, [inquiries])
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(false)
@@ -355,6 +367,61 @@ export function VentasTableClient({
     }
     return counts
   }, [searchAndSourceMatched])
+
+  const matchedInquiries = useMemo(() => {
+    if (sourceFilter === "manual") return []
+    const q = search.toLowerCase().trim()
+    const qDigits = q.replace(/\D/g, "")
+    return localInquiries.filter(inq => {
+      if (!q) return true
+      const name = (inq.name || "").toLowerCase()
+      const phone = (inq.phone || "").toLowerCase()
+      const phoneDigits = phone.replace(/\D/g, "")
+      const msg = (inq.message || "").toLowerCase()
+      const type = (inq.eventType || "").toLowerCase()
+      return (
+        name.includes(q) ||
+        phone.includes(q) ||
+        (qDigits.length >= 3 && phoneDigits.includes(qDigits)) ||
+        msg.includes(q) ||
+        type.includes(q)
+      )
+    })
+  }, [localInquiries, search, sourceFilter])
+
+  const handleConvertInquiry = async (inquiryId: string) => {
+    setActionLoadingId(inquiryId)
+    try {
+      const res = await convertInquiryToBookingAction(inquiryId)
+      if (res.success && res.redirectUrl) {
+        router.push(res.redirectUrl)
+      } else {
+        toast.error(res.error || "Error al convertir prospecto")
+      }
+    } catch {
+      toast.error("Error de red")
+    } finally {
+      setActionLoadingId(null)
+    }
+  }
+
+  const handleDiscardInquiry = async (inquiryId: string) => {
+    setActionLoadingId(inquiryId)
+    try {
+      const res = await updateInquiryStatusAction(inquiryId, "discarded")
+      if (res.success) {
+        setLocalInquiries(prev => prev.filter(i => i.id !== inquiryId))
+        toast.success("Prospecto descartado")
+        router.refresh()
+      } else {
+        toast.error(res.error || "Error al descartar")
+      }
+    } catch {
+      toast.error("Error de red")
+    } finally {
+      setActionLoadingId(null)
+    }
+  }
 
   const filtered = useMemo(() => {
     return searchAndSourceMatched
@@ -549,7 +616,7 @@ export function VentasTableClient({
           )}
         </div>
 
-        <div className="flex items-center justify-between md:justify-end gap-2 shrink-0">
+        <div className="flex flex-wrap items-center justify-between md:justify-end gap-2 shrink-0">
           <div className="inline-flex bg-card border border-border/40 rounded-xl p-1 gap-1">
             {(["all", "web", "manual"] as const).map(src => (
               <button
@@ -567,13 +634,30 @@ export function VentasTableClient({
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              setTabFilter(prev => prev === "archivo" ? "nuevos" : "archivo")
+              setSelectedIds(new Set())
+            }}
+            className={cn(
+              "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors",
+              tabFilter === "archivo"
+                ? "bg-zinc-700 text-white border-zinc-600"
+                : "bg-card border-border/40 text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <Archive className="w-3.5 h-3.5" />
+            <span>Archivo</span>
+            <span className="font-mono text-[10px] opacity-80">({tabCounts.archivo})</span>
+          </button>
           <span className="text-xs font-mono text-muted-foreground whitespace-nowrap px-1">
             {filtered.length} / {localItems.length}
           </span>
         </div>
       </div>
 
-      {/* 4 Pestañas Claras del Embudo (Scroll Horizontal en 1 fila en móvil) */}
+      {/* 3 Pestañas Operativas del Embudo */}
       <div
         role="tablist"
         aria-label="Etapas del embudo de ventas"
@@ -582,6 +666,9 @@ export function VentasTableClient({
         {FUNNEL_TABS.map(tab => {
           const Icon = tab.icon
           const active = tabFilter === tab.id
+          const badgeCount = tab.id === "nuevos"
+            ? tabCounts.nuevos + matchedInquiries.length
+            : tabCounts[tab.id]
           return (
             <button
               key={tab.id}
@@ -604,12 +691,72 @@ export function VentasTableClient({
                 "text-[10px] font-mono px-1.5 py-0.5 rounded-md",
                 active ? "bg-white/20 text-white" : "bg-muted/50 text-muted-foreground"
               )}>
-                {tabCounts[tab.id]}
+                {badgeCount}
               </span>
             </button>
           )
         })}
       </div>
+
+      {/* Consultas Web por convertir en etapa Por Cotizar */}
+      {tabFilter === "nuevos" && matchedInquiries.length > 0 && (
+        <div className="bg-card border border-amber-500/30 rounded-2xl p-4 space-y-3 min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+              <span className="text-xs font-black uppercase tracking-wider text-foreground truncate">
+                Mensajes de Contacto Web ({matchedInquiries.length})
+              </span>
+            </div>
+            <span className="text-[11px] text-muted-foreground hidden sm:inline">Convierte a cotización con 1 clic</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {matchedInquiries.map(inq => {
+              const waUrl = getWhatsAppDirectUrl(inq.phone, inq.name)
+              return (
+                <div key={inq.id} className="p-3 rounded-xl bg-muted/20 border border-border/30 flex flex-col justify-between gap-2.5 min-w-0">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-sm text-foreground truncate">{inq.name}</span>
+                      {inq.requestedDate && (
+                        <span className="text-[11px] font-mono text-blue-500 shrink-0">{inq.requestedDate}</span>
+                      )}
+                    </div>
+                    <div className="text-xs font-mono text-muted-foreground truncate">
+                      {inq.phone} {inq.eventType ? `• ${inq.eventType}` : ""}
+                    </div>
+                    <p className="text-xs text-muted-foreground line-clamp-2 break-words">{inq.message}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      disabled={actionLoadingId === inq.id}
+                      onClick={() => handleConvertInquiry(inq.id)}
+                      className="h-8 px-3 text-xs font-bold rounded-lg bg-blue-600 hover:bg-blue-700 text-white"
+                    >
+                      Convertir
+                    </Button>
+                    {waUrl && (
+                      <Button size="sm" variant="outline" asChild className="h-8 px-3 text-xs font-bold rounded-lg border-emerald-500/30 text-emerald-500">
+                        <a href={waUrl} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={actionLoadingId === inq.id}
+                      onClick={() => handleDiscardInquiry(inq.id)}
+                      className="h-8 px-2.5 text-xs font-bold text-red-500 hover:bg-red-500/10 ml-auto"
+                    >
+                      Descartar
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Acciones masivas */}
       {selectedIds.size > 0 && (
@@ -651,13 +798,13 @@ export function VentasTableClient({
       )}
 
       {/* Empty State */}
-      {filtered.length === 0 ? (
+      {filtered.length === 0 && (tabFilter !== "nuevos" || matchedInquiries.length === 0) ? (
         <div className="py-16 px-4 text-center border-2 border-dashed border-border/40 rounded-3xl bg-card/30">
           <p className="text-sm font-semibold text-muted-foreground">
             {search ? `Sin coincidencias para "${search}" en esta etapa.` : "No hay registros en esta etapa del embudo."}
           </p>
         </div>
-      ) : (
+      ) : filtered.length === 0 ? null : (
         <>
           {/* VISTA MÓVIL: Tarjetas Verticales Limpias (block md:hidden) */}
           <div className="block md:hidden space-y-3 min-w-0">
@@ -808,7 +955,7 @@ export function VentasTableClient({
                       >
                         <a href={waUrl} target="_blank" rel="noopener noreferrer">
                           <MessageSquare className="w-3.5 h-3.5 mr-1.5 shrink-0" />
-                          Enviar WhatsApp
+                          WhatsApp
                         </a>
                       </Button>
                     ) : (

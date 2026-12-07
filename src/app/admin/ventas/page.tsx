@@ -15,7 +15,7 @@ const MXN = (v: number) =>
   }).format(v)
 
 export default async function AdminVentasPage() {
-  const [bookings, quotesCount, expiredStats, config] = await Promise.all([
+  const [bookings, quotesCount, expiredStats, config, pendingInquiries] = await Promise.all([
     db.bookingRequest.findMany({
       orderBy: { createdAt: "desc" },
       include: {
@@ -38,6 +38,24 @@ export default async function AdminVentasPage() {
       where: { status: { in: ["EXPIRED", "expirado", "cancelado"] } },
     }),
     db.globalConfig.findUnique({ where: { id: "vendetta_config" } }),
+    db.contactInquiry.findMany({
+      where: {
+        convertedBooking: null,
+        status: { notIn: ["discarded", "closed", "converted"] },
+      },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        name: true,
+        phone: true,
+        email: true,
+        requestedDate: true,
+        eventType: true,
+        message: true,
+        status: true,
+        createdAt: true,
+      },
+    }),
   ])
 
   const bookingIds = bookings.map(b => b.id)
@@ -145,6 +163,7 @@ export default async function AdminVentasPage() {
 
       <VentasTableClient
         items={itemsWithNotifications as any}
+        inquiries={pendingInquiries as any}
         followUpTemplate={config?.msgTemplateFollowUp}
       />
 

@@ -61,11 +61,8 @@ export async function sendWhatsApp(
   try {
     const body: any = {
       number: `${cleanNumber}@s.whatsapp.net`,
-      delay: 1200,
       linkPreview: true,
       options: {
-        delay: 1200,
-        presence: "composing",
         linkPreview: true
       }
     }
@@ -83,7 +80,8 @@ export async function sendWhatsApp(
     const res = await fetch(url, {
       method: "POST",
       headers: { apikey: apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(8000),
     })
     
     if (res.ok) {

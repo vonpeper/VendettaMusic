@@ -1,54 +1,50 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { checkEvolutionHealth } from "@/actions/health"
-import { CheckCircle2, AlertCircle, Loader2 } from "lucide-react"
+import { AlertCircle, Loader2, RefreshCw } from "lucide-react"
 
 export function EvolutionHealthCheck() {
-  const [health, setHealth] = useState<{status: string, state?: string, reason?: string} | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [health, setHealth] = useState<{ status: string; state?: string } | null>(null)
+  const [loading, setLoading] = useState(false)
 
-  useEffect(() => {
-    async function check() {
-      setLoading(true)
+  async function handleManualCheck() {
+    setLoading(true)
+    try {
       const res = await checkEvolutionHealth()
       setHealth(res)
+    } finally {
       setLoading(false)
     }
-    check()
-    // Refresh every 30 seconds
-    const interval = setInterval(check, 30000)
-    return () => clearInterval(interval)
-  }, [])
-
-  if (loading && !health) {
-    return (
-      <div className="flex items-center gap-2 text-muted-foreground">
-        <Loader2 className="w-4 h-4 animate-spin" />
-        <span className="text-xs font-bold uppercase">Verificando...</span>
-      </div>
-    )
-  }
-
-  if (health?.status === "online") {
-    return (
-      <div className="flex items-center gap-2 text-green-500">
-        <div className="w-2 h-2 rounded-full bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)] animate-pulse" />
-        <div className="flex flex-col">
-          <span className="text-[10px] font-black uppercase text-muted-foreground leading-none mb-0.5">Evolution API</span>
-          <span className="text-xs font-bold leading-none">Conectado</span>
-        </div>
-      </div>
-    )
   }
 
   return (
-    <div className="flex items-center gap-2 text-red-500">
-      <AlertCircle className="w-4 h-4" />
-      <div className="flex flex-col">
-        <span className="text-[10px] font-black uppercase text-muted-foreground leading-none mb-0.5">Evolution API</span>
-        <span className="text-xs font-bold leading-none">{health?.state || "Desconectado"}</span>
-      </div>
+    <div className="flex items-center gap-3">
+      {health ? (
+        health.status === "online" ? (
+          <div className="flex items-center gap-2 text-green-500">
+            <div className="w-2 h-2 rounded-full bg-green-500" />
+            <span className="text-xs font-bold">Conectado</span>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 text-red-500">
+            <AlertCircle className="w-4 h-4" />
+            <span className="text-xs font-bold">{health.state || "Desconectado"}</span>
+          </div>
+        )
+      ) : (
+        <span className="text-xs font-semibold text-muted-foreground">Evolution API (Saliente)</span>
+      )}
+
+      <button
+        type="button"
+        onClick={handleManualCheck}
+        disabled={loading}
+        className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-lg border border-border/50 hover:bg-muted transition-colors cursor-pointer"
+      >
+        {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+        Verificar
+      </button>
     </div>
   )
 }

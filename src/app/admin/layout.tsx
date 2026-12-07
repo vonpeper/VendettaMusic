@@ -18,11 +18,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     redirect("/")
   }
 
-  const [pendingInbox, pendingBookingsCount, orphanInquiriesCount] = await Promise.all([
-    db.inboxItem.count({ where: { status: "pending" } }).catch(() => 0),
+  const [pendingBookingsCount, orphanInquiriesCount] = await Promise.all([
     db.bookingRequest.count({
       where: {
-        status: { in: ["requiere_llamada", "pendiente", "pending"] }
+        status: { in: ["requiere_llamada", "pendiente", "pending", "pendiente_aprobacion"] }
       }
     }).catch(() => 0),
     db.contactInquiry.count({
@@ -36,13 +35,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const pendingLeads = (pendingBookingsCount || 0) + (orphanInquiriesCount || 0)
 
   return (
-    <div className="admin-theme flex flex-col md:flex-row min-h-screen bg-background text-foreground p-3 sm:p-4 pt-20 md:pt-4 gap-4 overflow-x-hidden">
+    <div className="admin-theme flex flex-col md:flex-row min-h-screen bg-background text-foreground p-3 sm:p-4 pt-20 pb-24 md:pt-4 md:pb-4 gap-4 overflow-x-hidden">
       <ThemeManager />
       <div className="fixed top-0 left-0 right-0 h-1 bg-red-600 z-[99999] pointer-events-none" />
       {/* Sidebar - Floating style */}
       <AdminSidebar 
         user={{ name: session.user?.name, role: session.user?.role }} 
-        pendingInbox={pendingInbox} 
         pendingLeads={pendingLeads}
       />
 

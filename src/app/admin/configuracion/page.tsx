@@ -15,7 +15,6 @@ import { SandboxToggle } from "@/components/admin/SandboxToggle"
 import { AdminSignatureManager } from "@/components/admin/AdminSignatureManager"
 import { OGPreview } from "@/components/admin/OGPreview"
 import { EvolutionTestButton } from "@/components/admin/EvolutionTestButton"
-import { LogInboundToggle } from "@/components/admin/LogInboundToggle"
 import { GoogleSyncAllButton } from "@/components/admin/GoogleSyncAllButton"
 import { EvolutionStatusIndicator } from "@/components/admin/EvolutionStatusIndicator"
 import { EvolutionQrButton } from "@/components/admin/EvolutionQrButton"
@@ -39,17 +38,25 @@ export default async function AdminConfiguracionPage({ searchParams }: Props) {
   return (
     <div className="p-4 md:p-8 max-w-5xl mx-auto pb-24 admin-deploy-v3 w-full">
       {/* Header */}
-      <div className="mb-8 md:mb-10">
-        <div className="flex items-center gap-3 text-primary mb-2">
-          <Settings className="w-6 h-6" />
-          <span className="text-sm font-bold uppercase tracking-widest">Ajustes del Sistema</span>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 md:mb-10">
+        <div>
+          <div className="flex items-center gap-3 text-primary mb-2">
+            <Settings className="w-6 h-6" />
+            <span className="text-sm font-bold uppercase tracking-widest">Ajustes del Sistema</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-heading font-bold text-foreground tracking-tight">
+            Configuración Maestro
+          </h1>
+          <p className="text-muted-foreground mt-2 max-w-2xl text-sm md:text-base">
+            Administra las conexiones con servicios externos, plantillas automáticas y sincronización de agenda.
+          </p>
         </div>
-        <h1 className="text-3xl md:text-4xl font-heading font-bold text-foreground tracking-tight">
-          Configuración Maestro
-        </h1>
-        <p className="text-muted-foreground mt-2 max-w-2xl text-sm md:text-base">
-          Administra las conexiones con servicios externos. Estos ajustes afectan las notificaciones automáticas y la sincronización de agenda.
-        </p>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/notificaciones" className="px-3 py-1.5 rounded-xl border border-border/40 bg-card text-xs font-bold hover:bg-muted transition-colors">Plantillas</Link>
+          <Link href="/admin/usuarios" className="px-3 py-1.5 rounded-xl border border-border/40 bg-card text-xs font-bold hover:bg-muted transition-colors">Usuarios</Link>
+          <Link href="/admin/analytics" className="px-3 py-1.5 rounded-xl border border-border/40 bg-card text-xs font-bold hover:bg-muted transition-colors">SEO / Métricas</Link>
+          <Link href="/admin/diagnostico" className="px-3 py-1.5 rounded-xl border border-border/40 bg-card text-xs font-bold hover:bg-muted transition-colors">Diagnóstico</Link>
+        </div>
       </div>
 
       <Tabs defaultValue={defaultTab} className="w-full min-w-0">
@@ -150,7 +157,6 @@ export default async function AdminConfiguracionPage({ searchParams }: Props) {
                     <EvolutionQrButton />
                   )}
                   <EvolutionTestButton />
-                  <LogInboundToggle initialValue={config?.logInboundActive ?? true} />
                   <div className="bg-slate-900/80 border border-blue-500/30 p-5 rounded-2xl shadow-xl backdrop-blur-md">
                     <div className="space-y-4">
                       <p className="text-xs text-slate-200 leading-relaxed">

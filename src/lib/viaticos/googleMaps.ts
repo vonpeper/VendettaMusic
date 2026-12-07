@@ -557,43 +557,36 @@ export async function calculateViaticos(
     }
   }
 
-  // 4️⃣ Fallback inteligente: zona local -> OSRM por coordenadas -> tabulador maestro -> Nominatim+OSRM -> geometría
+  // 4️⃣ Fallback inteligente: COORDENADAS GPS MANDAN sobre texto libre -> zona local -> tabulador maestro -> Nominatim+OSRM
   if (!routeResolved) {
-    if (cleanTextDestination && isLocalCity(cleanTextDestination)) {
+    if (coords) {
+      // Si tenemos coordenadas GPS (ej. de link de Google Maps expandido), consultar ruta vial real en OSRM
+      // Ignorando cualquier municipio/estado textual contradictorio escrito por el cliente.
+      const osrm = await fetchOsrmRoute(coords);
+      if (osrm) {
+        distanceKm = osrm.distanceKm;
+        durationSec = osrm.durationSec;
+        tollCostSingle = findKnownTollByCoordinates(coords) ?? estimateMexicanTollCost(distanceKm);
+        routeResolved = true;
+        console.log(`🛣️ OSRM ruta real para coordenadas (${coords.lat}, ${coords.lng}): ${distanceKm} km, ${Math.round(durationSec / 60)} min, caseta est: $${tollCostSingle}`);
+      } else {
+        // Fallback geométrico offline por coordenadas reales
+        const straightDist = haversineKm(BASE_ORIGIN_LAT, BASE_ORIGIN_LNG, coords.lat, coords.lng);
+        const drivingDist = Math.round(straightDist * 1.25 * 10) / 10;
+        distanceKm = drivingDist <= viaticosLocalRadius ? Math.max(5, drivingDist) : Math.max(26, drivingDist);
+        durationSec = Math.round(distanceKm * 45);
+        tollCostSingle = distanceKm <= viaticosLocalRadius
+          ? 0
+          : (findKnownTollByCoordinates(coords) ?? estimateMexicanTollCost(distanceKm));
+        routeResolved = true;
+        console.log(`📍 Distancia estimada por coordenadas geográficas (${coords.lat}, ${coords.lng}): ${distanceKm} km, caseta est: $${tollCostSingle}`);
+      }
+    } else if (cleanTextDestination && isLocalCity(cleanTextDestination)) {
       distanceKm = 15;
       durationSec = 1200;
       tollCostSingle = 0;
       routeResolved = true;
       console.log(`📍 Destino reconocido en zona local (Toluca/Metepec): ${cleanTextDestination}`);
-    } else if (coords) {
-      // Si tenemos coordenadas GPS (ej. de link de Google Maps expandido), consultar ruta vial real en OSRM
-      const osrm = await fetchOsrmRoute(coords);
-      if (osrm) {
-        distanceKm = osrm.distanceKm;
-        durationSec = osrm.durationSec;
-        const known = cleanTextDestination ? findKnownRoute(cleanTextDestination) : null;
-        tollCostSingle = known?.tollCostSingle
-          ?? findKnownTollByCoordinates(coords)
-          ?? estimateMexicanTollCost(distanceKm);
-        routeResolved = true;
-        console.log(`🛣️ OSRM ruta real para coordenadas (${coords.lat}, ${coords.lng}): ${distanceKm} km, ${Math.round(durationSec / 60)} min, caseta est: $${tollCostSingle}`);
-      } else {
-        // Fallback geométrico offline si OSRM tampoco respondió
-        const known = cleanTextDestination ? findKnownRoute(cleanTextDestination) : null;
-        if (known) {
-          distanceKm = known.distanceKm;
-          durationSec = known.durationSec;
-          tollCostSingle = known.tollCostSingle;
-        } else {
-          const straightDist = haversineKm(BASE_ORIGIN_LAT, BASE_ORIGIN_LNG, coords.lat, coords.lng);
-          const drivingDist = Math.round(straightDist * 1.25 * 10) / 10;
-          distanceKm = Math.max(30, drivingDist);
-          durationSec = Math.round(distanceKm * 45); // ~80 km/h promedio carretera
-          tollCostSingle = findKnownTollByCoordinates(coords) ?? estimateMexicanTollCost(distanceKm);
-        }
-        routeResolved = true;
-        console.log(`📍 Distancia estimada por coordenadas geográficas: ${distanceKm} km, caseta est: $${tollCostSingle}`);
-      }
     } else {
       // Destino textual sin coordenadas: revisar primero tabulador maestro calibrado
       const known = findKnownRoute(cleanTextDestination || resolvedDestination);
@@ -677,4 +670,40 @@ export async function calculateViaticos(
 
   viaticosCache.set(cacheKey, { result, timestamp: Date.now() });
   return result;
+}
+
+/**
+ * Resuelve la zona geográfica real a partir de un link de Google Maps (coordenadas GPS mandan
+ * sobre cualquier municipio/estado contradictorio escrito por el cliente).
+ */
+export async function evaluateMapsCoordinatesZone(
+  mapsUrl: string,
+  localRadiusKm = 25.0
+): Promise<{
+  hasCoordinates: boolean;
+  resolvedUrl: string;
+  coords: { lat: number; lng: number } | null;
+  distanceKm: number | null;
+  isOutsideZone: boolean | null;
+}> {
+  const trimmed = mapsUrl?.trim() || "";
+  if (!trimmed || !/^https?:\/\//i.test(trimmed)) {
+    return { hasCoordinates: false, resolvedUrl: trimmed, coords: null, distanceKm: null, isOutsideZone: null };
+  }
+
+  const resolvedUrl = await expandGoogleMapsUrl(trimmed);
+  const coords = extractCoordinatesFromUrl(resolvedUrl);
+  if (!coords) {
+    return { hasCoordinates: false, resolvedUrl, coords: null, distanceKm: null, isOutsideZone: null };
+  }
+
+  const straightDist = haversineKm(BASE_ORIGIN_LAT, BASE_ORIGIN_LNG, coords.lat, coords.lng);
+  const drivingDist = Math.round(straightDist * 1.25 * 10) / 10;
+  return {
+    hasCoordinates: true,
+    resolvedUrl,
+    coords,
+    distanceKm: drivingDist,
+    isOutsideZone: drivingDist > localRadiusKm,
+  };
 }

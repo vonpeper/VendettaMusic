@@ -46,12 +46,15 @@ export async function signContractAction(bookingId: string, signatureBase64: str
       select: { id: true, clientName: true, requestedDate: true, shortId: true }
     })
 
-    // Alerta al Admin
+    // Alerta asíncrona al Admin (no bloquea respuesta de firma digital)
     if (updatedBooking) {
-      const { dispatchAdminAlert } = await import("@/lib/notifications")
-      const { getAppUrl } = await import("@/lib/url")
-      const appUrl = getAppUrl()
-      await dispatchAdminAlert(`✅ *CONTRATO FIRMADO*\nEl cliente *${updatedBooking.clientName}* ha firmado el contrato para el evento del *${updatedBooking.requestedDate.toLocaleDateString("es-MX", { day: 'numeric', month: 'long' })}*.\n\nEl evento ya quedó registrado en Agenda. Revisa el detalle aquí:\n${appUrl}/admin/ventas/${updatedBooking.id}\n\nFolio: ${updatedBooking.shortId}`)
+      const { runAsyncBackground } = await import("@/lib/async-background")
+      runAsyncBackground(async () => {
+        const { dispatchAdminAlert } = await import("@/lib/notifications")
+        const { getAppUrl } = await import("@/lib/url")
+        const appUrl = getAppUrl()
+        await dispatchAdminAlert(`✅ *CONTRATO FIRMADO*\nEl cliente *${updatedBooking.clientName}* ha firmado el contrato para el evento del *${updatedBooking.requestedDate.toLocaleDateString("es-MX", { day: 'numeric', month: 'long' })}*.\n\nEl evento ya quedó registrado en Agenda. Revisa el detalle aquí:\n${appUrl}/admin/ventas/${updatedBooking.id}\n\nFolio: ${updatedBooking.shortId}`)
+      }, "signContractAction")
     }
 
     return { success: true, message: "Contrato firmado digitalmente con éxito." }

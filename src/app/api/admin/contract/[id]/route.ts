@@ -2,7 +2,7 @@ import { db } from "@/lib/db"
 import { NextRequest, NextResponse } from "next/server"
 import { generateContractPdf } from "@/lib/pdf/contract-generator"
 import { verifyResourceToken } from "@/lib/security"
-import { FunnelData } from "@/components/funnel/FunnelWizard"
+import { FunnelData } from "@/lib/types/quote"
 import { auth } from "@/lib/auth"
 
 const ADMIN_ROLES = new Set(["ADMIN", "AGENTE"])

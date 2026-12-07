@@ -318,31 +318,32 @@ export async function submitPublicQuoteAction(
 
     const fechaFormateada = formatFechaEspanol(input.fecha) || input.fecha
 
-    // 5. WhatsApp al Cliente (Confirmación de recepción sin precios)
-    try {
-      const clientMsg = parseTemplate(TEMPLATE_INQUIRY_RECEIPT, {
-        fullName: nombre,
-        motive: tipoEvento,
-        eventDate: fechaFormateada,
-        location: municipio
-      })
-      await sendWhatsApp(cleanPhone, clientMsg, `Confirmación Cotización - ${nombre}`).catch(err =>
-        console.warn("Error enviando WhatsApp al cliente:", err)
-      )
-    } catch (clientErr) {
-      console.warn("Excepción al enviar WhatsApp a cliente:", clientErr)
-    }
+    // 5 y 6. Disparos silenciosos y asíncronos a Evolution API (sin bloquear la interfaz)
+    const { runAsyncBackground } = await import("@/lib/async-background")
+    runAsyncBackground(async () => {
+      try {
+        const clientMsg = parseTemplate(TEMPLATE_INQUIRY_RECEIPT, {
+          fullName: nombre,
+          motive: tipoEvento,
+          eventDate: fechaFormateada,
+          location: municipio
+        })
+        await sendWhatsApp(cleanPhone, clientMsg, `Confirmación Cotización - ${nombre}`).catch(err =>
+          console.warn("Error enviando WhatsApp al cliente:", err)
+        )
+      } catch (clientErr) {
+        console.warn("Excepción al enviar WhatsApp a cliente:", clientErr)
+      }
 
-    // 6. WhatsApp Inmediato al Administrador
-    try {
-      const config = await db.globalConfig.findUnique({ where: { id: "vendetta_config" } })
-      const adminPhone =
-        config?.adminWhatsapp ||
-        process.env.ADMIN_WHATSAPP_NUMBER ||
-        process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ||
-        "527222417045"
+      try {
+        const config = await db.globalConfig.findUnique({ where: { id: "vendetta_config" } })
+        const adminPhone =
+          config?.adminWhatsapp ||
+          process.env.ADMIN_WHATSAPP_NUMBER ||
+          process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ||
+          "527222417045"
 
-      const adminMsg = 
+        const adminMsg =
 `🚨 *NUEVA SOLICITUD DE COTIZACIÓN* 🚨
 *Folio:* ${shortId}
 *Cliente:* ${nombre}
@@ -354,12 +355,13 @@ export async function submitPublicQuoteAction(
 *Motivo:* ${tipoEvento}${input.paquete ? `\n*Formato:* ${input.paquete}` : ""}${input.notas?.trim() ? `\n*Notas:* ${input.notas.trim()}` : ""}
 👉 *Revisar y Aprobar:* https://vendetta.mx/admin/ventas/${booking.id}`
 
-      await sendWhatsApp(adminPhone, adminMsg, `🚨 Nueva Solicitud [${shortId}] - ${nombre}`).catch(err =>
-        console.warn("Error enviando WhatsApp a admin:", err)
-      )
-    } catch (adminErr) {
-      console.warn("Excepción al enviar WhatsApp a admin:", adminErr)
-    }
+        await sendWhatsApp(adminPhone, adminMsg, `🚨 Nueva Solicitud [${shortId}] - ${nombre}`).catch(err =>
+          console.warn("Error enviando WhatsApp a admin:", err)
+        )
+      } catch (adminErr) {
+        console.warn("Excepción al enviar WhatsApp a admin:", adminErr)
+      }
+    }, "submitPublicQuoteAction")
 
     return {
       success: true,

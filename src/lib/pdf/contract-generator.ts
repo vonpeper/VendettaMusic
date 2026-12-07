@@ -1,7 +1,7 @@
 import { PDFDocument, rgb, StandardFonts, PDFPage, PDFFont, degrees } from "pdf-lib"
 import fontkit from "@pdf-lib/fontkit"
 import { db } from "@/lib/db"
-import { FunnelData } from "@/components/funnel/FunnelWizard"
+import { FunnelData } from "@/lib/types/quote"
 import { formatDateMX } from "@/lib/utils"
 import { computeEventFinancials } from "@/lib/pricing"
 

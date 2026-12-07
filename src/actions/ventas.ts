@@ -735,18 +735,21 @@ export async function confirmDepositPaidAction(bookingId: string) {
     })
 
     if (syncRes.isNewEvent) {
-      const existingClientNotif = await db.notification.findFirst({
-        where: {
-          bookingRequestId: bookingId,
-          type: { in: ["CLIENT_CONFIRMED", "client_confirmed"] }
+      const { runAsyncBackground } = await import("@/lib/async-background")
+      runAsyncBackground(async () => {
+        const existingClientNotif = await db.notification.findFirst({
+          where: {
+            bookingRequestId: bookingId,
+            type: { in: ["CLIENT_CONFIRMED", "client_confirmed"] }
+          }
+        })
+        if (!existingClientNotif) {
+          await dispatchNotification({
+            type: "CLIENT_CONFIRMED",
+            bookingId
+          }).catch((e) => console.error("Error sending CLIENT_CONFIRMED notification:", e))
         }
-      })
-      if (!existingClientNotif) {
-        await dispatchNotification({
-          type: "CLIENT_CONFIRMED",
-          bookingId
-        }).catch((e) => console.error("Error sending CLIENT_CONFIRMED notification:", e))
-      }
+      }, "confirmDepositPaidAction")
     }
 
     return { success: true }
@@ -1371,6 +1374,70 @@ export async function updateBookingLocationAction(params: {
   }
 }
 
+export async function updateBookingIdentityAction(params: {
+  bookingId: string
+  clientName: string
+  clientPhone: string
+  clientEmail?: string | null
+  requestedDate?: string | Date
+  startTime?: string
+  endTime?: string
+  address?: string
+  city?: string
+  state?: string
+  mapsLink?: string | null
+  guestCount?: number
+  venueType?: string
+}) {
+  try {
+    const booking = await db.bookingRequest.findUnique({
+      where: { id: params.bookingId },
+      include: { event: true },
+    })
+    if (!booking) return { success: false, error: "Solicitud no encontrada" }
+
+    let resolvedMapsLink = params.mapsLink !== undefined ? (params.mapsLink?.trim() || null) : booking.mapsLink
+    let gpsOutsideZone: boolean | undefined = undefined
+
+    if (resolvedMapsLink && /^https?:\/\//i.test(resolvedMapsLink)) {
+      try {
+        const { evaluateMapsCoordinatesZone } = await import("@/lib/viaticos/googleMaps")
+        const gpsCheck = await evaluateMapsCoordinatesZone(resolvedMapsLink, 25.0)
+        if (gpsCheck.resolvedUrl) {
+          resolvedMapsLink = gpsCheck.resolvedUrl
+        }
+        if (gpsCheck.hasCoordinates && gpsCheck.isOutsideZone !== null) {
+          gpsOutsideZone = gpsCheck.isOutsideZone
+        }
+      } catch (geoErr) {
+        console.warn("[updateBookingIdentityAction] GPS lookup fallback:", geoErr)
+      }
+    }
+
+    await syncBookingLifecycle(booking.id, {
+      clientName: params.clientName,
+      clientPhone: params.clientPhone,
+      clientEmail: params.clientEmail,
+      requestedDate: params.requestedDate,
+      startTime: params.startTime,
+      endTime: params.endTime,
+      venueName: params.address,
+      venueAddress: params.address,
+      venueCity: params.city,
+      venueState: params.state,
+      mapsLink: resolvedMapsLink,
+      guestCount: params.guestCount,
+      venueType: params.venueType,
+      isOutsideZone: gpsOutsideZone,
+    })
+
+    return { success: true }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Error al actualizar identidad y logística"
+    return { success: false, error: msg }
+  }
+}
+
 export async function approveAndSendProposalAction(params: ApproveProposalInput) {
   try {
     const trimmedId = params.bookingId?.trim()
@@ -1438,8 +1505,14 @@ export async function approveAndSendProposalAction(params: ApproveProposalInput)
       }
     }
 
-    // 5. Enviar WhatsApp oficial al cliente con el enlace personalizado https://vendetta.mx/status/{folio}
+    // 5. Despachar WhatsApp oficial de forma asíncrona (sin bloquear la interfaz)
     const cleanPhone = (booking.clientPhone || booking.client?.whatsapp || "").replace(/\D/g, "")
+    revalidateEventRoutes({
+      bookingId: booking.id,
+      shortId: booking.shortId,
+      eventId: syncRes.eventId,
+    })
+
     if (!cleanPhone || cleanPhone.length < 10) {
       return {
         success: true,
@@ -1448,56 +1521,50 @@ export async function approveAndSendProposalAction(params: ApproveProposalInput)
     }
 
     const fechaFormateada = booking.requestedDate ? formatDateMX(booking.requestedDate, "dd 'de' MMMM 'de' yyyy") : "tu fecha elegida"
-    const proposalLink = `https://vendetta.mx/status/${booking.shortId}`
+    const proposalLink = `https://vendetta.mx/propuesta/${booking.shortId}`
 
     const locationStr = [booking.address, booking.city, booking.state].filter(Boolean).join(", ") || booking.city || "tu locación"
     const durationHours = booking.bandHours || 2
     const guestCount = booking.guestCount || 100
 
-    const { parseTemplate, TEMPLATE_CLIENT_QUOTE } = await import("@/lib/notifications/templates")
-    const clientMsg = parseTemplate(TEMPLATE_CLIENT_QUOTE, {
-      fullName: booking.clientName.trim(),
-      location: locationStr,
-      eventDate: fechaFormateada,
-      durationHours,
-      guestCount,
-      proposalLink: proposalLink
-    })
+    const { runAsyncBackground } = await import("@/lib/async-background")
+    runAsyncBackground(async () => {
+      const { parseTemplate, TEMPLATE_CLIENT_QUOTE } = await import("@/lib/notifications/templates")
+      const clientMsg = parseTemplate(TEMPLATE_CLIENT_QUOTE, {
+        fullName: booking.clientName.trim(),
+        location: locationStr,
+        eventDate: fechaFormateada,
+        durationHours,
+        guestCount,
+        proposalLink
+      })
 
-    const { sendWhatsApp } = await import("@/lib/notifications/whatsapp")
-    const { messageId, error: waError } = await sendWhatsApp(
-      cleanPhone, 
-      clientMsg, 
-      `Propuesta Aprobada [${booking.shortId}] - ${booking.clientName}`
-    )
+      const { sendWhatsApp } = await import("@/lib/notifications/whatsapp")
+      const { messageId, error: waError } = await sendWhatsApp(
+        cleanPhone,
+        clientMsg,
+        `Propuesta Aprobada [${booking.shortId}] - ${booking.clientName}`
+      )
 
-    // 5. Registro en el historial de Notificaciones
-    await db.notification.create({
-      data: {
-        bookingRequestId: booking.id,
-        type: "client_quote",
-        channel: "whatsapp",
-        recipient: cleanPhone,
-        status: messageId ? "sent" : "failed",
-        message: clientMsg,
-        template: "client_quote",
-        messageId: messageId || undefined,
-        errorDetails: waError || null,
-        category: "quote_approved"
-      }
-    }).catch(e => console.warn("Could not log notification:", e))
+      await db.notification.create({
+        data: {
+          bookingRequestId: booking.id,
+          type: "client_quote",
+          channel: "whatsapp",
+          recipient: cleanPhone,
+          status: messageId ? "sent" : "failed",
+          message: clientMsg,
+          template: "client_quote",
+          messageId: messageId || undefined,
+          errorDetails: waError || null,
+          category: "quote_approved"
+        }
+      }).catch(e => console.warn("Could not log notification:", e))
+    }, "approveAndSendProposalAction")
 
-    revalidateEventRoutes({
-      bookingId: booking.id,
-      shortId: booking.shortId,
-      eventId: syncRes.eventId,
-    })
-
-    return { 
-      success: true, 
-      message: messageId 
-        ? `Propuesta aprobada y enviada a ${booking.clientName} por WhatsApp.` 
-        : `Propuesta guardada con estado 'Propuesta Enviada', pero Evolution API reportó: ${waError || "Sin confirmación de entrega"}.`
+    return {
+      success: true,
+      message: `Propuesta aprobada. Enviando enlace /propuesta/${booking.shortId} a ${booking.clientName} por WhatsApp.`
     }
   } catch (error: any) {
     console.error("Error in approveAndSendProposalAction:", error)

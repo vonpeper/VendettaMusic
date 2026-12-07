@@ -1,9 +1,0 @@
-{
-  "compose_status": {
-    "error": "<urlopen error [Errno -2] Name or service not known>"
-  },
-  "recent_deployments": {
-    "error": "<urlopen error [Errno -2] Name or service not known>"
-  },
-  "latest_deployment_logs": null
-}

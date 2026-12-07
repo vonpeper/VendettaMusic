@@ -3,6 +3,7 @@ import { db } from "./db"
 import { computeEventFinancials, calculateEventHours, type EventFinancialLineItemInput } from "./pricing"
 import { normalizeClientEmail, normalizeClientPhone } from "./clients"
 import { findOrCreateLocation, getValidMapsLink } from "./locations"
+import { extractCoordinatesFromUrl, haversineKm } from "./viaticos/googleMaps"
 export * from "./financial-helpers"
 
 export interface EventFinancialInput {
@@ -314,7 +315,17 @@ export async function syncBookingLifecycle(
 
     const effectiveLineItems = data.lineItems !== undefined ? data.lineItems : existing.lineItems
     const effectiveBaseShowPrice = data.baseShowPrice !== undefined ? data.baseShowPrice : existing.baseAmount
-    const effectiveIsForaneo = data.isOutsideZone !== undefined ? data.isOutsideZone : existing.isOutsideZone
+    const candidateMapsUrl = data.mapsLink !== undefined ? (data.mapsLink?.trim() || "") : (existing.mapsLink || "")
+    const gpsCoords = candidateMapsUrl ? extractCoordinatesFromUrl(candidateMapsUrl) : null
+    const gpsOutsideZone = gpsCoords
+      ? haversineKm(19.2554, -99.6053, gpsCoords.lat, gpsCoords.lng) * 1.25 > 25.0
+      : null
+    const effectiveIsForaneo =
+      data.isOutsideZone !== undefined
+        ? data.isOutsideZone
+        : gpsOutsideZone !== null && data.mapsLink !== undefined
+          ? gpsOutsideZone
+          : existing.isOutsideZone
     const effectiveViaticos = data.viaticosAmount !== undefined ? data.viaticosAmount : existing.viaticosAmount
     const effectiveDiscount = data.discountAmount !== undefined ? data.discountAmount : (existing.discountAmount ?? 0)
     const effectiveApplyIva = data.applyIva !== undefined ? data.applyIva : Boolean(existing.invoice || existing.event?.invoice)
@@ -377,16 +388,27 @@ export async function syncBookingLifecycle(
         ? (data.packageName?.trim() || validPackage?.name || existing.packageName || "Show Vendetta")
         : (existing.packageName || validPackage?.name || "Show Vendetta")
 
-    // Resolver ubicación
+    // Resolver ubicación sin cruzar ciudades/estados entre eventos
     const nextAddress = data.venueAddress !== undefined ? (data.venueAddress?.trim() || existing.address) : existing.address
     const nextCity = data.venueCity !== undefined ? (data.venueCity?.trim() || existing.city) : existing.city
     const nextState = data.venueState !== undefined ? (data.venueState?.trim() || existing.state) : existing.state
     const nextMapsLink = data.mapsLink !== undefined ? (data.mapsLink?.trim() || null) : existing.mapsLink
 
+    const normLocKey = (v?: string | null) =>
+      (v || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+
     let finalLocationId =
       data.locationId !== undefined
         ? (data.locationId && !data.locationId.startsWith("venue-new-") ? data.locationId : null)
         : (existing.event?.locationId || null)
+
+    if (finalLocationId && existing.event?.location && data.locationId === undefined) {
+      const existingLocCity = normLocKey(existing.event.location.city)
+      const targetLocCity = normLocKey(nextCity)
+      if (targetLocCity && existingLocCity && existingLocCity !== targetLocCity) {
+        finalLocationId = null
+      }
+    }
 
     const cleanVenueName = data.venueName?.trim()
     const isPendingVenue =
@@ -402,7 +424,7 @@ export async function syncBookingLifecycle(
           name: cleanVenueName,
           address: nextAddress || cleanVenueName,
           city: nextCity || null,
-          state: nextState || "México",
+          state: nextState || "Estado de México",
           mapsLink: getValidMapsLink(nextMapsLink, nextAddress),
         },
         tx

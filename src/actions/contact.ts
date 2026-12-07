@@ -101,12 +101,15 @@ ${val.email && val.email !== "contacto@vendetta.mx" ? `• *Correo:* ${val.email
 • *Fecha Tentativa:* ${fechaTxt}
 ${val.mensaje ? `• *Detalles:* ${val.mensaje.trim()}\n` : ""}
 👉 *Ver y convertir en panel:*
-https://vendetta.mx/admin/prospectos`
+https://vendetta.mx/admin/ventas`
 
       if (adminPhone) {
-        await sendWhatsApp(adminPhone, avisoAdmin, `Aviso Admin - Nuevo Prospecto ${val.nombre.trim()}`).catch(
-          (err) => console.warn("Aviso WhatsApp admin nuevo prospecto no enviado:", err)
-        )
+        const { runAsyncBackground } = await import("@/lib/async-background")
+        runAsyncBackground(async () => {
+          await sendWhatsApp(adminPhone, avisoAdmin, `Aviso Admin - Nuevo Prospecto ${val.nombre.trim()}`).catch(
+            (err) => console.warn("Aviso WhatsApp admin nuevo prospecto no enviado:", err)
+          )
+        }, "submitContactForm")
       }
     } catch (waErr) {
       console.warn("Error al enviar alerta WhatsApp de prospecto al admin:", waErr)
@@ -184,6 +187,7 @@ export async function updateInquiryStatusAction(inquiryId: string, status: strin
     })
 
     revalidatePath("/admin/prospectos")
+    revalidatePath("/admin/ventas")
     return { success: true }
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Error al actualizar estado del prospecto"
@@ -206,6 +210,7 @@ export async function deleteInquiryAction(inquiryId: string) {
     })
 
     revalidatePath("/admin/prospectos")
+    revalidatePath("/admin/ventas")
     return { success: true }
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Error al eliminar prospecto"

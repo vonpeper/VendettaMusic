@@ -155,9 +155,9 @@ export default async function AdminFinanzasPage() {
     .sort((a, b) => b.total - a.total)
 
   return (
-    <div className="p-8 bg-background min-h-full">
+    <div className="p-4 sm:p-6 md:p-8 bg-background min-h-full min-w-0">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 sm:mb-8">
         <div>
           <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground uppercase tracking-widest mb-1.5">
             <Link href="/admin" className="hover:text-primary flex items-center gap-1 transition-colors">
@@ -166,13 +166,21 @@ export default async function AdminFinanzasPage() {
             <ChevronRight className="w-3 h-3" />
             <span>Finanzas</span>
           </div>
-          <h1 className="text-3xl font-heading font-bold text-foreground tracking-tight flex items-center gap-3">
-            <Wallet className="w-8 h-8 text-primary" />
+          <h1 className="text-2xl sm:text-3xl font-heading font-bold text-foreground tracking-tight flex items-center gap-3">
+            <Wallet className="w-7 h-7 sm:w-8 sm:h-8 text-primary shrink-0" />
             Análisis Financiero {thisYear}
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
             Informe anual de ingresos, promedio de facturación y proyecciones de shows.
           </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" asChild className="rounded-xl font-bold text-xs">
+            <Link href="/admin/eventualidades">Eventualidades</Link>
+          </Button>
+          <Button variant="outline" size="sm" asChild className="rounded-xl font-bold text-xs">
+            <Link href="/admin/ventas">Ventas</Link>
+          </Button>
         </div>
       </div>
 

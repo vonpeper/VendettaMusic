@@ -3,7 +3,7 @@ import { db } from "@/lib/db"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Calendar, Banknote, FileText, TrendingUp, Music, Bell, ShieldAlert, CheckCircle2, AlertCircle, XCircle, ExternalLink, LayoutDashboard, Inbox } from "lucide-react"
+import { Calendar, Banknote, FileText, TrendingUp, Music, Bell, ShieldAlert, CheckCircle2, AlertCircle, XCircle, ExternalLink, LayoutDashboard } from "lucide-react"
 import { IncomeChart } from "@/components/admin/IncomeChart"
 import Link from "next/link"
 import { formatDateMX } from "@/lib/utils"
@@ -44,7 +44,6 @@ export default async function AdminDashboardPage() {
     allBookingRequests,
     confirmedBookingsCount,
     confirmedBookings,
-    pendingInbox,
   ] = await Promise.all([
     db.event.findMany({
       where: { date: { gte: new Date(now.getTime() - 12 * 60 * 60 * 1000) }, status: { not: "cancelado" } },
@@ -131,7 +130,6 @@ export default async function AdminDashboardPage() {
       },
       select: { id: true, eventId: true, clientName: true, status: true, shortId: true }
     }),
-    db.inboxItem.count({ where: { status: "pending" } }).catch(() => 0),
   ])
 
   // -- Métricas de ingresos unificadas ------------------------------
@@ -256,18 +254,18 @@ export default async function AdminDashboardPage() {
           </Button>
         </Link>
 
-        <Link href="/admin/inbox" className="no-underline">
+        <Link href="/admin/ventas" className="no-underline">
           <Button variant="outline" className="w-full h-14 justify-start gap-4 border-dashed border-border/40 hover:border-primary hover:bg-primary/10 rounded-xl group transition-all relative">
             <div className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center text-muted-foreground group-hover:bg-primary/20 group-hover:text-primary group-hover:scale-110 transition-transform">
-              <Inbox className="w-4 h-4" />
+              <FileText className="w-4 h-4" />
             </div>
             <div className="text-left">
-              <div className="text-sm font-bold text-foreground">Bandeja Inbox</div>
-              <div className="text-[10px] text-muted-foreground uppercase tracking-tight">Atención a Leads</div>
+              <div className="text-sm font-bold text-foreground">Embudo de Ventas</div>
+              <div className="text-[10px] text-muted-foreground uppercase tracking-tight">Leads &amp; Cierres</div>
             </div>
-            {pendingInbox > 0 && (
-              <span className="absolute -top-1 -right-1 bg-red-600 text-white text-[10px] font-black h-5 w-5 rounded-full flex items-center justify-center shadow-lg border-2 border-white animate-bounce">
-                {pendingInbox}
+            {activeLeadsCount > 0 && (
+              <span className="absolute -top-1 -right-1 bg-red-600 text-white text-[10px] font-black h-5 w-5 rounded-full flex items-center justify-center shadow-lg border-2 border-white">
+                {activeLeadsCount}
               </span>
             )}
           </Button>

@@ -20,7 +20,6 @@ import { ConfigFormWrapper } from "@/components/admin/ConfigFormWrapper"
 import { Toggle } from "@/components/ui/Toggle"
 import { SandboxToggle } from "@/components/admin/SandboxToggle"
 import { saveMessageTemplatesAction } from "@/actions/config"
-import { EvolutionHealthCheck } from "@/components/admin/EvolutionHealthCheck"
 import { ResendNotificationButton } from "@/components/admin/ResendNotificationButton"
 import { RetryAllFailedButton } from "@/components/admin/RetryAllFailedButton"
 
@@ -39,24 +38,17 @@ export default async function NotificacionesPage() {
     take: 50
   })
 
-  const incomingMessages = await db.notification.findMany({
-    where: { type: 'inbound' },
-    orderBy: { createdAt: 'desc' },
-    take: 50
-  })
-
   const failedMessages = await db.notification.findMany({
     where: { status: 'failed', type: { not: 'inbound' } },
     orderBy: { createdAt: 'desc' },
     take: 50
   })
 
-  // Estadísticas simples
+  // Estadísticas simples (solo envíos salientes)
   const stats = {
     total: await db.notification.count({ where: { type: { not: 'inbound' } } }),
     success: await db.notification.count({ where: { status: { in: ['sent', 'delivered', 'success'] }, type: { not: 'inbound' } } }),
-    error: await db.notification.count({ where: { status: 'error', type: { not: 'inbound' } } }),
-    inbound: await db.notification.count({ where: { type: 'inbound' } })
+    error: await db.notification.count({ where: { status: { in: ['error', 'failed'] }, type: { not: 'inbound' } } }),
   }
 
   const getStatusBadge = (status: string) => {
@@ -81,48 +73,39 @@ export default async function NotificacionesPage() {
           <div>
             <div className="flex items-center gap-2 text-blue-600 mb-2">
               <Zap className="w-5 h-5 fill-blue-600" />
-              <span className="text-xs font-bold uppercase tracking-widest">Communication Hub</span>
+              <span className="text-xs font-bold uppercase tracking-widest">Notificaciones Salientes</span>
             </div>
-            <h1 className="text-4xl font-heading font-black text-foreground tracking-tight">Centro de <span className="text-blue-600">Mensajería</span></h1>
-            <p className="text-muted-foreground mt-1 text-sm">Gestiona la comunicación VIP con tus clientes y músicos.</p>
-          </div>
-          
-          <div className="flex gap-4">
-             <Card className="bg-card border-border/20 px-4 py-2 flex items-center gap-3">
-                <EvolutionHealthCheck />
-             </Card>
+            <h1 className="text-3xl sm:text-4xl font-heading font-black text-foreground tracking-tight">Plantillas <span className="text-blue-600">WhatsApp</span></h1>
+            <p className="text-muted-foreground mt-1 text-sm">Configura disparadores automáticos salientes y reintentos.</p>
           </div>
         </div>
 
         <Tabs defaultValue="control" className="space-y-8">
-          <TabsList className="flex flex-row flex-wrap bg-muted/50 p-1 border border-border/40 rounded-xl justify-start w-full">
-            <TabsTrigger value="control" className="shrink-0  snap-center rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
-              <Zap className="w-4 h-4" /> Centro de Control
+          <TabsList className="flex flex-row flex-nowrap overflow-x-auto no-scrollbar bg-muted/50 p-1 border border-border/40 rounded-xl justify-start w-full">
+            <TabsTrigger value="control" className="shrink-0 snap-center rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
+              <Zap className="w-4 h-4" /> Control
             </TabsTrigger>
-            <TabsTrigger value="plantillas" className="shrink-0  snap-center rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
+            <TabsTrigger value="plantillas" className="shrink-0 snap-center rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
               <FileText className="w-4 h-4" /> Plantillas VIP
             </TabsTrigger>
-            <TabsTrigger value="entrantes" className="shrink-0  snap-center rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
-              <MessageSquare className="w-4 h-4" /> Mensajes Entrantes
+            <TabsTrigger value="fallidos" className="shrink-0 snap-center rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
+              <AlertCircle className="w-4 h-4 text-red-500" /> Fallidos
             </TabsTrigger>
-            <TabsTrigger value="fallidos" className="shrink-0  snap-center rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
-              <AlertCircle className="w-4 h-4 text-red-500" /> Reintentos / Fallidos
-            </TabsTrigger>
-            <TabsTrigger value="historial" className="shrink-0  snap-center rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
-              <History className="w-4 h-4" /> Historial de Salida
+            <TabsTrigger value="historial" className="shrink-0 snap-center rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
+              <History className="w-4 h-4" /> Historial Saliente
             </TabsTrigger>
           </TabsList>
 
           {/* ================= PESTAÑA: CONTROL ================= */}
           <TabsContent value="control" className="space-y-6 outline-none">
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                <Card className="bg-card border-border/20">
                   <CardHeader className="pb-2">
                   <CardDescription className="text-[10px] font-bold uppercase tracking-widest text-blue-600">Mensajes Enviados</CardDescription>
                 </CardHeader>
                   <CardContent>
                     <div className="text-3xl font-black text-foreground">{stats.total}</div>
-                    <p className="text-xs text-muted-foreground mt-1">Total histórico</p>
+                    <p className="text-xs text-muted-foreground mt-1">Total histórico saliente</p>
                   </CardContent>
                </Card>
                <Card className="bg-card border-border/20">
@@ -132,15 +115,6 @@ export default async function NotificacionesPage() {
                   <CardContent>
                     <div className="text-3xl font-black text-foreground">{Math.round((stats.success / (stats.total || 1)) * 100)}%</div>
                     <p className="text-xs text-muted-foreground mt-1">Eficiencia de envío</p>
-                  </CardContent>
-               </Card>
-               <Card className="bg-card border-border/20">
-                  <CardHeader className="pb-2">
-                    <CardDescription className="text-[10px] font-bold uppercase tracking-widest text-amber-400">Recibidos</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-3xl font-black text-foreground">{stats.inbound}</div>
-                    <p className="text-xs text-muted-foreground mt-1">Mensajes entrantes</p>
                   </CardContent>
                </Card>
                <Card className="bg-card border-border/20">
@@ -448,54 +422,6 @@ En *Vendetta* ya estamos preparando todo para que la música sea perfecta. ¿Hay
                   </div>
                 </div>
               </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* ================= PESTAÑA: ENTRANTES ================= */}
-          <TabsContent value="entrantes" className="outline-none">
-            <Card className="bg-card/50 border-border/40 backdrop-blur-sm overflow-hidden rounded-2xl">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-border/40 bg-amber-600/10">
-                      <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-amber-600">Fecha y Hora</th>
-                      <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-amber-600">Remitente</th>
-                      <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-amber-600">Categoría</th>
-                      <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-amber-600">Mensaje</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/40">
-                    {incomingMessages.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="px-6 py-12 text-center text-muted-foreground italic">
-                          No hay mensajes entrantes registrados aún.
-                        </td>
-                      </tr>
-                    ) : (
-                      incomingMessages.map((notif) => (
-                        <tr key={notif.id} className="hover:bg-amber-600/5 transition-colors group">
-                          <td className="px-6 py-4 text-sm font-medium text-foreground ">
-                            <span className="capitalize">{formatDateTimeMX(notif.createdAt)}</span>
-                          </td>
-                          <td className="px-6 py-4 text-sm text-muted-foreground  font-mono">
-                            {notif.recipient || "—"}
-                          </td>
-                          <td className="px-6 py-4 ">
-                            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                              {notif.category || "General"}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 max-w-md">
-                            <p className="text-xs text-muted-foreground group-hover:text-foreground transition-colors break-words">
-                              {notif.message}
-                            </p>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
             </Card>
           </TabsContent>
 

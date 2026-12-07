@@ -1,0 +1,479 @@
+"use client"
+
+import { useState, useTransition } from "react"
+import { useRouter } from "next/navigation"
+import { Card, CardContent } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Calendar,
+  Clock,
+  MapPin,
+  Phone,
+  Mail,
+  ExternalLink,
+  Pencil,
+  Check,
+  X,
+  Loader2,
+  MessageCircle,
+  FileText,
+  User,
+  Copy
+} from "lucide-react"
+import { formatDateMX, cn } from "@/lib/utils"
+import { getValidWhatsappPhone, toWaLink } from "@/lib/phone"
+import { updateBookingIdentityAction } from "@/actions/ventas"
+import { toast } from "sonner"
+import Link from "next/link"
+
+interface BookingIdentityLogisticsCardProps {
+  bookingId: string
+  shortId: string
+  status: string
+  clientName: string
+  clientPhone: string
+  clientEmail?: string | null
+  requestedDate: Date | string
+  startTime: string
+  endTime: string
+  venueType: string
+  guestCount?: number | null
+  address: string
+  city: string
+  state: string
+  mapsLink?: string | null
+  clientProvidesContract?: boolean
+  durationHours: number
+}
+
+function getStageMeta(status?: string | null): {
+  label: "Por Cotizar" | "Cotizado" | "Confirmado" | "Archivo"
+  badgeClass: string
+} {
+  const s = (status || "").toLowerCase().trim()
+  if (["agendado", "confirmado", "confirmed", "completado", "completed"].includes(s)) {
+    return {
+      label: "Confirmado",
+      badgeClass: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30",
+    }
+  }
+  if (["propuesta_enviada", "cotizado"].includes(s)) {
+    return {
+      label: "Cotizado",
+      badgeClass: "bg-cyan-500/15 text-cyan-700 dark:text-cyan-400 border-cyan-500/30",
+    }
+  }
+  if (["cancelado", "expirado", "expired", "no_interesado"].includes(s)) {
+    return {
+      label: "Archivo",
+      badgeClass: "bg-zinc-500/15 text-zinc-600 dark:text-zinc-400 border-zinc-500/30",
+    }
+  }
+  return {
+    label: "Por Cotizar",
+    badgeClass: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30",
+  }
+}
+
+function toDateInputValue(d: Date | string): string {
+  const parsed = new Date(d)
+  if (isNaN(parsed.getTime())) return ""
+  return parsed.toISOString().split("T")[0]
+}
+
+export function BookingIdentityLogisticsCard({
+  bookingId,
+  shortId,
+  status,
+  clientName,
+  clientPhone,
+  clientEmail,
+  requestedDate,
+  startTime,
+  endTime,
+  venueType,
+  guestCount,
+  address,
+  city,
+  state,
+  mapsLink,
+  clientProvidesContract = false,
+  durationHours,
+}: BookingIdentityLogisticsCardProps) {
+  const router = useRouter()
+  const [isEditing, setIsEditing] = useState(false)
+  const [isPending, startTransition] = useTransition()
+  const [copiedLink, setCopiedLink] = useState(false)
+
+  const [form, setForm] = useState({
+    clientName: clientName || "",
+    clientPhone: clientPhone || "",
+    clientEmail: clientEmail || "",
+    requestedDate: toDateInputValue(requestedDate),
+    startTime: startTime || "21:00",
+    endTime: endTime || "23:00",
+    address: address || "",
+    city: city || "",
+    state: state || "Estado de México",
+    mapsLink: mapsLink || "",
+    guestCount: guestCount ? String(guestCount) : "",
+    venueType: venueType || "privado",
+  })
+
+  const stage = getStageMeta(status)
+  const validPhone = getValidWhatsappPhone(form.clientPhone) || form.clientPhone
+  const waHref = toWaLink(form.clientPhone) || (form.clientPhone.replace(/\D/g, "").length >= 10 ? `https://wa.me/52${form.clientPhone.replace(/\D/g, "").slice(-10)}` : null)
+  const proposalUrl = `https://vendetta.mx/propuesta/${shortId}`
+
+  const effectiveMapsUrl = (() => {
+    const ml = form.mapsLink?.trim()
+    if (ml && ml.startsWith("http") && !ml.includes("vendetta.mx")) return ml
+    if (form.address && form.address.startsWith("http")) return form.address
+    if (form.city) {
+      const q = encodeURIComponent(`${form.address && form.address !== form.city ? `${form.address}, ` : ""}${form.city}, ${form.state || "México"}`)
+      return `https://www.google.com/maps/search/?api=1&query=${q}`
+    }
+    return null
+  })()
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!form.clientName.trim()) {
+      toast.error("El nombre del cliente es obligatorio")
+      return
+    }
+    startTransition(async () => {
+      const res = await updateBookingIdentityAction({
+        bookingId,
+        clientName: form.clientName.trim(),
+        clientPhone: form.clientPhone.trim(),
+        clientEmail: form.clientEmail.trim() || null,
+        requestedDate: form.requestedDate,
+        startTime: form.startTime,
+        endTime: form.endTime,
+        address: form.address.trim() || form.city.trim() || "Por definir",
+        city: form.city.trim() || "Toluca",
+        state: form.state.trim() || "Estado de México",
+        mapsLink: form.mapsLink.trim() || null,
+        guestCount: form.guestCount ? Number(form.guestCount) : 0,
+        venueType: form.venueType.trim() || "privado",
+      })
+      if (res.success) {
+        toast.success("✅ Guardado y sincronizado en BD")
+        setIsEditing(false)
+        router.refresh()
+      } else {
+        toast.error(res.error || "No se pudo guardar los datos")
+      }
+    })
+  }
+
+  const handleCopyProposal = () => {
+    navigator.clipboard.writeText(proposalUrl)
+    setCopiedLink(true)
+    toast.success("Enlace copiado")
+    setTimeout(() => setCopiedLink(false), 2000)
+  }
+
+  return (
+    <Card className="bg-card border border-border rounded-2xl shadow-xs overflow-hidden min-w-0">
+      <CardContent className="p-4 sm:p-6 space-y-4 min-w-0">
+        {/* Fila superior: Folio + Nombre + Badge de Etapa + Acciones rápidas */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border/50 min-w-0">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
+              <User className="w-5 h-5 text-primary" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <span className="font-mono font-black text-xs sm:text-sm tracking-wider px-2.5 py-0.5 rounded-lg bg-[#6F0D2B]/10 text-[#6F0D2B] dark:text-rose-400 border border-[#6F0D2B]/20 shrink-0">
+                  {shortId}
+                </span>
+                <Badge variant="outline" className={cn("text-[10px] font-black uppercase tracking-wider shrink-0", stage.badgeClass)}>
+                  {stage.label}
+                </Badge>
+              </div>
+              <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight truncate mt-1">
+                {form.clientName}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {waHref && (
+              <Button
+                size="sm"
+                asChild
+                className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-1.5"
+              >
+                <a href={waHref} target="_blank" rel="noopener noreferrer">
+                  <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                  WhatsApp
+                </a>
+              </Button>
+            )}
+
+            <Button
+              size="sm"
+              variant="outline"
+              asChild
+              className="h-9 px-3 rounded-xl text-xs font-bold gap-1.5 border-border"
+            >
+              <Link href={`/propuesta/${shortId}`} target="_blank" rel="noopener noreferrer">
+                <ExternalLink className="w-3.5 h-3.5" />
+                Propuesta
+              </Link>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleCopyProposal}
+              className="h-9 w-9 p-0 rounded-xl border-border"
+              title="Copiar enlace público"
+            >
+              {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+            </Button>
+
+            <Button
+              size="sm"
+              variant="outline"
+              asChild
+              className="h-9 px-3 rounded-xl text-xs font-bold gap-1.5 border-red-500/30 text-red-600 hover:bg-red-500/10"
+            >
+              <a href={`/api/admin/contract/${bookingId}?t=${Date.now()}${clientProvidesContract ? "&type=quote" : ""}`}>
+                <FileText className="w-3.5 h-3.5" />
+                PDF
+              </a>
+            </Button>
+
+            {!isEditing && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setIsEditing(true)}
+                className="h-9 px-3 rounded-xl text-xs font-bold gap-1.5 border-primary/30 text-primary hover:bg-primary/10"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                Editar
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {/* Vista Edición In-Situ o Lectura Limpia */}
+        {isEditing ? (
+          <form onSubmit={handleSave} className="space-y-4 animate-in fade-in duration-150 min-w-0">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 min-w-0">
+              <div className="space-y-1 min-w-0">
+                <Label className="text-[11px] font-bold text-muted-foreground">Nombre del Cliente *</Label>
+                <Input
+                  value={form.clientName}
+                  onChange={(e) => setForm(f => ({ ...f, clientName: e.target.value }))}
+                  className="h-9 text-xs rounded-xl"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1 min-w-0">
+                <Label className="text-[11px] font-bold text-muted-foreground">WhatsApp (10 dígitos) *</Label>
+                <Input
+                  value={form.clientPhone}
+                  onChange={(e) => setForm(f => ({ ...f, clientPhone: e.target.value }))}
+                  className="h-9 text-xs font-mono rounded-xl"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1 min-w-0">
+                <Label className="text-[11px] font-bold text-muted-foreground">Email (Opcional)</Label>
+                <Input
+                  type="email"
+                  value={form.clientEmail}
+                  onChange={(e) => setForm(f => ({ ...f, clientEmail: e.target.value }))}
+                  className="h-9 text-xs rounded-xl"
+                />
+              </div>
+
+              <div className="space-y-1 min-w-0">
+                <Label className="text-[11px] font-bold text-muted-foreground">Fecha del Show *</Label>
+                <Input
+                  type="date"
+                  value={form.requestedDate}
+                  onChange={(e) => setForm(f => ({ ...f, requestedDate: e.target.value }))}
+                  className="h-9 text-xs font-mono rounded-xl"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 min-w-0">
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-bold text-muted-foreground">Inicio</Label>
+                  <Input
+                    type="time"
+                    value={form.startTime}
+                    onChange={(e) => setForm(f => ({ ...f, startTime: e.target.value }))}
+                    className="h-9 text-xs font-mono rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-bold text-muted-foreground">Fin</Label>
+                  <Input
+                    type="time"
+                    value={form.endTime}
+                    onChange={(e) => setForm(f => ({ ...f, endTime: e.target.value }))}
+                    className="h-9 text-xs font-mono rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 min-w-0">
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-bold text-muted-foreground">Tipo Evento</Label>
+                  <Input
+                    value={form.venueType}
+                    onChange={(e) => setForm(f => ({ ...f, venueType: e.target.value }))}
+                    placeholder="boda, privado..."
+                    className="h-9 text-xs rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-bold text-muted-foreground">Aforo (pax)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={form.guestCount}
+                    onChange={(e) => setForm(f => ({ ...f, guestCount: e.target.value }))}
+                    className="h-9 text-xs font-mono rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1 min-w-0">
+                <Label className="text-[11px] font-bold text-muted-foreground">Recinto / Dirección</Label>
+                <Input
+                  value={form.address}
+                  onChange={(e) => setForm(f => ({ ...f, address: e.target.value }))}
+                  placeholder="Nombre del salón o dirección"
+                  className="h-9 text-xs rounded-xl"
+                />
+              </div>
+
+              <div className="space-y-1 min-w-0">
+                <Label className="text-[11px] font-bold text-muted-foreground">Municipio / Ciudad</Label>
+                <Input
+                  value={form.city}
+                  onChange={(e) => setForm(f => ({ ...f, city: e.target.value }))}
+                  placeholder="Metepec, Toluca..."
+                  className="h-9 text-xs rounded-xl"
+                />
+              </div>
+
+              <div className="space-y-1 min-w-0">
+                <Label className="text-[11px] font-bold text-muted-foreground">Estado</Label>
+                <Input
+                  value={form.state}
+                  onChange={(e) => setForm(f => ({ ...f, state: e.target.value }))}
+                  placeholder="Estado de México"
+                  className="h-9 text-xs rounded-xl"
+                />
+              </div>
+
+              <div className="space-y-1 sm:col-span-2 lg:col-span-3 min-w-0">
+                <Label className="text-[11px] font-bold text-muted-foreground">Link Google Maps (Las coordenadas GPS definen automáticamente Local ≤25km vs Foráneo)</Label>
+                <Input
+                  value={form.mapsLink}
+                  onChange={(e) => setForm(f => ({ ...f, mapsLink: e.target.value }))}
+                  placeholder="https://maps.app.goo.gl/... o https://www.google.com/maps/@19.25,-99.60..."
+                  className="h-9 text-xs font-mono rounded-xl"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/40">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isPending}
+                onClick={() => setIsEditing(false)}
+                className="h-9 px-4 rounded-xl text-xs"
+              >
+                <X className="w-3.5 h-3.5 mr-1" />
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={isPending}
+                className="h-9 px-5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white"
+              >
+                {isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> : <Check className="w-3.5 h-3.5 mr-1.5" />}
+                {isPending ? "Guardando..." : "Guardar"}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs min-w-0">
+            <div className="p-3 rounded-xl bg-muted/30 border border-border/50 space-y-1 min-w-0">
+              <span className="text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">
+                <Phone className="w-3 h-3 text-primary shrink-0" /> Contacto
+              </span>
+              <div className="font-mono font-bold text-foreground truncate">{validPhone || "Sin teléfono"}</div>
+              {form.clientEmail && (
+                <div className="flex items-center gap-1 text-[11px] text-muted-foreground min-w-0">
+                  <Mail className="w-3 h-3 shrink-0" />
+                  <span className="truncate">{form.clientEmail}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="p-3 rounded-xl bg-muted/30 border border-border/50 space-y-1 min-w-0">
+              <span className="text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">
+                <Calendar className="w-3 h-3 text-primary shrink-0" /> Fecha &amp; Horario
+              </span>
+              <div className="font-bold text-foreground capitalize truncate">
+                {requestedDate ? formatDateMX(requestedDate, "EEE d MMM yyyy") : "Por definir"}
+              </div>
+              <div className="font-mono text-[11px] text-muted-foreground flex items-center gap-1">
+                <Clock className="w-3 h-3 shrink-0" />
+                <span>{form.startTime} — {form.endTime} ({durationHours}h)</span>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-muted/30 border border-border/50 space-y-1 min-w-0 sm:col-span-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">
+                  <MapPin className="w-3 h-3 text-amber-500 shrink-0" /> Recinto &amp; Ubicación
+                </span>
+                {effectiveMapsUrl && (
+                  <a
+                    href={effectiveMapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline shrink-0"
+                  >
+                    <ExternalLink className="w-3 h-3" /> Maps
+                  </a>
+                )}
+              </div>
+              <div className="font-bold text-foreground truncate">
+                {form.address || "Recinto por definir"}
+              </div>
+              <div className="text-[11px] text-muted-foreground truncate">
+                {[form.city, form.state].filter(Boolean).join(", ") || "Por definir"}
+                {form.guestCount ? ` · ${form.guestCount} pax` : ""}
+                {form.venueType ? ` · ${form.venueType}` : ""}
+              </div>
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}

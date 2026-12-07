@@ -4,7 +4,7 @@ import { POST } from "../app/api/webhooks/evolution/route"
 import { db } from "./db"
 import { NextRequest } from "next/server"
 
-describe("Filtro Estricto de Admisión en Webhook Evolution (route.ts)", () => {
+describe("Webhook Evolution (route.ts) — Inbound Desactivado", () => {
   it("debe descartar inmediatamente mensajes provenientes de grupos (@g.us) sin escribir en la BD", async () => {
     const groupPayload = {
       event: "messages.upsert",
@@ -36,10 +36,10 @@ describe("Filtro Estricto de Admisión en Webhook Evolution (route.ts)", () => {
     assert.equal(data.reason, "group_message")
 
     const finalInboxCount = await db.inboxItem.count()
-    assert.equal(finalInboxCount, initialInboxCount, "No debe registrar ningún InboxItem para mensajes grupales")
+    assert.equal(finalInboxCount, initialInboxCount)
   })
 
-  it("debe ignorar mensajes de números personales o no comerciales con reason 'non_commercial_contact'", async () => {
+  it("debe ignorar mensajes entrantes individuales con reason 'inbound_disabled' sin escribir en InboxItem", async () => {
     const personalPayload = {
       event: "messages.upsert",
       data: {
@@ -67,9 +67,9 @@ describe("Filtro Estricto de Admisión en Webhook Evolution (route.ts)", () => {
     const data = await res.json()
 
     assert.equal(data.ignored, true)
-    assert.equal(data.reason, "non_commercial_contact")
+    assert.equal(data.reason, "inbound_disabled")
 
     const finalInboxCount = await db.inboxItem.count()
-    assert.equal(finalInboxCount, initialInboxCount, "No debe registrar ningún InboxItem para números no comerciales")
+    assert.equal(finalInboxCount, initialInboxCount)
   })
 })

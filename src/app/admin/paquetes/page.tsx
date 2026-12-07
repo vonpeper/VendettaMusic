@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { db } from "@/lib/db"
 import { AdminPaquetesClient } from "@/components/admin/AdminPaquetesClient"
+import Link from "next/link"
 import { Box } from "lucide-react"
 
 export default async function AdminPaquetesPage() {
@@ -26,17 +27,24 @@ export default async function AdminPaquetesPage() {
 
   return (
     <div className="p-4 sm:p-8 max-w-6xl mx-auto space-y-10 animate-in fade-in duration-500">
-      <div>
-        <div className="flex items-center gap-3 text-blue-600 mb-2">
-          <Box className="w-6 h-6 text-blue-600" />
-          <span className="text-sm font-bold uppercase tracking-widest">Catálogo de Servicios</span>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-3 text-blue-600 mb-2">
+            <Box className="w-6 h-6 text-blue-600" />
+            <span className="text-sm font-bold uppercase tracking-widest">Catálogo & Media</span>
+          </div>
+          <h1 className="text-2xl sm:text-4xl font-heading font-bold text-foreground tracking-tight">
+            Gestión de Paquetes
+          </h1>
+          <p className="text-muted-foreground mt-2 max-w-2xl text-sm sm:text-base">
+            Administra los paquetes base de la banda, las tarifas de personalización y los costos de servicios adicionales.
+          </p>
         </div>
-        <h1 className="text-3xl sm:text-4xl font-heading font-bold text-foreground tracking-tight">
-          Gestión de Paquetes
-        </h1>
-        <p className="text-muted-foreground mt-2 max-w-2xl text-sm sm:text-base">
-          Administra los paquetes base de la banda, las tarifas de personalización de "Arma tu Show", y los costos de los servicios adicionales.
-        </p>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/proveedores" className="px-3 py-1.5 rounded-xl border border-border/40 bg-card text-xs font-bold hover:bg-muted transition-colors">Proveedores</Link>
+          <Link href="/admin/media" className="px-3 py-1.5 rounded-xl border border-border/40 bg-card text-xs font-bold hover:bg-muted transition-colors">Media</Link>
+          <Link href="/admin/testimoniales" className="px-3 py-1.5 rounded-xl border border-border/40 bg-card text-xs font-bold hover:bg-muted transition-colors">Testimoniales</Link>
+        </div>
       </div>
 
       <AdminPaquetesClient 

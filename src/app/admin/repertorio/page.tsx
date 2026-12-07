@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic"
 import { db } from "@/lib/db"
 import { RepertoireManager } from "@/components/admin/RepertoireManager"
+import Link from "next/link"
 import { Music, ListMusic, Layers, Radio } from "lucide-react"
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
@@ -32,10 +33,17 @@ export default async function AdminRepertorioPage() {
   const eras = Array.from(new Set(songs.map(s => s.era).filter(Boolean))).length
 
   return (
-    <div className="p-8 bg-background min-h-full">
-      <div className="mb-8">
-        <h1 className="text-3xl font-heading font-bold text-foreground tracking-tight">Repertorio Maestro</h1>
-        <p className="text-muted-foreground mt-1 text-sm">Gestiona la biblioteca de canciones, importa material y crea setlists dinámicos.</p>
+    <div className="p-4 sm:p-6 md:p-8 bg-background min-h-full min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 sm:mb-8">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-heading font-bold text-foreground tracking-tight">Repertorio Maestro</h1>
+          <p className="text-muted-foreground mt-1 text-sm">Gestiona la biblioteca de canciones, importa material y crea setlists dinámicos.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/ensayos" className="px-3 py-1.5 rounded-xl border border-border/40 bg-card text-xs font-bold hover:bg-muted transition-colors">
+            Ensayos
+          </Link>
+        </div>
       </div>
 
       {/* Quick Stats */}

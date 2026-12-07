@@ -1,4 +1,4 @@
-import { FunnelData } from "@/components/funnel/FunnelWizard"
+import { FunnelData } from "@/lib/types/quote"
 import { generateContractPdf } from "./pdf/contract-generator"
 
 /** 
