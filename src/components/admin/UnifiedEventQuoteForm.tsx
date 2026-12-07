@@ -751,10 +751,11 @@ export function UnifiedEventQuoteForm({
   const [calculatingViaticos, setCalculatingViaticos] = useState(false)
 
   async function handleAutoCalculateViaticos(explicitDestination?: string) {
-    const rawDest = explicitDestination || [venueAddress, venueCity, venueState].filter(Boolean).join(", ") || mapsLink || venueCity || venueName || clientCity
+    const cleanMaps = mapsLink && mapsLink.trim().startsWith("http") ? mapsLink.trim() : ""
+    const rawDest = explicitDestination || cleanMaps || [venueAddress, venueCity, venueState].filter(Boolean).join(", ") || venueCity || venueName || clientCity
     const dest = typeof rawDest === "string" ? rawDest.trim() : ""
     if (!dest) {
-      toast.error("Ingresa la dirección, ciudad o locación para calcular viáticos")
+      toast.error("Ingresa la dirección, ciudad, locación o enlace de Google Maps para calcular viáticos")
       return
     }
     setCalculatingViaticos(true)
@@ -769,15 +770,25 @@ export function UnifiedEventQuoteForm({
           fuelCost: data.fuelCost,
         })
 
-        if (data.viaticosAmount === 0 && !data.isOutsideZone) {
+        if (data.routeNotResolved || (data.requiresManualQuote && data.viaticosAmount === 0)) {
+          toast.warning("No se pudo calcular la ruta exacta automáticamente. Ingresa los viáticos manualmente.")
+        } else if (data.viaticosAmount === 0 && !data.isOutsideZone) {
           toast.success(`Ubicación en Zona Local: $0 MXN de viáticos (${data.distanceKm || 0} km)`)
         } else {
           const detailParts = []
           if (data.distanceKm) detailParts.push(`${data.distanceKm} km`)
+          if (data.durationSec && data.durationSec > 0) {
+            const hrs = Math.floor(data.durationSec / 3600)
+            const mins = Math.round((data.durationSec % 3600) / 60)
+            detailParts.push(hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`)
+          }
           if (data.tollCost) detailParts.push(`casetas: $${data.tollCost.toLocaleString()}`)
           if (data.fuelCost) detailParts.push(`gasolina: $${data.fuelCost.toLocaleString()}`)
           const detailStr = detailParts.length > 0 ? ` (${detailParts.join(", ")})` : ""
           toast.success(`Viáticos calculados: ${formatCurrencyMXN(data.viaticosAmount, false)}${detailStr}`)
+          if (data.requiresManualQuote) {
+            toast.warning("Distancia > 250 km: verifica hospedaje/logística extendida antes de enviar cotización.")
+          }
         }
       } else if (data && data.error) {
         toast.error(data.error)
@@ -1754,7 +1765,7 @@ export function UnifiedEventQuoteForm({
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={calculatingViaticos || (!venueCity && !venueAddress && !venueName && !clientCity)}
+                    disabled={calculatingViaticos || (!mapsLink && !venueCity && !venueAddress && !venueName && !clientCity)}
                     onClick={() => handleAutoCalculateViaticos()}
                     className="shrink-0 text-xs h-8 gap-1.5 font-bold cursor-pointer"
                   >
@@ -1851,7 +1862,7 @@ export function UnifiedEventQuoteForm({
                       <button
                         type="button"
                         onClick={() => handleAutoCalculateViaticos()}
-                        disabled={calculatingViaticos || (!venueCity && !venueAddress && !venueName && !clientCity)}
+                        disabled={calculatingViaticos || (!mapsLink && !venueCity && !venueAddress && !venueName && !clientCity)}
                         className="text-[10px] text-primary hover:underline font-bold disabled:opacity-40 disabled:no-underline cursor-pointer"
                       >
                         {calculatingViaticos ? "Calculando..." : "Calcular ruta"}

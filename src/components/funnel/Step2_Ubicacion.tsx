@@ -44,16 +44,17 @@ export default function Step2_Ubicacion({ data, onNext, onBack, viaticosConfig }
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
 
-  // Auto‑verificar si cambian ciudad o vehículo y obtener viáticos vía API
+  // Auto‑verificar si cambian ciudad, enlace de Google Maps o vehículo y obtener viáticos vía API
   useEffect(() => {
+    const cleanMapsUrl = mapsLink.trim().startsWith("http") ? mapsLink.trim() : ""
     const fetchViaticos = async () => {
-      if (!city || city.trim().length <= 2) {
+      if (!cleanMapsUrl && (!city || city.trim().length <= 2)) {
         setViaticos(null)
         return
       }
       setLoading(true)
       try {
-        const destination = `${city}, ${state}`
+        const destination = cleanMapsUrl || `${city}, ${state}`
         const resp = await fetch(`/api/viaticos?destination=${encodeURIComponent(destination)}&vehicle=${vehicleKey}`)
         const resData = await resp.json()
         if (!resp.ok || resData.error) {
@@ -63,7 +64,7 @@ export default function Step2_Ubicacion({ data, onNext, onBack, viaticosConfig }
         }
         
         const { viaticosAmount, tollCost, fuelCost, distanceKm, durationSec, requiresManualQuote, isOutsideZone: apiOutsideZone, label, description } = resData
-        const isOutsideZone = apiOutsideZone !== undefined ? !!apiOutsideZone : (viaticosAmount > 0 || (distanceKm > 25) || !!requiresManualQuote)
+        const isOutsideZone = apiOutsideZone !== undefined ? !!apiOutsideZone : (viaticosAmount > 0 || (distanceKm > 50) || !!requiresManualQuote)
         
         setViaticos({
           isOutsideZone,
@@ -87,8 +88,9 @@ export default function Step2_Ubicacion({ data, onNext, onBack, viaticosConfig }
         setLoading(false)
       }
     }
-    fetchViaticos()
-  }, [city, state, vehicleKey, viaticosConfig])
+    const timer = setTimeout(fetchViaticos, 300)
+    return () => clearTimeout(timer)
+  }, [city, state, vehicleKey, viaticosConfig, mapsLink])
 
   const baseLocalPrice = data.baseLocalPrice ?? data.packagePrice ?? 0
   const isOutside = viaticos?.isOutsideZone ?? false

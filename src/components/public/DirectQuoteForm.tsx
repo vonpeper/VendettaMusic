@@ -196,8 +196,9 @@ export function DirectQuoteForm({
 
   // Consulta automática de viáticos vía Google Maps (/api/viaticos) para 2 camionetas
   useEffect(() => {
+    const cleanRefUrl = lugarReferencia.trim().startsWith("http") ? lugarReferencia.trim() : ""
     const finalMunicipio = isCustomMuni ? customMunicipio.trim() : selectedMunicipio.trim()
-    if (!finalMunicipio || finalMunicipio.length < 2 || finalMunicipio.includes("cotización manual")) {
+    if (!cleanRefUrl && (!finalMunicipio || finalMunicipio.length < 2 || finalMunicipio.includes("cotización manual"))) {
       setViaticos(null)
       return
     }
@@ -206,7 +207,7 @@ export function DirectQuoteForm({
     const fetchViaticos = async () => {
       setLoadingViaticos(true)
       try {
-        const destination = `${finalMunicipio}, ${selectedEstado}`
+        const destination = cleanRefUrl || `${finalMunicipio}, ${selectedEstado}`
         const resp = await fetch(`/api/viaticos?destination=${encodeURIComponent(destination)}`)
         const data = await resp.json()
 
@@ -217,7 +218,7 @@ export function DirectQuoteForm({
             amount: data.viaticosAmount || 0,
             tollCost: data.tollCost || 0,
             fuelCost: data.fuelCost || 0,
-            isOutsideZone: data.isOutsideZone ?? (data.viaticosAmount > 0 || data.distanceKm > 25),
+            isOutsideZone: data.isOutsideZone ?? (data.viaticosAmount > 0 || data.distanceKm > 50 || !!data.requiresManualQuote),
             distanceKm: data.distanceKm || 0,
             requiresManualQuote: !!data.requiresManualQuote,
             description: data.description,
@@ -243,7 +244,7 @@ export function DirectQuoteForm({
       isMounted = false
       clearTimeout(timer)
     }
-  }, [selectedMunicipio, customMunicipio, selectedEstado, isCustomMuni])
+  }, [selectedMunicipio, customMunicipio, selectedEstado, isCustomMuni, lugarReferencia])
 
   const handleEstadoChange = (newEstado: string) => {
     setSelectedEstado(newEstado)

@@ -53,9 +53,11 @@ export async function POST(req: NextRequest) {
     // 1. Generar Short ID amigable oficial con garantía de unicidad en BD
     const shortId = await generateUniqueShortId(db)
 
-    // Calcular viáticos usando Google Maps y vehículo seleccionado
+    // Calcular viáticos usando Google Maps (prioriza mapsLink si existe) y vehículo seleccionado
     const vehicleKey = vehicleType || "escape_2014";
-    const destination = `${city}, ${state}`;
+    const destination = (mapsLink && typeof mapsLink === "string" && mapsLink.trim().startsWith("http"))
+      ? mapsLink.trim()
+      : `${city}, ${state}`;
     const viaticosResult = await calculateViaticos(destination, vehicleKey);
     // viaticosResult contiene distanceKm, durationSec, tollCost y viaticosAmount
 

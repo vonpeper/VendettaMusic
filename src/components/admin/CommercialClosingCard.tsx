@@ -220,9 +220,9 @@ export function CommercialClosingCard({
     return foraneo ? Math.round(base * 1.20) : base
   }
 
-  // Regla Foránea (+20% sobre show base) - Si la ciudad es local (ej. Toluca/Metepec), nunca es foráneo
+  // Regla Foránea (+20% sobre show base) - Si la ciudad es local (ej. Toluca/Metepec), nunca es foráneo salvo distancia > 50km
   const isCityLocal = city ? isLocalCity(city, state || undefined) : false
-  const initialForaneo = !isCityLocal && Boolean(isOutsideZone || (distanceKm !== undefined && distanceKm > 25))
+  const initialForaneo = !isCityLocal && Boolean(isOutsideZone || (distanceKm !== undefined && distanceKm > 50))
   const [isForaneo, setIsForaneo] = useState<boolean>(initialForaneo)
 
   // Estados principales de cotización
@@ -249,6 +249,7 @@ export function CommercialClosingCard({
   const [calculatingViaticos, setCalculatingViaticos] = useState<boolean>(false)
   const [viaticosInfo, setViaticosInfo] = useState<{
     distanceKm?: number
+    durationSec?: number
     tollCost?: number
     fuelCost?: number
   } | null>(() => {
@@ -293,25 +294,31 @@ export function CommercialClosingCard({
         setViaticosBanda(data.viaticosAmount)
         setViaticosInfo({
           distanceKm: data.distanceKm,
+          durationSec: data.durationSec,
           tollCost: data.tollCost,
           fuelCost: data.fuelCost,
         })
 
-        if (data.isOutsideZone || (data.distanceKm && data.distanceKm > 25)) {
-          if (!isCityLocal) {
-            setIsForaneo(true)
-          } else {
-            setIsForaneo(false)
-          }
+        const isBeyondLocalRadius = Boolean(data.distanceKm && data.distanceKm > 50)
+        if (isBeyondLocalRadius || (data.isOutsideZone && !isCityLocal)) {
+          setIsForaneo(true)
         } else {
           setIsForaneo(false)
         }
 
-        if (data.viaticosAmount === 0 && !data.isOutsideZone) {
+        if (data.routeNotResolved || (data.requiresManualQuote && data.viaticosAmount === 0)) {
+          toast.warning("No se pudo determinar la ruta automática para este destino. Ingresa los viáticos manualmente.")
+        } else if (data.viaticosAmount === 0 && !data.isOutsideZone) {
           toast.success(`Ubicación en Zona Local: $0 MXN de viáticos (${data.distanceKm || 0} km)`)
         } else {
+          const durationStr = data.durationSec && data.durationSec > 0
+            ? ` · ${Math.floor(data.durationSec / 3600)}h ${Math.round((data.durationSec % 3600) / 60)}m`
+            : ""
           const casetasStr = data.tollCost ? `, casetas: ${MXN(data.tollCost)}` : ""
-          toast.success(`Viáticos calculados: ${MXN(data.viaticosAmount)} (${data.distanceKm || 0} km${casetasStr})`)
+          toast.success(`Viáticos calculados: ${MXN(data.viaticosAmount)} (${data.distanceKm || 0} km${durationStr}${casetasStr})`)
+          if (data.requiresManualQuote) {
+            toast.warning("Distancia > 250 km: verifica hospedaje y logística extendida antes de enviar propuesta.")
+          }
         }
       } else if (data && data.error) {
         toast.error(data.error)
@@ -847,6 +854,11 @@ export function CommercialClosingCard({
             <span className="bg-muted/70 px-2 py-0.5 rounded font-bold text-muted-foreground">
               🚗 {viaticosInfo?.distanceKm || distanceKm} km
             </span>
+            {(viaticosInfo?.durationSec !== undefined && viaticosInfo.durationSec > 0) && (
+              <span className="bg-muted/70 px-2 py-0.5 rounded font-bold text-muted-foreground">
+                ⏱️ {Math.floor(viaticosInfo.durationSec / 3600)}h {Math.round((viaticosInfo.durationSec % 3600) / 60)}m ida
+              </span>
+            )}
             {(viaticosInfo?.tollCost !== undefined && viaticosInfo.tollCost > 0) && (
               <span className="bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 px-2 py-0.5 rounded font-bold">
                 Casetas: {MXN(viaticosInfo.tollCost)}

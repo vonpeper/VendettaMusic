@@ -16,7 +16,7 @@ export async function GET(request: Request) {
 
   try {
     const result = await calculateViaticos(destination, vehicle);
-    const isOutsideZone = result.viaticosAmount > 0 || result.distanceKm > 25;
+    const isOutsideZone = result.viaticosAmount > 0 || result.requiresManualQuote || result.distanceKm > 50;
     return NextResponse.json({
       viaticosAmount: roundTo100(result.viaticosAmount),
       tollCost: result.tollCost,
@@ -24,6 +24,7 @@ export async function GET(request: Request) {
       distanceKm: result.distanceKm,
       durationSec: result.durationSec,
       requiresManualQuote: result.requiresManualQuote,
+      routeNotResolved: Boolean(result.routeNotResolved),
       isOutsideZone
     });
   } catch (err) {

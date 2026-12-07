@@ -271,6 +271,74 @@ async function runTests() {
     assert.ok(resultHacienda.distanceKm <= 25.0);
     console.log("✅ Test 9 Passed!");
 
+    // Test 10: Enlace corto de Google Maps hacia Guadalajara (https://maps.app.goo.gl/SNj2RxA5Byc7Mwz79) sin Google Maps API
+    console.log("👉 Test 10: Enlace corto de Google Maps hacia Guadalajara (OSRM + expansión)");
+    mockConfig.viaticosVehicleCount = 2;
+    mockConfig.viaticosLocalRadius = 50.0;
+    const savedKey = mockConfig.googleMapsApiKey;
+    const savedEnvKey = process.env.GOOGLE_MAPS_API_KEY;
+    mockConfig.googleMapsApiKey = "";
+    process.env.GOOGLE_MAPS_API_KEY = "";
+    clearViaticosCache();
+    const tempFetchShort = global.fetch;
+    (global as any).fetch = async (url: string) => {
+      if (url.startsWith("https://maps.app.goo.gl/")) {
+        return {
+          status: 302,
+          ok: false,
+          headers: new Headers({
+            location: "https://www.google.com/maps/place/Ed%C3%A9n+Benavento,+S.A.+de+C.V/@20.5805855,-103.4498365,17z/data=!8m2!3d20.5805855!4d-103.4498365"
+          }),
+          body: null
+        } as any;
+      }
+      if (url.includes("router.project-osrm.org")) {
+        return {
+          ok: true,
+          json: async () => ({
+            code: "Ok",
+            routes: [{ distance: 489592.1, duration: 20840.7 }]
+          })
+        } as any;
+      }
+      return { ok: false } as any;
+    };
+    const resultGdlShortUrl = await calculateViaticos("https://maps.app.goo.gl/SNj2RxA5Byc7Mwz79", "escape_2014");
+    console.log("📍 Result Guadalajara Short URL:", resultGdlShortUrl);
+    assert.strictEqual(resultGdlShortUrl.distanceKm, 489.6);
+    assert.ok(resultGdlShortUrl.durationSec > 20000);
+    assert.strictEqual(resultGdlShortUrl.tollCost, 4520); // $1,130 * 2 * 2
+    assert.strictEqual(resultGdlShortUrl.requiresManualQuote, true);
+    assert.ok(resultGdlShortUrl.viaticosAmount > 10000);
+    console.log("✅ Test 10 Passed!");
+
+    // Test 11: Destino textual "Guadalajara, Jalisco" sin Google Maps API -> ruta calibrada (~6h, nunca $1,400)
+    console.log("👉 Test 11: Destino textual Guadalajara, Jalisco sin API Key");
+    clearViaticosCache();
+    const resultGdlText = await calculateViaticos("Guadalajara, Jalisco", "escape_2014");
+    console.log("📍 Result Guadalajara Text:", resultGdlText);
+    assert.strictEqual(resultGdlText.distanceKm, 495);
+    assert.strictEqual(resultGdlText.tollCost, 4520);
+    assert.strictEqual(resultGdlText.requiresManualQuote, true);
+    assert.ok(resultGdlText.viaticosAmount > 10000);
+    console.log("✅ Test 11 Passed!");
+
+    // Test 12: Destino desconocido sin resolución externa -> nunca inventa 60km ($1,400)
+    console.log("👉 Test 12: Destino desconocido sin resolución externa");
+    clearViaticosCache();
+    (global as any).fetch = async () => ({ ok: false } as any);
+    const resultUnknown = await calculateViaticos("Rancho Inexistente XYZ 99999", "escape_2014");
+    console.log("📍 Result Unknown:", resultUnknown);
+    assert.strictEqual(resultUnknown.distanceKm, 0);
+    assert.strictEqual(resultUnknown.viaticosAmount, 0);
+    assert.strictEqual(resultUnknown.requiresManualQuote, true);
+    assert.strictEqual(resultUnknown.routeNotResolved, true);
+    console.log("✅ Test 12 Passed!");
+
+    mockConfig.googleMapsApiKey = savedKey;
+    process.env.GOOGLE_MAPS_API_KEY = savedEnvKey;
+    global.fetch = tempFetchShort;
+
     console.log("🎉 All tests in googleMaps.test.ts PASSED successfully!");
   } catch (err) {
     console.error("❌ Test failed:", err);
