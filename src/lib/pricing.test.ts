@@ -427,5 +427,78 @@ describe("Motor Centralizado de Precios (pricing.ts)", () => {
     assert.equal(breakdown3.audioAndOfficeProfit, 13700)
     assert.equal(breakdown3.ownerTotalTakeHome, 15950)
   })
+
+  it("computeEventFinancials debe ser fuente única determinista sin doble 20% foráneo y aislando bandAndOfficePool", async () => {
+    const { computeEventFinancials } = await import("./pricing")
+
+    // 1. Show local sin adicionales ni IVA
+    const local = computeEventFinancials({
+      baseShowPrice: 8500,
+      isForaneo: false,
+      viaticosAmount: 0,
+      discountAmount: 0,
+      lineItems: [],
+      applyIva: false,
+    })
+    assert.equal(local.showFinalPrice, 8500)
+    assert.equal(local.foraneoSurcharge, 0)
+    assert.equal(local.clientSubtotal, 8500)
+    assert.equal(local.ivaAmount, 0)
+    assert.equal(local.clientTotal, 8500)
+    assert.equal(local.depositAmount, 4250)
+    assert.equal(local.balanceDue, 4250)
+    assert.equal(local.bandAndOfficePool, 8500)
+
+    // 2. Show foráneo con baseShowPrice ya ajustado (no re-multiplica por 1.20) + viáticos + descuento + IVA
+    const foraneo = computeEventFinancials({
+      baseShowPrice: 10200,
+      catalogBasePrice: 8500,
+      isForaneo: true,
+      viaticosAmount: 1400,
+      discountAmount: 1000,
+      lineItems: [],
+      applyIva: true,
+    })
+    assert.equal(foraneo.showFinalPrice, 10200)
+    assert.equal(foraneo.catalogBasePrice, 8500)
+    assert.equal(foraneo.foraneoSurcharge, 1700)
+    assert.equal(foraneo.clientSubtotal, 10600)
+    assert.equal(foraneo.ivaAmount, 1696)
+    assert.equal(foraneo.clientTotal, 12296)
+    assert.equal(foraneo.depositAmount, 6148)
+    assert.equal(foraneo.balanceDue, 6148)
+    // bandAndOfficePool aísla viáticos e IVA
+    assert.equal(foraneo.bandAndOfficePool, 10200)
+
+    // 3. Adicionales con providerCost/officeMargin y depositOverride=$0 explícito
+    const withProduction = computeEventFinancials({
+      baseShowPrice: 15500,
+      isForaneo: false,
+      viaticosAmount: 2000,
+      discountAmount: 0,
+      lineItems: [
+        {
+          description: "Escenario / Templete",
+          quantity: 1,
+          unitCost: 4500,
+          clientPrice: 4500,
+          providerCost: 3500,
+          officeMargin: 1000,
+        },
+      ],
+      applyIva: true,
+      depositOverride: 0,
+    })
+    assert.equal(withProduction.lineItemsClientTotal, 4500)
+    assert.equal(withProduction.lineItemsProviderCost, 3500)
+    assert.equal(withProduction.lineItemsOfficeMargin, 1000)
+    assert.equal(withProduction.clientSubtotal, 22000)
+    assert.equal(withProduction.ivaAmount, 3520)
+    assert.equal(withProduction.clientTotal, 25520)
+    assert.equal(withProduction.depositAmount, 0)
+    assert.equal(withProduction.balanceDue, 25520)
+    // Aísla providerCost (3500), viáticos (2000) e IVA (3520): solo show (15500) + officeMargin (1000)
+    assert.equal(withProduction.bandAndOfficePool, 16500)
+  })
 })
 

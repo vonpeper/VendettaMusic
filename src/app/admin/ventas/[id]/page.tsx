@@ -292,17 +292,17 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
   }));
 
   return (
-    <div className="p-8 bg-background min-h-screen">
-      <div className="max-w-5xl mx-auto">
+    <div className="p-4 sm:p-6 md:p-8 bg-background min-h-screen min-w-0">
+      <div className="max-w-5xl mx-auto min-w-0">
         {/* Breadcrumb trail + accesos rápidos */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6 min-w-0">
           {/* Breadcrumb izquierdo */}
-          <nav className="flex items-center gap-1 text-sm text-muted-foreground font-medium">
+          <nav className="flex flex-wrap items-center gap-1 text-xs sm:text-sm text-muted-foreground font-medium min-w-0">
             <Link href="/admin" className="hover:text-foreground transition-colors">Admin</Link>
-            <ChevronRight className="w-3.5 h-3.5 opacity-40" />
-            <Link href="/admin/ventas" className="hover:text-foreground transition-colors">Centro de Ventas</Link>
-            <ChevronRight className="w-3.5 h-3.5 opacity-40" />
-            <span className="text-foreground font-black">{booking.shortId}</span>
+            <ChevronRight className="w-3.5 h-3.5 opacity-40 shrink-0" />
+            <Link href="/admin/ventas" className="hover:text-foreground transition-colors truncate">Centro de Ventas</Link>
+            <ChevronRight className="w-3.5 h-3.5 opacity-40 shrink-0" />
+            <span className="text-foreground font-black truncate">{booking.shortId}</span>
           </nav>
 
           <div className="flex items-center gap-3">
@@ -444,13 +444,13 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
         </div>
 
         {/* Header con ID y Estado */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-          <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-3xl font-heading font-black text-foreground tracking-tight">Solicitud {booking.shortId}</h1>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 sm:mb-8 min-w-0">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+              <h1 className="text-2xl sm:text-3xl font-heading font-black text-foreground tracking-tight truncate">Solicitud {booking.shortId}</h1>
               <BookingStatusSwitcher bookingId={booking.id} currentStatus={booking.status} missingFields={missingFields} hasLinkedEvent={Boolean(booking.eventId)} />
             </div>
-            <p className="text-muted-foreground mt-1">Registrado el {formatDateMX(booking.createdAt, "PPPP")}</p>
+            <p className="text-muted-foreground mt-1 text-xs sm:text-sm break-words">Registrado el {formatDateMX(booking.createdAt, "PPPP")}</p>
           </div>
           
           <div className="flex flex-wrap items-center gap-3">
@@ -469,9 +469,9 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 min-w-0">
           {/* Columna Izquierda: Información Detallada */}
-          <div className="lg:col-span-2 space-y-8">
+          <div className="lg:col-span-2 space-y-6 sm:space-y-8 min-w-0">
             {/* Ficha de Cierre Comercial Ejecutiva */}
             <CommercialClosingCard
               key={`closing-card-${booking.id}-${resolvedBase}-${resolvedViaticos}-${resolvedDiscount}-${lineItemsTotal}-${(booking.lineItems || []).length}`}
@@ -511,20 +511,20 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
           </div>
 
           {/* Columna Derecha: Cliente y Acciones Administrativas */}
-          <div className="space-y-8">
+          <div className="space-y-6 sm:space-y-8 min-w-0">
             {/* Tarjeta del Cliente */}
-            <Card className="bg-card border-border shadow-xs rounded-2xl">
-              <CardHeader className="py-4 px-6 border-b border-border/40">
+            <Card className="bg-card border-border shadow-xs rounded-2xl min-w-0 overflow-hidden">
+              <CardHeader className="py-4 px-5 sm:px-6 border-b border-border/40">
                 <CardTitle className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
                   Datos del Solicitante
                 </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4 p-6">
-                <div className="flex items-center gap-3">
+              <CardContent className="space-y-4 p-5 sm:p-6 min-w-0">
+                <div className="flex items-center gap-3 min-w-0">
                   <div className="w-12 h-12 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
                     <User className="text-primary w-6 h-6" />
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="text-lg font-black text-foreground tracking-tight truncate" title={finalClientName}>
                       {finalClientName}
                     </div>
@@ -534,17 +534,17 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
                   </div>
                 </div>
 
-                <div className="space-y-2.5 pt-4 border-t border-border/40 text-sm">
-                  <div className="flex items-center gap-3 text-muted-foreground font-medium">
+                <div className="space-y-2.5 pt-4 border-t border-border/40 text-sm min-w-0">
+                  <div className="flex items-center gap-3 text-muted-foreground font-medium min-w-0">
                     <Phone className="w-4 h-4 text-primary shrink-0" />
-                    <a href={`tel:${booking.clientPhone}`} className="hover:text-foreground hover:underline truncate">
+                    <a href={`tel:${booking.clientPhone}`} className="hover:text-foreground hover:underline truncate min-w-0">
                       {booking.clientPhone}
                     </a>
                   </div>
                   {booking.clientEmail && (
-                    <div className="flex items-center gap-3 text-muted-foreground font-medium">
+                    <div className="flex items-center gap-3 text-muted-foreground font-medium min-w-0">
                       <Mail className="w-4 h-4 text-primary shrink-0" />
-                      <a href={`mailto:${booking.clientEmail}`} className="hover:text-foreground hover:underline truncate">
+                      <a href={`mailto:${booking.clientEmail}`} className="hover:text-foreground hover:underline break-all min-w-0">
                         {booking.clientEmail}
                       </a>
                     </div>

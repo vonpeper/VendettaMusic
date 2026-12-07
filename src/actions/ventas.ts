@@ -4,7 +4,7 @@ import { db } from "@/lib/db"
 import { revalidatePath } from "next/cache"
 import { notifyMusicians, dispatchNotification, notifyEventCancellation } from "@/lib/notifications"
 import { formatDateMX } from "@/lib/utils"
-import { computeCanonicalFinancials, revalidateEventRoutes, safeSyncGoogleCalendar } from "@/lib/events-sync"
+import { computeCanonicalFinancials, revalidateEventRoutes, safeSyncGoogleCalendar, syncBookingLifecycle } from "@/lib/events-sync"
 import { convertQuoteToEvent } from "@/lib/quote-service"
 
 export async function markBookingAsCompleted(bookingId: string) {
@@ -726,75 +726,15 @@ export async function confirmDepositPaidAction(bookingId: string) {
     if (!booking.packageId && !booking.packageName) return { success: false, error: "Falta asignar un paquete." }
     if (!booking.clientName || !booking.clientPhone) return { success: false, error: "Falta asignar información del cliente." }
 
-    // Calcular el anticipo requerido canónico (50% si no se definió un monto explícito > 0)
-    const lineItemsTotal = (booking.lineItems || []).reduce((acc: number, it: any) => acc + Number(it.lineTotal || (it.quantity * it.unitCost) || 0), 0)
-    const financials = computeCanonicalFinancials({
-      baseAmount: Number(booking.baseAmount || 0),
-      viaticosAmount: Number(booking.viaticosAmount || 0),
-      additionalItemsTotal: lineItemsTotal,
-      discountAmount: Number(booking.discountAmount || 0),
-      invoice: Boolean(booking.invoice || booking.event?.invoice),
-      depositAmount: (booking.depositAmount && booking.depositAmount > 0) ? booking.depositAmount : 0,
-    })
-    const deposit = (booking.depositAmount && booking.depositAmount > 0)
-      ? financials.deposit
-      : Math.round(financials.totalWithTax * 0.5)
-    const balance = Math.max(0, financials.totalWithTax - deposit)
-
-    // Operación atómica: crea o vincula Event dentro de la misma transacción, confirma anticipo y registra Payment
-    const txResult = await db.$transaction(async (tx) => {
-      const converted = await convertQuoteToEvent(tx, bookingId)
-      const eventId = converted.eventId
-
-      await tx.bookingRequest.update({
-        where: { id: bookingId },
-        data: {
-          status: "agendado",
-          eventId,
-          paymentStatus: "paid",
-          depositAmount: deposit
-        }
-      })
-
-      const existingPayments = await tx.payment.findMany({
-        where: { bookingRequestId: booking.id, status: { in: ["completed", "paid"] } }
-      })
-
-      if (existingPayments.length === 0) {
-        await tx.payment.create({
-          data: {
-            eventId,
-            bookingRequestId: booking.id,
-            amount: deposit,
-            method: "TRANSFER",
-            status: "completed",
-            reference: "Anticipo Confirmado"
-          }
-        })
-      }
-
-      await tx.event.update({
-        where: { id: eventId },
-        data: {
-          status: "agendado",
-          amount: financials.subtotal,
-          ivaAmount: financials.ivaAmount,
-          totalWithTax: financials.totalWithTax,
-          totalIncome: financials.totalWithTax,
-          invoice: financials.invoice,
-          deposit: deposit,
-          balance: balance
-        }
-      })
-
-      return { eventId, isNewEvent: converted.isNew }
+    const syncRes = await syncBookingLifecycle(bookingId, {
+      status: "agendado",
+      paymentStatus: "paid",
+      depositOverride: (booking.depositAmount && booking.depositAmount > 0) ? booking.depositAmount : undefined,
+      recordPaidPaymentIfMissing: true,
+      paymentReferenceLabel: "Anticipo Confirmado",
     })
 
-    if (txResult.isNewEvent) {
-      const { assignDefaultMusicians } = await import("@/lib/musicians")
-      await assignDefaultMusicians(txResult.eventId, db).catch((e) =>
-        console.error("Error auto-assigning default musicians on confirmDepositPaidAction:", e)
-      )
+    if (syncRes.isNewEvent) {
       const existingClientNotif = await db.notification.findFirst({
         where: {
           bookingRequestId: bookingId,
@@ -809,12 +749,6 @@ export async function confirmDepositPaidAction(bookingId: string) {
       }
     }
 
-    revalidateEventRoutes({
-      bookingId,
-      shortId: booking.shortId,
-      eventId: txResult.eventId,
-    })
-    await safeSyncGoogleCalendar(txResult.eventId)
     return { success: true }
   } catch (error) {
     console.error("Error confirming deposit:", error)
@@ -1446,6 +1380,13 @@ export async function approveAndSendProposalAction(params: ApproveProposalInput)
     const viaticos = Number(params.viaticosAmount) || 0
     const discount = Number(params.discountAmount) || 0
 
+    if (base <= 0) {
+      return {
+        success: false,
+        error: "Debes definir un precio base mayor a 0 para aprobar y enviar la propuesta oficial."
+      }
+    }
+
     const booking = await db.bookingRequest.findFirst({
       where: {
         OR: [
@@ -1464,110 +1405,36 @@ export async function approveAndSendProposalAction(params: ApproveProposalInput)
       return { success: false, error: "Solicitud de cotización no encontrada." }
     }
 
-    const effectiveLineItemsTotal = params.lineItems !== undefined
-      ? params.lineItems.reduce((acc, it) => acc + Number(it.lineTotal || 0), 0)
-      : (booking.lineItems || []).reduce(
-          (acc, it) => acc + Number(it.lineTotal || (it.quantity * it.unitCost) || 0),
-          0
-        )
-
-    const subtotal = Math.max(0, base + viaticos + effectiveLineItemsTotal - discount)
-    const hasInvoice = params.invoice !== undefined ? params.invoice : Boolean(booking.invoice)
-    const ivaAmount = hasInvoice ? Math.round(subtotal * 0.16 * 100) / 100 : 0
-    const total = subtotal + ivaAmount
-
-    if (total <= 0 || base <= 0) {
-      return { 
-        success: false, 
-        error: "Debes definir un precio base mayor a 0 para aprobar y enviar la propuesta oficial." 
-      }
-    }
-
     const hasExplicitDeposit = params.depositAmount !== undefined && params.depositAmount !== null && !isNaN(Number(params.depositAmount))
-    const deposit = hasExplicitDeposit
-      ? Math.max(0, Number(params.depositAmount))
-      : Math.round(total * 0.50)
+    const hasInvoice = params.invoice !== undefined ? params.invoice : Boolean(booking.invoice)
 
-    const updatedPackage = params.packageName?.trim() || booking.packageName || "Show Vendetta"
-
-    // 1 a 4. Sincronización 100% atómica en db.$transaction
-    await db.$transaction(async (tx) => {
-      // 1. Sincronizar lineItems si se especificaron
-      if (params.lineItems !== undefined) {
-        await tx.bookingLineItem.deleteMany({
-          where: { bookingRequestId: booking.id }
-        })
-        if (params.lineItems.length > 0) {
-          await tx.bookingLineItem.createMany({
-            data: params.lineItems.map((item, idx) => ({
-              bookingRequestId: booking.id,
-              description: item.description,
-              quantity: item.quantity || 1,
-              unitCost: item.unitCost,
-              lineTotal: item.lineTotal,
-              order: idx
-            }))
-          })
-        }
-      }
-
-      // 2. Actualizar el BookingRequest
-      await tx.bookingRequest.update({
-        where: { id: booking.id },
-        data: {
-          baseAmount: base,
-          viaticosAmount: viaticos,
-          discountAmount: discount,
-          depositAmount: deposit,
-          invoice: hasInvoice,
-          packageName: updatedPackage,
-          isOutsideZone: params.isOutsideZone ?? booking.isOutsideZone,
-          ...(params.mapsLink !== undefined ? { mapsLink: params.mapsLink.trim() || null } : {}),
-          ...(params.customMusicianPay !== undefined ? { customMusicianPay: params.customMusicianPay } : {}),
-          ...(params.saveOnly ? {} : { status: "propuesta_enviada" })
-        }
-      })
-
-      // 3. Si tiene Event vinculado, sincronizar montos y saldo
-      const targetEventId = booking.eventId || booking.event?.id
-      if (targetEventId) {
-        await tx.event.update({
-          where: { id: targetEventId },
-          data: {
-            amount: subtotal,
-            deposit: deposit,
-            balance: Math.max(0, total - deposit),
-            totalWithTax: total,
-            totalIncome: total,
-            ivaAmount: ivaAmount,
-            invoice: hasInvoice,
-            ...(params.mapsLink !== undefined ? { mapsLink: params.mapsLink.trim() || null } : {}),
-            ...(params.customMusicianPay !== undefined ? { customMusicianPay: params.customMusicianPay } : {}),
-          }
-        })
-      }
-
-      // 4. Si tiene ContactInquiry asociado, sincronizar estatus
-      if (!params.saveOnly && booking.sourceInquiryId) {
-        await tx.contactInquiry.update({
-          where: { id: booking.sourceInquiryId },
-          data: { status: "propuesta_enviada" }
-        }).catch(() => {})
-      }
+    const syncRes = await syncBookingLifecycle(booking.id, {
+      baseShowPrice: base,
+      viaticosAmount: viaticos,
+      discountAmount: discount,
+      applyIva: hasInvoice,
+      depositOverride: hasExplicitDeposit ? Math.max(0, Number(params.depositAmount)) : undefined,
+      packageName: params.packageName?.trim() || booking.packageName || "Show Vendetta",
+      isOutsideZone: params.isOutsideZone ?? booking.isOutsideZone,
+      lineItems: params.lineItems !== undefined
+        ? params.lineItems.map((item, idx) => ({
+            description: item.description,
+            quantity: item.quantity || 1,
+            unitCost: item.unitCost,
+            lineTotal: item.lineTotal,
+            order: idx,
+          }))
+        : undefined,
+      mapsLink: params.mapsLink !== undefined ? (params.mapsLink.trim() || null) : undefined,
+      customMusicianPay: params.customMusicianPay !== undefined ? params.customMusicianPay : undefined,
+      status: params.saveOnly ? undefined : "propuesta_enviada",
+      sourceInquiryStatus: params.saveOnly ? undefined : "propuesta_enviada",
     })
-
-    const targetEventId = booking.eventId || booking.event?.id
-    revalidateEventRoutes({
-      bookingId: booking.id,
-      shortId: booking.shortId,
-      eventId: targetEventId,
-    })
-    await safeSyncGoogleCalendar(targetEventId)
 
     if (params.saveOnly) {
       return {
         success: true,
-        message: "Cotización actualizada y guardada con éxito."
+        message: "✅ Guardado y sincronizado en BD"
       }
     }
 
@@ -1623,7 +1490,7 @@ export async function approveAndSendProposalAction(params: ApproveProposalInput)
     revalidateEventRoutes({
       bookingId: booking.id,
       shortId: booking.shortId,
-      eventId: targetEventId,
+      eventId: syncRes.eventId,
     })
 
     return { 

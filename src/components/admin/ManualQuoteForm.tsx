@@ -203,7 +203,7 @@ export function ManualQuoteForm({
   const [calculatingViaticos, setCalculatingViaticos] = useState(false)
 
   useEffect(() => {
-    if (!formData.municipio || !formData.state) return
+    if (!formData.municipio || !formData.state || reactivateId) return
 
     const delayDebounceFn = setTimeout(async () => {
       setCalculatingViaticos(true)

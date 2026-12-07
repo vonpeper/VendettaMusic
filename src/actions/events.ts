@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache"
 import { notifyMusicians, notifyEventCancellation } from "@/lib/notifications"
 import { assignDefaultMusicians } from "@/lib/musicians"
 import crypto from "crypto"
-import { computeCanonicalFinancials, revalidateEventRoutes, safeSyncGoogleCalendar } from "@/lib/events-sync"
+import { computeCanonicalFinancials, revalidateEventRoutes, safeSyncGoogleCalendar, syncBookingLifecycle } from "@/lib/events-sync"
 
 export async function updateEventAction(id: string, _prev: unknown, formData: FormData) {
   try {
@@ -949,7 +949,85 @@ export async function saveUnifiedEventQuoteAction(rawPayload: unknown) {
       }
     }
 
-    // 4. Ejecución 100% atómica dentro de db.$transaction
+    // 4. Ejecución atómica mediante syncBookingLifecycle en modo edición (si existe BookingRequest) o createUnifiedQuote en creación
+    if (val.mode === "edit" && val.targetId) {
+      const targetBooking = await db.bookingRequest.findFirst({
+        where: {
+          OR: [
+            { id: val.targetId },
+            { shortId: val.targetId.toUpperCase() },
+            { eventId: val.targetId },
+          ],
+        },
+        select: { id: true },
+      })
+
+      if (targetBooking) {
+        const normStart = val.startTime ? normalizeTimeTo24h(val.startTime) : "21:00"
+        const normEnd = val.endTime ? normalizeTimeTo24h(val.endTime) : (normStart ? addMinutesToTime(normStart, 120) : "23:00")
+        const finalArrival = val.arrivalTime?.trim() ? normalizeTimeTo24h(val.arrivalTime) : (normStart ? addMinutesToTime(normStart, -60) : "20:00")
+        const finalSetup = val.setupTime?.trim() ? normalizeTimeTo24h(val.setupTime) : (normStart ? addMinutesToTime(normStart, -10) : "20:50")
+
+        const syncRes = await syncBookingLifecycle(targetBooking.id, {
+          clientId: val.clientId,
+          clientName: val.clientName,
+          clientPhone: val.clientPhone,
+          clientEmail: val.clientEmail,
+          clientCity: val.clientCity,
+          customName: val.customName.trim(),
+          isPublic: Boolean(val.isPublic),
+          ceremonyType: val.ceremonyType || "boda",
+          requestedDate: dateObj,
+          startTime: normStart,
+          endTime: normEnd,
+          bandHours: val.bandHours !== undefined && val.bandHours !== null
+            ? val.bandHours
+            : (normStart && normEnd ? calculateEventHours(normStart, normEnd) : (val.packageId ? 2 : 0)),
+          arrivalTime: finalArrival,
+          setupTime: finalSetup,
+          guestCount: val.guestCount || 0,
+          dressCode: val.dressCode || "formal",
+          musicianNotes: val.musicianNotes || null,
+          audioEngineer: val.audioEngineer || null,
+          locationId: val.locationId,
+          venueName: val.venueName,
+          venueAddress: val.venueAddress,
+          venueCity: val.venueCity,
+          venueState: val.venueState,
+          mapsLink: val.mapsLink,
+          packageId: val.packageId,
+          packageName: val.packageName,
+          baseShowPrice: val.basePrice,
+          viaticosAmount: val.viaticosAmount ?? 0,
+          discountAmount: val.discountAmount ?? 0,
+          applyIva: Boolean(val.invoice),
+          depositOverride: val.depositAmount,
+          validateDepositMax: true,
+          lineItems: val.additionalItems.map((item, idx) => ({
+            description: item.description,
+            quantity: item.quantity,
+            unitCost: item.unitCost,
+            lineTotal: item.quantity * item.unitCost,
+            order: item.order ?? idx,
+          })),
+          clientProvidesAudio: Boolean(val.clientProvidesAudio),
+          clientProvidesContract: Boolean(val.clientProvidesContract),
+          status: val.status,
+          ...(val.status === "completado" ? { paymentStatus: "paid" } : {}),
+        })
+
+        revalidatePath("/admin/prospectos")
+        revalidatePath("/admin/clientes")
+
+        return {
+          success: true,
+          id: val.targetId,
+          bookingId: syncRes.bookingId,
+          eventId: syncRes.eventId,
+        }
+      }
+    }
+
     const result = await db.$transaction(async (tx) => {
       // A. Resolución / creación de Cliente dentro de la transacción
       let finalClientId = val.clientId
@@ -1287,6 +1365,17 @@ export async function saveUnifiedEventQuoteAction(rawPayload: unknown) {
     })
 
     const bId = (result && typeof result === "object" && "bookingId" in result) ? (result as any).bookingId : null
+    const allCreatedBookingIds: string[] = (result && typeof result === "object" && Array.isArray((result as any).allBookingIds))
+      ? (result as any).allBookingIds
+      : (bId ? [bId] : [])
+
+    // Sincronizar ciclo de vida completo vía puente atómico único para cada registro recién creado
+    for (const createdBId of allCreatedBookingIds) {
+      await syncBookingLifecycle(createdBId, { skipCalendarSync: false }).catch((err) =>
+        console.error(`Error in syncBookingLifecycle for new booking ${createdBId}:`, err)
+      )
+    }
+
     let sId: string | null = null
     if (bId) {
       const b = await db.bookingRequest.findUnique({
@@ -1306,7 +1395,6 @@ export async function saveUnifiedEventQuoteAction(rawPayload: unknown) {
           console.error("Error auto-assigning default musicians in saveUnifiedEventQuoteAction:", err)
         )
       }
-      await safeSyncGoogleCalendar(evId)
     }
 
     revalidateEventRoutes({

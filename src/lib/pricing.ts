@@ -1,12 +1,245 @@
 /**
  * Motor Centralizado de Cálculos Financieros de Vendetta Music
  *
+ * ÚNICA fuente de verdad para frontend, backend y generación de PDFs (`computeEventFinancials`).
+ *
  * Fórmula única y estricta:
- *   subtotal = basePrice + viaticosAmount + additionalItemsTotal - discountAmount
- *   ivaAmount = invoice ? Math.round(subtotal * 0.16 * 100) / 100 : 0
- *   totalAmount = subtotal + ivaAmount
- *   balanceAmount = Math.max(0, Math.round((totalAmount - depositAmount) * 100) / 100)
+ *   showFinalPrice = baseShowPrice (sin reaplicar +20% foráneo si ya viene ajustado)
+ *   clientSubtotal = max(0, showFinalPrice + sum(lineItems.clientPrice) + viaticosAmount - discountAmount)
+ *   ivaAmount = applyIva ? Math.round(clientSubtotal * 0.16) : 0
+ *   clientTotal = clientSubtotal + ivaAmount
+ *   depositAmount = depositOverride ?? Math.round(clientTotal * 0.50)
+ *   balanceDue = max(0, clientTotal - depositAmount)
+ *   bandAndOfficePool = showFinalPrice + sum(lineItems.officeMargin)
  */
+
+export interface ProductionItemDef {
+  id: string
+  name: string
+  providerCost: number
+  officeMargin: number
+  clientPrice: number
+  description: string
+}
+
+export const PRODUCTION_CATALOG: ProductionItemDef[] = [
+  {
+    id: "templete",
+    name: "Templete Profesional",
+    providerCost: 3500,
+    officeMargin: 500,
+    clientPrice: 4000,
+    description: "Estructura modular antiderrapante para elevación escénica"
+  },
+  {
+    id: "audio_500",
+    name: "Audio hasta 500 pax (+ Iluminación)",
+    providerCost: 6000,
+    officeMargin: 1000,
+    clientPrice: 7000,
+    description: "Sistema line array profesional con refuerzo sonoro e iluminación de show"
+  },
+  {
+    id: "pista_iluminada",
+    name: "Pista Iluminada",
+    providerCost: 7500,
+    officeMargin: 1000,
+    clientPrice: 8500,
+    description: "Pista de baile LED con control DMX y patrones interactivos"
+  },
+  {
+    id: "produccion_integral",
+    name: "Producción Integral (LED + Iluminación + Templete)",
+    providerCost: 16000,
+    officeMargin: 2000,
+    clientPrice: 18000,
+    description: "Montaje completo con pantalla LED, iluminación robótica y templete"
+  }
+]
+
+export interface EventFinancialLineItemInput {
+  id?: string
+  description?: string | null
+  quantity?: number | null
+  unitCost?: number | null
+  lineTotal?: number | null
+  clientPrice?: number | null
+  providerCost?: number | null
+  officeMargin?: number | null
+}
+
+export interface ComputeEventFinancialsInput {
+  baseShowPrice: number | null | undefined
+  catalogBasePrice?: number | null | undefined
+  isForaneo?: boolean | null | undefined
+  viaticosAmount?: number | null | undefined
+  discountAmount?: number | null | undefined
+  lineItems?: EventFinancialLineItemInput[] | null | undefined
+  applyIva?: boolean | null | undefined
+  depositOverride?: number | null | undefined
+}
+
+export interface EventFinancialsResult {
+  showFinalPrice: number
+  catalogBasePrice: number
+  foraneoSurcharge: number
+  isForaneo: boolean
+  viaticosAmount: number
+  discountAmount: number
+  lineItemsClientTotal: number
+  lineItemsProviderCost: number
+  lineItemsOfficeMargin: number
+  subtotalBeforeDiscount: number
+  clientSubtotal: number
+  ivaAmount: number
+  clientTotal: number
+  requiredDeposit: number
+  depositAmount: number
+  balanceDue: number
+  bandAndOfficePool: number
+  isFullyPaid: boolean
+  depositExceedsTotal: boolean
+  depositError: string | null
+}
+
+export function resolveLineItemFinancials(item: EventFinancialLineItemInput): {
+  clientPrice: number
+  providerCost: number
+  officeMargin: number
+} {
+  const qty = typeof item.quantity === "number" && item.quantity > 0 ? item.quantity : 1
+  const unitCost = Math.max(0, roundCurrency(item.unitCost))
+  const explicitClientPrice =
+    item.clientPrice !== null && item.clientPrice !== undefined && !isNaN(Number(item.clientPrice))
+      ? Math.max(0, roundCurrency(Number(item.clientPrice)))
+      : item.lineTotal !== null && item.lineTotal !== undefined && !isNaN(Number(item.lineTotal)) && Number(item.lineTotal) > 0
+      ? Math.max(0, roundCurrency(Number(item.lineTotal)))
+      : roundCurrency(qty * unitCost)
+
+  const hasExplicitProvider = item.providerCost !== null && item.providerCost !== undefined && !isNaN(Number(item.providerCost))
+  const hasExplicitMargin = item.officeMargin !== null && item.officeMargin !== undefined && !isNaN(Number(item.officeMargin))
+
+  if (hasExplicitProvider || hasExplicitMargin) {
+    return {
+      clientPrice: explicitClientPrice,
+      providerCost: hasExplicitProvider ? Math.max(0, roundCurrency(Number(item.providerCost))) : 0,
+      officeMargin: hasExplicitMargin ? Math.max(0, roundCurrency(Number(item.officeMargin))) : 0,
+    }
+  }
+
+  const desc = (item.description || "").toLowerCase()
+  const catalogMatch = PRODUCTION_CATALOG.find((cat) => {
+    if (cat.id === "produccion_integral") return desc.includes("integral") || desc.includes("led +")
+    if (cat.id === "templete") return desc.includes("templete")
+    if (cat.id === "pista_iluminada") return desc.includes("pista")
+    if (cat.id === "audio_500") return desc.includes("audio") && (desc.includes("500") || desc.includes("iluminación"))
+    return false
+  })
+
+  if (catalogMatch) {
+    return {
+      clientPrice: explicitClientPrice > 0 ? explicitClientPrice : catalogMatch.clientPrice,
+      providerCost: catalogMatch.providerCost * qty,
+      officeMargin: catalogMatch.officeMargin * qty,
+    }
+  }
+
+  return {
+    clientPrice: explicitClientPrice,
+    providerCost: 0,
+    officeMargin: 0,
+  }
+}
+
+/**
+ * Función pura ÚNICA de verdad financiera para frontend, backend y generación de PDFs.
+ */
+export function computeEventFinancials(input: ComputeEventFinancialsInput): EventFinancialsResult {
+  const showFinalPrice = Math.max(0, roundCurrency(input.baseShowPrice))
+  const isForaneo = Boolean(input.isForaneo)
+
+  const hasExplicitCatalogBase =
+    input.catalogBasePrice !== null &&
+    input.catalogBasePrice !== undefined &&
+    !isNaN(Number(input.catalogBasePrice)) &&
+    Number(input.catalogBasePrice) >= 0
+
+  const catalogBasePrice = hasExplicitCatalogBase
+    ? Math.max(0, roundCurrency(Number(input.catalogBasePrice)))
+    : isForaneo
+    ? Math.round(showFinalPrice / 1.2)
+    : showFinalPrice
+
+  const foraneoSurcharge = isForaneo ? Math.max(0, roundCurrency(showFinalPrice - catalogBasePrice)) : 0
+  const viaticosAmount = Math.max(0, roundCurrency(input.viaticosAmount))
+  const discountAmount = Math.max(0, roundCurrency(input.discountAmount))
+
+  let lineItemsClientTotal = 0
+  let lineItemsProviderCost = 0
+  let lineItemsOfficeMargin = 0
+
+  if (Array.isArray(input.lineItems)) {
+    for (const item of input.lineItems) {
+      const resolved = resolveLineItemFinancials(item)
+      lineItemsClientTotal += resolved.clientPrice
+      lineItemsProviderCost += resolved.providerCost
+      lineItemsOfficeMargin += resolved.officeMargin
+    }
+  }
+
+  lineItemsClientTotal = roundCurrency(lineItemsClientTotal)
+  lineItemsProviderCost = roundCurrency(lineItemsProviderCost)
+  lineItemsOfficeMargin = roundCurrency(lineItemsOfficeMargin)
+
+  const subtotalBeforeDiscount = roundCurrency(showFinalPrice + lineItemsClientTotal + viaticosAmount)
+  const clientSubtotal = Math.max(0, roundCurrency(subtotalBeforeDiscount - discountAmount))
+  const ivaAmount = input.applyIva ? Math.round(clientSubtotal * 0.16) : 0
+  const clientTotal = roundCurrency(clientSubtotal + ivaAmount)
+  const requiredDeposit = Math.round(clientTotal * 0.5)
+
+  const hasDepositOverride =
+    input.depositOverride !== null &&
+    input.depositOverride !== undefined &&
+    !isNaN(Number(input.depositOverride))
+  const rawDeposit = hasDepositOverride ? roundCurrency(Number(input.depositOverride)) : requiredDeposit
+  const isNegativeDeposit = rawDeposit < 0
+  const depositExceedsTotal = isNegativeDeposit || (clientTotal > 0 && rawDeposit > clientTotal)
+  const depositError = isNegativeDeposit
+    ? "El anticipo solicitado no puede ser negativo"
+    : depositExceedsTotal
+    ? `El anticipo solicitado ($${rawDeposit.toLocaleString("es-MX")}) no puede superar el total ($${clientTotal.toLocaleString("es-MX")})`
+    : null
+
+  const depositAmount = Math.max(0, rawDeposit)
+  const balanceDue = Math.max(0, roundCurrency(clientTotal - depositAmount))
+  const isFullyPaid = clientTotal > 0 && depositAmount >= clientTotal
+
+  // Pool exclusivo para banda y oficina (aisla por completo providerCost, viaticosAmount e ivaAmount)
+  const bandAndOfficePool = roundCurrency(showFinalPrice + lineItemsOfficeMargin)
+
+  return {
+    showFinalPrice,
+    catalogBasePrice,
+    foraneoSurcharge,
+    isForaneo,
+    viaticosAmount,
+    discountAmount,
+    lineItemsClientTotal,
+    lineItemsProviderCost,
+    lineItemsOfficeMargin,
+    subtotalBeforeDiscount,
+    clientSubtotal,
+    ivaAmount,
+    clientTotal,
+    requiredDeposit,
+    depositAmount,
+    balanceDue,
+    bandAndOfficePool,
+    isFullyPaid,
+    depositExceedsTotal,
+    depositError,
+  }
+}
 
 export interface AdditionalLineItem {
   id?: string
@@ -119,68 +352,38 @@ export function roundCurrency(amount: number | null | undefined): number {
 }
 
 /**
- * Calcula los totales consolidados de una cotización o evento.
+ * Calcula los totales consolidados de una cotización o evento (delegando a `computeEventFinancials`).
  */
 export function calculateQuoteTotals(input: CalculateQuoteInput): QuoteTotalsResult {
-  const basePrice = Math.max(0, roundCurrency(input.basePrice))
-  const viaticosAmount = Math.max(0, roundCurrency(input.viaticosAmount))
-  const discountAmount = Math.max(0, roundCurrency(input.discountAmount))
-
-  // Calcular importe de conceptos adicionales
-  let additionalItemsTotal = 0
-  if (Array.isArray(input.additionalItems)) {
-    for (const item of input.additionalItems) {
-      const qty = typeof item.quantity === "number" && item.quantity > 0 ? item.quantity : 1
-      const unitCost = Math.max(0, roundCurrency(item.unitCost))
-      additionalItemsTotal += roundCurrency(qty * unitCost)
-    }
-  }
-  additionalItemsTotal = roundCurrency(additionalItemsTotal)
-
-  // Subtotal base antes de descuentos
-  const subtotalBeforeDiscount = roundCurrency(basePrice + viaticosAmount + additionalItemsTotal)
-
-  // Subtotal neto (Base + Viáticos + Adicionales - Descuento)
-  const rawSubtotal = subtotalBeforeDiscount - discountAmount
-  const subtotal = Math.max(0, roundCurrency(rawSubtotal))
-
-  // IVA (16%) si requiere factura
-  const ivaAmount = input.invoice ? roundCurrency(subtotal * 0.16) : 0
-
-  // Total final
-  const totalAmount = roundCurrency(subtotal + ivaAmount)
-  const requiredDeposit = calculateRequiredDeposit(totalAmount)
-
-  // Anticipo y Saldo: Si se pasa explícito se respeta; sino por defecto el 30% oficial
-  const hasExplicitDeposit = input.depositAmount !== null && input.depositAmount !== undefined && !isNaN(input.depositAmount)
-  const rawDeposit = hasExplicitDeposit ? roundCurrency(input.depositAmount) : requiredDeposit
-  const isNegativeDeposit = rawDeposit < 0
-  const depositExceedsTotal = isNegativeDeposit || (totalAmount > 0 && rawDeposit > totalAmount)
-  const depositError = isNegativeDeposit
-    ? "El anticipo solicitado no puede ser negativo"
-    : depositExceedsTotal
-    ? `El anticipo solicitado ($${rawDeposit.toLocaleString("es-MX")}) no puede superar el total ($${totalAmount.toLocaleString("es-MX")})`
-    : null
-
-  const depositAmount = Math.max(0, rawDeposit)
-  const balanceAmount = Math.max(0, roundCurrency(totalAmount - depositAmount))
-  const isFullyPaid = totalAmount > 0 && depositAmount >= totalAmount
+  const res = computeEventFinancials({
+    baseShowPrice: input.basePrice,
+    viaticosAmount: input.viaticosAmount,
+    discountAmount: input.discountAmount,
+    lineItems: input.additionalItems?.map((item) => ({
+      id: item.id,
+      description: item.description,
+      quantity: item.quantity,
+      unitCost: item.unitCost,
+    })),
+    applyIva: Boolean(input.invoice),
+    depositOverride: input.depositAmount,
+  })
 
   return {
-    basePrice,
-    viaticosAmount,
-    additionalItemsTotal,
-    discountAmount,
-    subtotalBeforeDiscount,
-    subtotal,
-    ivaAmount,
-    totalAmount,
-    requiredDeposit,
-    depositAmount,
-    balanceAmount,
-    isFullyPaid,
-    depositExceedsTotal,
-    depositError
+    basePrice: res.showFinalPrice,
+    viaticosAmount: res.viaticosAmount,
+    additionalItemsTotal: res.lineItemsClientTotal,
+    discountAmount: res.discountAmount,
+    subtotalBeforeDiscount: res.subtotalBeforeDiscount,
+    subtotal: res.clientSubtotal,
+    ivaAmount: res.ivaAmount,
+    totalAmount: res.clientTotal,
+    requiredDeposit: res.requiredDeposit,
+    depositAmount: res.depositAmount,
+    balanceAmount: res.balanceDue,
+    isFullyPaid: res.isFullyPaid,
+    depositExceedsTotal: res.depositExceedsTotal,
+    depositError: res.depositError,
   }
 }
 

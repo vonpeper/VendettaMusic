@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog"
 import { Send, Loader2, CheckCircle2, ToggleLeft, ToggleRight } from "lucide-react"
 import { approveAndSendProposalAction } from "@/actions/ventas"
+import { computeEventFinancials } from "@/lib/pricing"
 import { toast } from "sonner"
 
 export interface PackageSummaryOption {
@@ -86,18 +87,23 @@ export function ApproveProposalModal({
   const [viaticosAmount, setViaticosAmount] = useState<number>(initialViaticos)
   const [discountAmount, setDiscountAmount] = useState<number>(initialDiscount)
 
-  const subtotal = Math.max(0, baseAmount + viaticosAmount + (initialLineItemsTotal || 0) - discountAmount)
-  const autoDeposit50 = Math.round(subtotal * 0.5)
-  const hasCustomDepositInitially = initialDeposit > 0 && Math.abs(initialDeposit - autoDeposit50) > 100
+  const [manualDeposit, setManualDeposit] = useState(false)
+  const [customDepositAmount, setCustomDepositAmount] = useState<number>(initialDeposit || 0)
 
-  const [manualDeposit, setManualDeposit] = useState(hasCustomDepositInitially)
-  const [customDepositAmount, setCustomDepositAmount] = useState<number>(
-    initialDeposit > 0 ? initialDeposit : autoDeposit50
-  )
+  const financials = computeEventFinancials({
+    baseShowPrice: baseAmount,
+    viaticosAmount,
+    discountAmount,
+    lineItems: initialLineItemsTotal > 0 ? [{ description: "Adicionales", quantity: 1, unitCost: initialLineItemsTotal, clientPrice: initialLineItemsTotal }] : [],
+    applyIva: false,
+    depositOverride: manualDeposit ? customDepositAmount : undefined,
+  })
+  const subtotal = financials.clientSubtotal
+  const autoDeposit50 = financials.requiredDeposit
 
   const router = useRouter()
 
-  // Sincronización reactiva garantizada: cada vez que el modal se abre o cambian las propiedades
+  // Sincronización reactiva al abrir el modal sin sobreescribir el paquete elegido
   useEffect(() => {
     if (open) {
       setPackageName(initialPackage)
@@ -105,19 +111,24 @@ export function ApproveProposalModal({
       setBaseAmount(baseToUse)
       setViaticosAmount(initialViaticos)
       setDiscountAmount(initialDiscount)
-      const calcSub = Math.max(0, baseToUse + initialViaticos + (initialLineItemsTotal || 0) - initialDiscount)
-      const calcAuto = Math.round(calcSub * 0.5)
-      if (initialDeposit > 0 && Math.abs(initialDeposit - calcAuto) > 100) {
+      const calcFin = computeEventFinancials({
+        baseShowPrice: baseToUse,
+        viaticosAmount: initialViaticos,
+        discountAmount: initialDiscount,
+        lineItems: initialLineItemsTotal > 0 ? [{ description: "Adicionales", quantity: 1, unitCost: initialLineItemsTotal, clientPrice: initialLineItemsTotal }] : [],
+        applyIva: false,
+      })
+      if (initialDeposit > 0 && Math.abs(initialDeposit - calcFin.requiredDeposit) > 50) {
         setManualDeposit(true)
         setCustomDepositAmount(initialDeposit)
       } else {
         setManualDeposit(false)
-        setCustomDepositAmount(calcAuto)
+        setCustomDepositAmount(calcFin.requiredDeposit)
       }
     }
   }, [open, initialPackage, initialBase, initialViaticos, initialDiscount, initialDeposit, initialLineItemsTotal])
 
-  const effectiveDeposit = manualDeposit ? customDepositAmount : Math.round(subtotal * 0.5)
+  const effectiveDeposit = financials.depositAmount
 
   const isPendingApproval = currentStatus === "pendiente_aprobacion"
   const isApproved = currentStatus === "propuesta_enviada"
@@ -321,7 +332,7 @@ export function ApproveProposalModal({
                 ) : (
                   <>
                     <ToggleLeft className="w-5 h-5 text-gray-500" />
-                    <span className="text-gray-400">Automático (30%)</span>
+                    <span className="text-gray-400">Automático (50%)</span>
                   </>
                 )}
               </button>

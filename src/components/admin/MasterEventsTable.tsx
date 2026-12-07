@@ -139,10 +139,10 @@ export function MasterEventsTable({ events, clients, locations, packages, staff,
                 return (
                   <TableRow key={evt.id} className="flex flex-col lg:table-row bg-card lg:bg-transparent border border-border/40 lg:border-b lg:border-t-0 lg:border-x-0 rounded-2xl lg:rounded-none mb-6 lg:mb-0 align-top hover:bg-blue-600/5 transition-colors relative shadow-sm lg:shadow-none overflow-hidden">
                     {/* VISTA MÓVIL Y TABLET (<1024px) (Tarjeta Premium Rediseñada) */}
-                    <TableCell className="lg:hidden p-0 block border-none">
-                      <div className="flex flex-col h-full">
+                    <TableCell className="lg:hidden p-0 block border-none min-w-0 w-full">
+                      <div className="flex flex-col h-full min-w-0">
                         {/* Cabecera del Evento */}
-                        <div className="p-5 flex items-start gap-4">
+                        <div className="p-4 sm:p-5 flex items-start gap-3 sm:gap-4 min-w-0">
                           <div className={`w-14 h-14 rounded-2xl flex flex-col justify-center items-center shadow-sm shrink-0 ${isCurrentMonth ? "bg-blue-600 text-white shadow-blue-600/20" : "bg-muted/50 border border-border/50 text-foreground"}`}>
                             <span className="text-[10px] font-bold uppercase tracking-widest opacity-80">{monthShort}</span>
                             <span className="text-xl font-black mt-0.5">{dayNum}</span>

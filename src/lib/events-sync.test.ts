@@ -1,6 +1,14 @@
-import { test, describe } from "node:test"
+import { test, describe, before, after } from "node:test"
 import assert from "node:assert/strict"
-import { computeCanonicalFinancials, safeSyncGoogleCalendar } from "./events-sync"
+import { PrismaClient } from "@prisma/client"
+import { PrismaLibSql } from "@prisma/adapter-libsql"
+import { execSync } from "child_process"
+import fs from "fs"
+import path from "path"
+import { computeCanonicalFinancials, safeSyncGoogleCalendar, syncBookingLifecycle } from "./events-sync"
+
+const SYNC_TEST_DB_PATH = path.join(process.cwd(), "prisma", "test-events-sync.db")
+const SYNC_TEST_DB_URL = `file:${SYNC_TEST_DB_PATH}`
 
 describe("Motor Canónico de Sincronización Financiera (events-sync.ts)", () => {
   test("debe calcular subtotal y saldo correctamente con valores estándar", () => {
@@ -83,5 +91,100 @@ describe("Motor Canónico de Sincronización Financiera (events-sync.ts)", () =>
     await safeSyncGoogleCalendar(null)
     await safeSyncGoogleCalendar(undefined)
     await safeSyncGoogleCalendar("")
+  })
+})
+
+describe("Puente Atómico Único syncBookingLifecycle (BookingRequest <-> ClientProfile <-> Event)", () => {
+  let prisma: PrismaClient
+
+  before(() => {
+    if (fs.existsSync(SYNC_TEST_DB_PATH)) fs.unlinkSync(SYNC_TEST_DB_PATH)
+    execSync(`DATABASE_URL="${SYNC_TEST_DB_URL}" npx prisma migrate deploy`, { stdio: "pipe" })
+    const adapter = new PrismaLibSql({ url: SYNC_TEST_DB_URL })
+    prisma = new PrismaClient({ adapter })
+  })
+
+  after(async () => {
+    if (prisma) {
+      await prisma.$disconnect()
+    }
+    if (fs.existsSync(SYNC_TEST_DB_PATH)) {
+      fs.unlinkSync(SYNC_TEST_DB_PATH)
+    }
+  })
+
+  test("normaliza ClientProfile sin duplicar, sincroniza totales y crea Event al firmar o pagar", async () => {
+    const booking = await prisma.bookingRequest.create({
+      data: {
+        shortId: "VND-9091",
+        clientName: "Carlos Méndez",
+        clientPhone: "+52 1 722 999 8877",
+        clientEmail: "CARLOS@TEST.MX",
+        requestedDate: new Date("2026-11-20T18:00:00.000Z"),
+        packageName: "Essential",
+        venueType: "privado",
+        address: "Av. Tecnologico 100",
+        city: "Metepec",
+        startTime: "20:00",
+        endTime: "22:00",
+        paymentMethod: "transfer",
+        baseAmount: 8500,
+        viaticosAmount: 0,
+        discountAmount: 0,
+        depositAmount: 4250,
+        status: "pendiente",
+        paymentStatus: "pending",
+      },
+    })
+
+    // 1. Primera sincronización en propuesta_enviada: hace upsert de ClientProfile (10 dígitos) y calcula IVA/totales sin crear Event
+    const res1 = await syncBookingLifecycle(booking.id, {
+      prismaClient: prisma as any,
+      skipCalendarSync: true,
+      status: "propuesta_enviada",
+      clientPhone: "+52 1 722 999 8877",
+      clientEmail: "carlos@test.mx",
+      baseShowPrice: 10200,
+      viaticosAmount: 1400,
+      discountAmount: 1000,
+      applyIva: true,
+      depositOverride: null,
+      packageName: "Essential",
+      venueCity: "Metepec",
+    })
+
+    assert.equal(res1.financials.clientSubtotal, 10600)
+    assert.equal(res1.financials.ivaAmount, 1696)
+    assert.equal(res1.financials.clientTotal, 12296)
+    assert.equal(res1.financials.depositAmount, 6148)
+    assert.equal(res1.eventId, null)
+
+    const profilesAfter1 = await prisma.clientProfile.findMany()
+    assert.equal(profilesAfter1.length, 1)
+    assert.equal(profilesAfter1[0].whatsapp, "7229998877")
+
+    // 2. Segunda sincronización al firmar digitalmente: NO duplica ClientProfile y crea Event + Contract automáticamente
+    const res2 = await syncBookingLifecycle(booking.id, {
+      prismaClient: prisma as any,
+      skipCalendarSync: true,
+      clientSignature: "data:image/png;base64,AAA",
+      signedAt: new Date("2026-10-01T12:00:00.000Z"),
+    })
+
+    assert.ok(res2.eventId, "Debe crear Event cuando existe firma digital")
+    assert.equal(res2.isNewEvent, true)
+
+    const profilesAfter2 = await prisma.clientProfile.findMany()
+    assert.equal(profilesAfter2.length, 1, "No debe duplicar ClientProfile existente")
+
+    const createdEvent = await prisma.event.findUnique({
+      where: { id: res2.eventId! },
+      include: { contracts: true },
+    })
+    assert.ok(createdEvent)
+    assert.equal(createdEvent.amount, 10600)
+    assert.equal(createdEvent.totalWithTax, 12296)
+    assert.equal(createdEvent.balance, 6148)
+    assert.equal(createdEvent.contracts[0]?.status, "signed")
   })
 })

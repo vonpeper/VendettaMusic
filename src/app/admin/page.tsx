@@ -206,11 +206,11 @@ export default async function AdminDashboardPage() {
   const soonEvents = upcomingEvents.filter(e => e.date <= nextWeek)
 
   return (
-    <div className="p-8 bg-background min-h-full">
+    <div className="p-4 sm:p-6 md:p-8 bg-background min-h-full min-w-0">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 mb-8">
-        <div>
-          <h1 className="text-3xl font-heading font-bold text-foreground tracking-tight">Dashboard General</h1>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 mb-6 sm:mb-8">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-heading font-bold text-foreground tracking-tight">Dashboard General</h1>
           <p className="text-muted-foreground mt-1 text-sm">
             {formatDateMX(now, "PPPP")}
           </p>
@@ -402,13 +402,13 @@ export default async function AdminDashboardPage() {
         </Card>
 
         {/* Pipeline Activo (Movido aquí) */}
-        <Card className="bg-white border-border/40 shadow-sm">
-          <CardHeader className="flex flex-row items-center justify-between border-b border-border/5 mb-4">
-            <div>
+        <Card className="bg-white border-border/40 shadow-sm min-w-0">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b border-border/5 mb-4">
+            <div className="min-w-0">
               <CardTitle className="font-heading font-black text-xl">Pipeline Activo</CardTitle>
-              <CardDescription>Cotizaciones y leads sin concretar.</CardDescription>
+              <CardDescription className="break-words">Cotizaciones y leads sin concretar.</CardDescription>
             </div>
-            <Link href="/admin/ventas" className="px-3 py-1 bg-primary/10 text-primary rounded-full text-[9px] font-bold uppercase tracking-widest hover:bg-primary hover:text-white transition-all">
+            <Link href="/admin/ventas" className="shrink-0 px-3 py-1 bg-primary/10 text-primary rounded-full text-[9px] font-bold uppercase tracking-widest hover:bg-primary hover:text-white transition-all">
               Gestionar
             </Link>
           </CardHeader>
@@ -468,15 +468,15 @@ export default async function AdminDashboardPage() {
       </div>
 
       {/* -- Semáforo de Producción (Sección Inferior Completa) -- */}
-      <div className="mt-8">
-        <Card className="bg-white border-border/40 shadow-sm">
-          <CardHeader className="flex flex-row items-center justify-between border-b border-border/5 mb-4">
-            <div>
+      <div className="mt-8 min-w-0">
+        <Card className="bg-white border-border/40 shadow-sm min-w-0">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border/5 mb-4">
+            <div className="min-w-0">
               <CardTitle className="font-heading font-black text-xl uppercase tracking-tight">Semáforo de Producción</CardTitle>
-              <CardDescription>Auditoría de próximos shows confirmados y estatus de logística.</CardDescription>
+              <CardDescription className="break-words">Auditoría de próximos shows confirmados y estatus de logística.</CardDescription>
             </div>
-            <Link href="/admin/eventos" className="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-full text-[10px] font-black uppercase tracking-widest hover:shadow-lg hover:shadow-blue-500/30 transition-all shadow-sm">
-              Ver Agenda Completa
+            <Link href="/admin/eventos" className="shrink-0 px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-full text-[10px] font-black uppercase tracking-widest hover:shadow-lg hover:shadow-blue-500/30 transition-all shadow-sm">
+              Ver Agenda
             </Link>
           </CardHeader>
           <CardContent>
@@ -527,7 +527,7 @@ export default async function AdminDashboardPage() {
                       className={`flex flex-col h-full gap-4 p-5 rounded-2xl border ${cardBorder} transition-all hover:shadow-lg active:scale-[0.95] group cursor-pointer no-underline text-inherit`}
                       title={bookingId ? "Ver detalles de venta" : "Ver detalles de evento"}
                     >
-                      <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-4 min-w-0">
                         <div className={`w-14 h-14 rounded-xl flex flex-col items-center justify-center shrink-0 border-2 ${dateBlockColor} shadow-lg transition-transform group-hover:scale-105`}>
                           <span className="text-[10px] font-black uppercase leading-none opacity-80">
                             {ev.date.toLocaleString("es-MX", { month: "short" })}
@@ -535,10 +535,10 @@ export default async function AdminDashboardPage() {
                           <span className="text-xl font-black leading-none mt-1">{ev.date.getDate()}</span>
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="font-black text-foreground text-sm uppercase tracking-tight flex flex-wrap items-center gap-1.5">
-                            {ev.client?.user?.name ?? ev.customName ?? "Cliente"}
+                          <div className="font-black text-foreground text-sm uppercase tracking-tight flex flex-wrap items-center gap-1.5 min-w-0">
+                            <span className="truncate">{ev.client?.user?.name ?? ev.customName ?? "Cliente"}</span>
                             {linkedBooking && (
-                              <span className="text-[10px] font-black bg-gradient-to-r from-blue-600 to-indigo-600 text-white px-2 py-0.5 rounded-full shadow-sm">
+                              <span className="shrink-0 text-[10px] font-black bg-gradient-to-r from-blue-600 to-indigo-600 text-white px-2 py-0.5 rounded-full shadow-sm">
                                 {linkedBooking.shortId}
                               </span>
                             )}

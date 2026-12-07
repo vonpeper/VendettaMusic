@@ -4,7 +4,7 @@
 import { db } from "@/lib/db"
 import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
-import { revalidateEventRoutes, safeSyncGoogleCalendar } from "@/lib/events-sync"
+import { syncBookingLifecycle } from "@/lib/events-sync"
 
 export async function signContractAction(bookingId: string, signatureBase64: string) {
   try {
@@ -15,11 +15,10 @@ export async function signContractAction(bookingId: string, signatureBase64: str
     })
 
     if (existingBooking?.clientSignature) {
-      // Reparar si quedó agendado previamente sin Event vinculado
-      if (existingBooking.status === "agendado" && !existingBooking.eventId) {
-        const { updateBookingStatusAction } = await import("@/actions/ventas")
-        await updateBookingStatusAction(bookingId, "agendado").catch((err) =>
-          console.error("[signContractAction] Error repairing orphan agendado booking:", err)
+      // Reparar si quedó sin Event vinculado o fuera de sincronía
+      if (!existingBooking.eventId) {
+        await syncBookingLifecycle(bookingId).catch((err) =>
+          console.error("[signContractAction] Error repairing signed booking without event:", err)
         )
       }
       console.log(`[signContractAction] Booking ${bookingId} already signed. Skipping to prevent duplicate alerts.`)
@@ -34,67 +33,26 @@ export async function signContractAction(bookingId: string, signatureBase64: str
       where: { id: "vendetta_config" }
     })
 
-    // 2. Guardar ambas firmas y metadatos sin dejar un estatus 'agendado' huérfano sin Event
-    const updatedBooking = await db.bookingRequest.update({
-      where: { id: bookingId },
-      data: {
-        clientSignature: signatureBase64,
-        adminSignature: config?.adminSignature || null,
-        signedAt: new Date(),
-        signedIp: ip,
-      },
-      include: {
-        event: true
-      }
+    // 2. Puente atómico único: guarda firmas, crea/actualiza Event + Contract y sincroniza Google Calendar
+    const syncRes = await syncBookingLifecycle(bookingId, {
+      clientSignature: signatureBase64,
+      adminSignature: config?.adminSignature || null,
+      signedAt: new Date(),
+      signedIp: ip,
     })
 
-    let targetEventId = updatedBooking.eventId
-    if (updatedBooking.status === "agendado" && !targetEventId) {
-      const { updateBookingStatusAction } = await import("@/actions/ventas")
-      const syncRes = await updateBookingStatusAction(bookingId, "agendado")
-      if (syncRes.success) {
-        const refreshed = await db.bookingRequest.findUnique({
-          where: { id: bookingId },
-          select: { eventId: true }
-        })
-        targetEventId = refreshed?.eventId || null
-      }
-    }
-
-    // Sincronizar con el modelo de Contrato si existe evento vinculado
-    if (targetEventId) {
-      const existingContract = await db.contract.findFirst({
-        where: { eventId: targetEventId }
-      })
-
-      if (existingContract) {
-        await db.contract.update({
-          where: { id: existingContract.id },
-          data: { status: "signed" }
-        })
-      } else {
-        await db.contract.create({
-          data: {
-            eventId: targetEventId,
-            status: "signed"
-          }
-        })
-      }
-
-      await safeSyncGoogleCalendar(targetEventId)
-    }
+    const updatedBooking = await db.bookingRequest.findUnique({
+      where: { id: syncRes.bookingId },
+      select: { id: true, clientName: true, requestedDate: true, shortId: true }
+    })
 
     // Alerta al Admin
-    const { dispatchAdminAlert } = await import("@/lib/notifications")
-    const { getAppUrl } = await import("@/lib/url")
-    const appUrl = getAppUrl()
-    await dispatchAdminAlert(`✅ *CONTRATO FIRMADO*\nEl cliente *${updatedBooking.clientName}* ha firmado el contrato para el evento del *${updatedBooking.requestedDate.toLocaleDateString("es-MX", { day: 'numeric', month: 'long' })}*.\n\nEl evento ya puede pasar a Confirmado. Revisa y cambia el estatus aquí:\n${appUrl}/admin/ventas/${updatedBooking.id}\n\nFolio: ${updatedBooking.shortId}`)
-
-    revalidateEventRoutes({
-      bookingId,
-      shortId: updatedBooking.shortId,
-      eventId: targetEventId,
-    })
+    if (updatedBooking) {
+      const { dispatchAdminAlert } = await import("@/lib/notifications")
+      const { getAppUrl } = await import("@/lib/url")
+      const appUrl = getAppUrl()
+      await dispatchAdminAlert(`✅ *CONTRATO FIRMADO*\nEl cliente *${updatedBooking.clientName}* ha firmado el contrato para el evento del *${updatedBooking.requestedDate.toLocaleDateString("es-MX", { day: 'numeric', month: 'long' })}*.\n\nEl evento ya quedó registrado en Agenda. Revisa el detalle aquí:\n${appUrl}/admin/ventas/${updatedBooking.id}\n\nFolio: ${updatedBooking.shortId}`)
+    }
 
     return { success: true, message: "Contrato firmado digitalmente con éxito." }
   } catch (error) {

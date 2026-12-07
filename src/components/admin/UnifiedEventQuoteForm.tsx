@@ -11,7 +11,7 @@ import { ClientCombobox, ClientData } from "@/components/admin/crm/ClientCombobo
 import { VenueCombobox, VenueData } from "@/components/admin/crm/VenueCombobox"
 import { QuoteLineItems } from "@/components/admin/crm/QuoteLineItems"
 import { FinancialSummary } from "@/components/admin/crm/FinancialSummary"
-import { calculateQuoteTotals, calculateShowBasePrice, formatCurrencyMXN, calculateEventHours, AdditionalLineItem } from "@/lib/pricing"
+import { computeEventFinancials, calculateQuoteTotals, calculateShowBasePrice, formatCurrencyMXN, calculateEventHours, AdditionalLineItem } from "@/lib/pricing"
 import { isLocalCity, calcularViatcos } from "@/lib/viaticos"
 import { ESTADOS_MUNICIPIOS } from "@/lib/municipios"
 import { saveUnifiedEventQuoteAction } from "@/actions/events"
@@ -384,23 +384,34 @@ export function UnifiedEventQuoteForm({
     }
   }
 
-  // 4. Estado Cotización y Paquete
+  // 4. Estado Cotización y Paquete (Inicializado desde campos canónicos persistidos, sin sobreescritura a Essential)
+  const initialPersistedPackageName =
+    initialData?.packageName ||
+    initialData?.bookingRequest?.packageName ||
+    initialData?.package?.name ||
+    ""
+
   const [packageId, setPackageId] = useState<string>(() => {
     const rawId = initialData?.packageId || initialData?.bookingRequest?.packageId
     if (rawId && packages.some(p => p.id === rawId)) return rawId
 
-    const rawName = (initialData?.packageName || initialData?.bookingRequest?.packageName || "").toLowerCase().trim()
+    const rawName = initialPersistedPackageName.toLowerCase().trim()
     if (rawName) {
       const match = packages.find(p => {
         const pName = p.name.toLowerCase()
         return pName === rawName || pName.includes(rawName) || rawName.includes(pName)
       })
       if (match) return match.id
+      // En modo edición con paquete personalizado, preservar sin forzar Essential
+      if (mode === "edit") return ""
     }
 
+    if (mode === "edit") return ""
     const foundEssential = packages.find(p => p.name.toLowerCase().includes("essential"))
     return foundEssential ? foundEssential.id : (packages[0]?.id || "")
   })
+  const [preservedPackageName, setPreservedPackageName] = useState<string>(initialPersistedPackageName)
+
   const selectedPackage = useMemo(() => {
     return packages.find(p => p.id === packageId) || null
   }, [packages, packageId])
@@ -408,11 +419,12 @@ export function UnifiedEventQuoteForm({
   // Detección de zona foránea (+20%)
   const isOutsideZone = useMemo(() => {
     const city = venueCity || clientCity
-    if (!city) return false
-    return !isLocalCity(city, venueState)
-  }, [venueCity, clientCity, venueState])
+    if (!city) return Boolean(initialData?.isOutsideZone ?? initialData?.bookingRequest?.isOutsideZone ?? false)
+    if (isLocalCity(city, venueState)) return false
+    return true
+  }, [venueCity, clientCity, venueState, initialData?.isOutsideZone, initialData?.bookingRequest?.isOutsideZone])
 
-  // Precio base ajustable (aplica +20% automáticamente para foráneo y toma en cuenta duración)
+  // Precio base sugerido de catálogo (solo referencia o al cambiar paquete manualmente)
   const defaultPackagePrice = useMemo(() => {
     if (!selectedPackage) return 0
     const hours = (showDuration && showDuration > 0) ? showDuration : (selectedPackage.minDuration || 2)
@@ -421,9 +433,15 @@ export function UnifiedEventQuoteForm({
   }, [selectedPackage, isOutsideZone, showDuration])
 
   const [basePrice, setBasePrice] = useState<number | null>(() => {
-    if (initialData?.basePrice !== undefined && initialData?.basePrice !== null && Number(initialData.basePrice) > 0) return Number(initialData.basePrice)
-    if (initialData?.baseAmount !== undefined && initialData?.baseAmount !== null && Number(initialData.baseAmount) > 0) return Number(initialData.baseAmount)
-    if (initialData?.bookingRequest?.baseAmount !== undefined && initialData?.bookingRequest?.baseAmount !== null && Number(initialData.bookingRequest.baseAmount) > 0) return Number(initialData.bookingRequest.baseAmount)
+    const canonicalBase =
+      initialData?.baseAmount ??
+      initialData?.bookingRequest?.baseAmount ??
+      initialData?.basePrice
+    if (canonicalBase !== undefined && canonicalBase !== null && !isNaN(Number(canonicalBase))) {
+      if (mode === "edit" || Number(canonicalBase) > 0) {
+        return Number(canonicalBase)
+      }
+    }
     if (initialData?.amount !== undefined && initialData?.amount !== null && Number(initialData.amount) > 0) {
       const discount = Number(initialData.discountAmount || initialData.bookingRequest?.discountAmount || 0)
       return Number(initialData.amount) + discount
@@ -432,8 +450,10 @@ export function UnifiedEventQuoteForm({
       const discount = Number(initialData.discountAmount || initialData.bookingRequest?.discountAmount || 0)
       return Number(initialData.bookingRequest.amount) + discount
     }
-    
-    // Auto-cálculo predeterminado si no viene precio explícito (> 0)
+
+    if (mode === "edit") return 0
+
+    // Auto-cálculo predeterminado solo en creación si no viene precio explícito
     const targetPkg = (initialData?.packageId ? packages.find(p => p.id === initialData.packageId) : null)
       || (initialData?.packageName ? packages.find(p => p.name.toLowerCase() === initialData.packageName.toLowerCase()) : null)
       || packages.find(p => p.name.toLowerCase().includes("essential"))
@@ -455,14 +475,19 @@ export function UnifiedEventQuoteForm({
   }, [basePrice, defaultPackagePrice, selectedPackage])
 
   const [viaticosAmount, setViaticosAmount] = useState<number | null>(() => {
-    const rawViaticos = initialData?.viaticosAmount ?? initialData?.viaticos ?? initialData?.bookingRequest?.viaticosAmount
-    if (rawViaticos !== undefined && rawViaticos !== null) return Number(rawViaticos)
+    const rawViaticos = initialData?.viaticosAmount ?? initialData?.bookingRequest?.viaticosAmount ?? initialData?.viaticos
+    if (rawViaticos !== undefined && rawViaticos !== null && !isNaN(Number(rawViaticos))) {
+      return Number(rawViaticos)
+    }
     const city = initialData?.venueCity || initialData?.city || initialData?.clientCity || initialData?.bookingRequest?.city || ""
     const state = initialData?.venueState || initialData?.state || initialData?.bookingRequest?.state || "Estado de México"
+    if (city && isLocalCity(city, state)) {
+      return 0
+    }
     if (city) {
       return calcularViatcos(city, state).amount
     }
-    return null
+    return mode === "edit" ? 0 : null
   })
   const [viaticosDetails, setViaticosDetails] = useState<{
     distanceKm?: number
@@ -482,9 +507,9 @@ export function UnifiedEventQuoteForm({
     return null
   })
   const [discountAmount, setDiscountAmount] = useState<number | null>(() => {
-    if (initialData?.discountAmount !== undefined && initialData?.discountAmount !== null) return Number(initialData.discountAmount)
-    if (initialData?.bookingRequest?.discountAmount !== undefined && initialData?.bookingRequest?.discountAmount !== null) return Number(initialData.bookingRequest.discountAmount)
-    return null
+    const rawDisc = initialData?.discountAmount ?? initialData?.bookingRequest?.discountAmount
+    if (rawDisc !== undefined && rawDisc !== null && !isNaN(Number(rawDisc))) return Number(rawDisc)
+    return mode === "edit" ? 0 : null
   })
   const [invoice, setInvoice] = useState<boolean>(
     Boolean(initialData?.invoice ?? initialData?.bookingRequest?.invoice)
@@ -495,23 +520,6 @@ export function UnifiedEventQuoteForm({
   const [clientProvidesContract, setClientProvidesContract] = useState<boolean>(
     Boolean(initialData?.clientProvidesContract ?? initialData?.bookingRequest?.clientProvidesContract)
   )
-
-  // Flag explícito para indicar si el usuario activó anticipo manual
-  const [isManualDeposit, setIsManualDeposit] = useState<boolean>(() => {
-    const rawDep = initialData?.depositAmount ?? initialData?.deposit ?? initialData?.bookingRequest?.depositAmount
-    if (rawDep === undefined || rawDep === null) return false
-    const num = Number(rawDep)
-    // Si viene 0 explícito, ES manual para evitar que el efecto lo sobreescriba con 50%
-    if (num === 0) return true
-    const totalEst = Number(initialData?.totalAmount || initialData?.amount || initialData?.baseAmount || 0)
-    if (totalEst > 0 && Math.abs(num - Math.round(totalEst * 0.5)) <= 50) return false
-    return true
-  })
-  const [depositAmount, setDepositAmount] = useState<number | null>(() => {
-    const rawDep = initialData?.depositAmount ?? initialData?.deposit ?? initialData?.bookingRequest?.depositAmount
-    if (rawDep !== undefined && rawDep !== null && !isNaN(Number(rawDep))) return Number(rawDep)
-    return null
-  })
 
   const [additionalItems, setAdditionalItems] = useState<AdditionalLineItem[]>(() => {
     const raw = initialData?.lineItems || initialData?.items || initialData?.bookingRequest?.lineItems
@@ -578,7 +586,28 @@ export function UnifiedEventQuoteForm({
     return inferred
   })
 
-  // Cálculos consolidados en tiempo real mediante la fuente única de verdad
+  // Flag explícito para anticipo manual: inicializado directamente desde datos persistidos sin useEffect
+  const [isManualDeposit, setIsManualDeposit] = useState<boolean>(() => {
+    const rawDep = initialData?.depositAmount ?? initialData?.deposit ?? initialData?.bookingRequest?.depositAmount
+    if (rawDep === undefined || rawDep === null || isNaN(Number(rawDep))) return false
+    const num = Number(rawDep)
+    if (num === 0) return true
+    const initFin = computeEventFinancials({
+      baseShowPrice: Number(initialData?.baseAmount ?? initialData?.bookingRequest?.baseAmount ?? initialData?.basePrice ?? initialData?.amount ?? 0),
+      viaticosAmount: Number(initialData?.viaticosAmount ?? initialData?.bookingRequest?.viaticosAmount ?? 0),
+      discountAmount: Number(initialData?.discountAmount ?? initialData?.bookingRequest?.discountAmount ?? 0),
+      lineItems: initialData?.lineItems || initialData?.bookingRequest?.lineItems || [],
+      applyIva: Boolean(initialData?.invoice ?? initialData?.bookingRequest?.invoice),
+    })
+    return Math.abs(num - initFin.requiredDeposit) > 1
+  })
+  const [depositAmount, setDepositAmount] = useState<number | null>(() => {
+    const rawDep = initialData?.depositAmount ?? initialData?.deposit ?? initialData?.bookingRequest?.depositAmount
+    if (rawDep !== undefined && rawDep !== null && !isNaN(Number(rawDep))) return Number(rawDep)
+    return null
+  })
+
+  // Cálculos consolidados en tiempo real mediante la fuente única de verdad (sin useEffect de recálculo)
   const totals = useMemo(() => {
     return calculateQuoteTotals({
       basePrice,
@@ -589,13 +618,6 @@ export function UnifiedEventQuoteForm({
       depositAmount: isManualDeposit ? (depositAmount ?? 0) : undefined
     })
   }, [basePrice, viaticosAmount, discountAmount, additionalItems, invoice, isManualDeposit, depositAmount])
-
-  // Reactividad estricta del 30%: a menos que se active isManualDeposit, mantener siempre el 30%
-  useEffect(() => {
-    if (!isManualDeposit) {
-      setDepositAmount(totals.requiredDeposit)
-    }
-  }, [isManualDeposit, totals.requiredDeposit])
 
   const draftKey = useMemo(() => `vendetta_event_draft_${mode}_${targetId || "new"}`, [mode, targetId])
 
@@ -741,6 +763,7 @@ export function UnifiedEventQuoteForm({
     setPackageId(newPkgId)
     const pkg = packages.find(p => p.id === newPkgId)
     if (pkg) {
+      setPreservedPackageName(pkg.name)
       const hours = (showDuration && showDuration > 0) ? showDuration : (pkg.minDuration || 2)
       const localBase = pkg.baseCostPerHour * hours
       const price = calculateShowBasePrice(localBase, isOutsideZone)
@@ -805,13 +828,14 @@ export function UnifiedEventQuoteForm({
     if (mode !== "edit" && viaticosAmount === null && (venueCity || venueAddress || venueName || clientCity)) {
       handleAutoCalculateViaticos()
     }
-    // Asegurar que haya un paquete seleccionado
-    if (!packageId && packages.length > 0) {
+    // Asegurar que haya un paquete seleccionado únicamente en creación si no existe ninguno previo
+    if (mode !== "edit" && !packageId && !preservedPackageName && packages.length > 0) {
       const defPkg = packages.find(p => p.name.toLowerCase().includes("essential")) || packages[0]
       setPackageId(defPkg.id)
+      setPreservedPackageName(defPkg.name)
     }
-    // Si basePrice sigue siendo null o 0, inicializarlo con defaultPackagePrice
-    if ((basePrice === null || basePrice === 0) && defaultPackagePrice > 0) {
+    // Si basePrice sigue siendo null (solo en creación), inicializarlo con defaultPackagePrice
+    if (mode !== "edit" && basePrice === null && defaultPackagePrice > 0) {
       setBasePrice(defaultPackagePrice)
     }
     setActiveStep(4)
@@ -1029,7 +1053,7 @@ export function UnifiedEventQuoteForm({
           mapsLink: mapsLink.trim() || null,
 
           packageId: packageId || null,
-          packageName: selectedPackage?.name || initialData?.packageName || initialData?.bookingRequest?.packageName || null,
+          packageName: selectedPackage?.name || preservedPackageName || initialData?.packageName || initialData?.bookingRequest?.packageName || null,
           bandHours: (showDuration && showDuration > 0) ? showDuration : (selectedPackage?.minDuration || 2),
           basePrice: totals.basePrice,
           viaticosAmount: totals.viaticosAmount,
@@ -1061,14 +1085,7 @@ export function UnifiedEventQuoteForm({
           try {
             sessionStorage.removeItem(draftKey)
           } catch {}
-          const count = "createdCount" in res ? (res.createdCount as number) : 1
-          toast.success(
-            mode === "edit"
-              ? "Registro actualizado exitosamente"
-              : count > 1
-              ? `¡Se registraron exitosamente ${count} eventos independientes para la temporada!`
-              : "Evento / Cotización creada exitosamente"
-          )
+          toast.success("✅ Guardado y sincronizado en BD")
           const targetBookingId = "bookingId" in res ? res.bookingId : undefined
           router.refresh()
           if (onSuccess) {
@@ -1114,7 +1131,7 @@ export function UnifiedEventQuoteForm({
             className="gap-2 font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-md shadow-primary/20 cursor-pointer h-9 px-4 text-xs"
           >
             {isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-            {mode === "edit" ? "Guardar Cambios" : "Guardar Cotización"}
+            {isPending ? "Guardando..." : "Guardar"}
           </Button>
         </div>
       </div>
@@ -1249,7 +1266,7 @@ export function UnifiedEventQuoteForm({
                       className="gap-2 font-bold cursor-pointer bg-primary hover:bg-primary/90 text-primary-foreground shadow-md shadow-primary/20"
                     >
                       {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                      {mode === "edit" ? "Guardar Cambios" : "Guardar Cotización"}
+                      {isPending ? "Guardando..." : "Guardar"}
                     </Button>
                     <Button type="button" onClick={handleGoToEventStep} className="gap-2 cursor-pointer font-bold" variant="outline">
                       Siguiente: Datos del Evento <ArrowRight className="w-4 h-4" />
@@ -1602,7 +1619,7 @@ export function UnifiedEventQuoteForm({
                       className="gap-2 font-bold cursor-pointer bg-primary hover:bg-primary/90 text-primary-foreground shadow-md shadow-primary/20"
                     >
                       {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                      {mode === "edit" ? "Guardar Cambios" : "Guardar Cotización"}
+                      {isPending ? "Guardando..." : "Guardar"}
                     </Button>
                     <Button type="button" onClick={handleGoToVenueStep} className="gap-2 cursor-pointer font-bold" variant="outline">
                       Siguiente: Venue <ArrowRight className="w-4 h-4" />
@@ -1785,7 +1802,7 @@ export function UnifiedEventQuoteForm({
                       className="gap-2 font-bold cursor-pointer bg-primary hover:bg-primary/90 text-primary-foreground shadow-md shadow-primary/20"
                     >
                       {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                      {mode === "edit" ? "Guardar Cambios" : "Guardar Cotización"}
+                      {isPending ? "Guardando..." : "Guardar"}
                     </Button>
                     <Button type="button" onClick={handleGoToPricingStep} className="gap-2 cursor-pointer font-bold" variant="outline">
                       Siguiente: Cotización y Precios <ArrowRight className="w-4 h-4" />
@@ -1816,6 +1833,11 @@ export function UnifiedEventQuoteForm({
                       onChange={e => handlePackageChange(e.target.value)}
                       className="mt-1 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-semibold"
                     >
+                      {!packageId && (
+                        <option value="">
+                          {preservedPackageName || "Paquete Personalizado"}
+                        </option>
+                      )}
                       {packages.map(p => (
                         <option key={p.id} value={p.id}>{p.name} ({p.minDuration} hrs)</option>
                       ))}
@@ -1913,7 +1935,7 @@ export function UnifiedEventQuoteForm({
                       </label>
                     </div>
                     <CurrencyInput
-                      value={depositAmount}
+                      value={isManualDeposit ? depositAmount : totals.depositAmount}
                       onChange={(val) => {
                         setIsManualDeposit(true)
                         setDepositAmount(val ?? 0)
@@ -2028,7 +2050,7 @@ export function UnifiedEventQuoteForm({
                       className="gap-2 font-bold cursor-pointer bg-primary hover:bg-primary/90 text-primary-foreground shadow-md shadow-primary/20"
                     >
                       {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                      {mode === "edit" ? "Guardar Cambios" : "Guardar Cotización"}
+                      {isPending ? "Guardando..." : "Guardar"}
                     </Button>
                     <Button type="button" onClick={() => setActiveStep(5)} className="gap-2 cursor-pointer font-bold" variant="outline">
                       Siguiente: Resumen y Confirmar <ArrowRight className="w-4 h-4" />
@@ -2100,11 +2122,13 @@ export function UnifiedEventQuoteForm({
                     ) : (
                       <Save className="w-5 h-5" />
                     )}
-                    {mode === "edit"
-                      ? "Guardar Cambios"
+                    {isPending
+                      ? "Guardando..."
+                      : mode === "edit"
+                      ? "Guardar"
                       : additionalDates.length > 0
                       ? `Crear ${1 + additionalDates.length} Eventos`
-                      : "Crear Evento / Cotización"}
+                      : "Guardar"}
                   </Button>
                 </div>
               </CardContent>

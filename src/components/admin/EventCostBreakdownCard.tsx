@@ -212,7 +212,7 @@ export function EventCostBreakdownCard({
           parsedStaff
         )
         if (res.success) {
-          toast.success("Ganancias y nómina operativa actualizadas con éxito")
+          toast.success("✅ Guardado y sincronizado en BD")
           setIsEditing(false)
         } else {
           toast.error(res.error || "Fallo al actualizar ganancias")

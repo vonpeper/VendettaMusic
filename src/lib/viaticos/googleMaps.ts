@@ -434,7 +434,7 @@ export async function calculateViaticos(
   vehicleKey: string
 ): Promise<ViaticosResult> {
   let apiKey = "";
-  let viaticosLocalRadius = 50.0; // Radio local sin viáticos (50 km Metepec/Toluca por defecto)
+  let viaticosLocalRadius = 25.0; // Radio local sin viáticos (25 km Metepec/Toluca por defecto)
   let viaticosVehicleCount = 2;   // Flota Vendetta: 2 vehículos (equipo/staff + músicos)
   try {
     const config = await db.globalConfig.findUnique({ where: { id: "vendetta_config" } });

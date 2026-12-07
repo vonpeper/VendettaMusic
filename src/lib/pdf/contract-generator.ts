@@ -3,6 +3,7 @@ import fontkit from "@pdf-lib/fontkit"
 import { db } from "@/lib/db"
 import { FunnelData } from "@/components/funnel/FunnelWizard"
 import { formatDateMX } from "@/lib/utils"
+import { computeEventFinancials } from "@/lib/pricing"
 
 /**
  * Generador de PDF "v4": Texto Justificado, Branding Premium y Cláusula de Soundcheck.
@@ -170,11 +171,32 @@ export async function generateContractPdf(
   const extraSoundcheck = isEarlySoundcheck ? 2000 : 0
   const discount = Number((data as any).discountAmount || 0)
   const lineItems: any[] = (data as any).lineItems || []
-  const lineItemsTotal = lineItems.reduce((acc: number, item: any) => acc + Number(item.lineTotal || (item.quantity * item.unitCost) || 0), 0)
-  const baseTotal = data.packagePrice + (data.viaticosAmount || 0) + lineItemsTotal
-  const subtotal = Math.max(0, baseTotal + extraSoundcheck - discount)
-  const ivaAmount = (isHappening || (data as any).invoice) ? Math.round(subtotal * 0.16 * 100) / 100 : ((data as any).ivaAmount || 0)
-  const total = subtotal + ivaAmount
+  const effectiveLineItems = [
+    ...lineItems.map((item: any) => ({
+      description: item.description,
+      quantity: item.quantity,
+      unitCost: item.unitCost,
+      lineTotal: item.lineTotal,
+    })),
+    ...(extraSoundcheck > 0 ? [{ description: "Disponibilidad Extendida (Soundcheck)", quantity: 1, unitCost: extraSoundcheck, lineTotal: extraSoundcheck }] : []),
+  ]
+  const applyIva = Boolean(isHappening || (data as any).invoice || Number((data as any).ivaAmount || 0) > 0)
+  const explicitDeposit = data.depositAmount !== undefined && data.depositAmount !== null && Number(data.depositAmount) > 0
+    ? Number(data.depositAmount)
+    : undefined
+
+  const pdfFinancials = computeEventFinancials({
+    baseShowPrice: data.packagePrice,
+    isForaneo: Boolean(data.isOutsideZone),
+    viaticosAmount: data.viaticosAmount || 0,
+    discountAmount: discount,
+    lineItems: effectiveLineItems,
+    applyIva,
+    depositOverride: explicitDeposit,
+  })
+  const subtotal = pdfFinancials.clientSubtotal
+  const ivaAmount = pdfFinancials.ivaAmount
+  const total = pdfFinancials.clientTotal
 
   const logoDims = logoImage ? logoImage.scale(0.16) : { width: 0, height: 0 }
   if (logoImage) {
@@ -377,10 +399,8 @@ export async function generateContractPdf(
   page.drawText(MXN(total), { x: pageWidth - margin - 100, y: ctx.y, size: 11, font: montserratBold, color: WHITE_COLOR })
 
   ctx.y -= 35
-  const anticipo = (data.depositAmount && data.depositAmount > 0) 
-    ? data.depositAmount 
-    : Math.round(total * 0.5)
-  const liquidacion = Math.max(0, total - anticipo)
+  const anticipo = pdfFinancials.depositAmount
+  const liquidacion = pdfFinancials.balanceDue
   const pct = total > 0 ? Math.round((anticipo / total) * 100) : 50
 
   page.drawText(`ANTICIPO SOLICITADO (${pct}%): ${MXN(anticipo)}`, { x: margin, y: ctx.y, size: 9, font: montserratBold })

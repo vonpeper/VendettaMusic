@@ -2,7 +2,7 @@
 
 import { NextResponse } from "next/server";
 import { calculateViaticos, roundTo100, roundTo500 } from "@/lib/viaticos/googleMaps";
-import { calcularViatcos } from "@/lib/viaticos";
+import { calcularViatcos, isLocalCity } from "@/lib/viaticos";
 import { db } from "@/lib/db";
 
 export async function GET(request: Request) {
@@ -14,13 +14,31 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Falta el parámetro destination" }, { status: 400 });
   }
 
+  // Regla estricta de Zona Local (Toluca, Metepec, San Mateo Atenco, Lerma, Zinacantepec):
+  // Sin escrituras a BD en GET y viáticos = 0, isOutsideZone = false por default.
+  if (isLocalCity(destination)) {
+    return NextResponse.json({
+      viaticosAmount: 0,
+      tollCost: 0,
+      fuelCost: 0,
+      distanceKm: 15,
+      durationSec: 1200,
+      requiresManualQuote: false,
+      routeNotResolved: false,
+      isOutsideZone: false,
+    });
+  }
+
   try {
     const result = await calculateViaticos(destination, vehicle);
-    const isOutsideZone = result.viaticosAmount > 0 || result.requiresManualQuote || result.distanceKm > 50;
+    const isWithinLocalGps = !result.routeNotResolved && result.distanceKm > 0 && result.distanceKm <= 25;
+    const finalAmount = isWithinLocalGps ? 0 : roundTo100(result.viaticosAmount);
+    const isOutsideZone = !isWithinLocalGps && (finalAmount > 0 || result.requiresManualQuote || result.distanceKm > 25);
+
     return NextResponse.json({
-      viaticosAmount: roundTo100(result.viaticosAmount),
-      tollCost: result.tollCost,
-      fuelCost: result.fuelCost,
+      viaticosAmount: finalAmount,
+      tollCost: isWithinLocalGps ? 0 : result.tollCost,
+      fuelCost: isWithinLocalGps ? 0 : result.fuelCost,
       distanceKm: result.distanceKm,
       durationSec: result.durationSec,
       requiresManualQuote: result.requiresManualQuote,

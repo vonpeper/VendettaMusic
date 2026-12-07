@@ -334,7 +334,7 @@ DÉCIMA SÉPTIMA.- LOGÍSTICA EXTENDIDA Y SERVICIOS FORÁNEOS: Se considerarán 
           ) : (
             <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
                <div>
-                  <div className="flex items-center justify-between mb-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2 min-w-0">
                      <span className="text-xs font-black uppercase tracking-wider text-slate-900">
                        Términos y Cláusulas Contractuales
                      </span>
@@ -349,8 +349,8 @@ DÉCIMA SÉPTIMA.- LOGÍSTICA EXTENDIDA Y SERVICIOS FORÁNEOS: Se considerarán 
                   </div>
                </div>
                
-               <div className="space-y-3 pt-2">
-                  <div className="flex items-center justify-between">
+               <div className="space-y-3 pt-2 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
                      <Label className="text-xs font-black text-slate-900 uppercase tracking-wider">
                        Traza tu firma digital aquí
                      </Label>

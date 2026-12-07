@@ -36,7 +36,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const pendingLeads = (pendingBookingsCount || 0) + (orphanInquiriesCount || 0)
 
   return (
-    <div className="admin-theme flex flex-col md:flex-row min-h-screen bg-background text-foreground p-4 pt-20 md:pt-4 gap-4">
+    <div className="admin-theme flex flex-col md:flex-row min-h-screen bg-background text-foreground p-3 sm:p-4 pt-20 md:pt-4 gap-4 overflow-x-hidden">
       <ThemeManager />
       <div className="fixed top-0 left-0 right-0 h-1 bg-red-600 z-[99999] pointer-events-none" />
       {/* Sidebar - Floating style */}
@@ -47,8 +47,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       />
 
       {/* Main Content */}
-      <main className="flex-1 overflow-auto rounded-3xl bg-transparent">
-        <div className="h-full">
+      <main className="flex-1 min-w-0 overflow-x-hidden overflow-y-auto rounded-3xl bg-transparent">
+        <div className="h-full min-w-0">
           {children}
         </div>
       </main>

@@ -1,3 +1,5 @@
+import { computeEventFinancials } from "./pricing"
+
 export const MEXICO_MONTHS = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
   "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
@@ -207,23 +209,29 @@ export function resolveEventFinancialSummary(event: FinancialEventLike): Resolve
   const paidPaymentsTotal = sumCompletedPayments(event.payments, br?.payments)
 
   if (br) {
-    const lineItemsTotal = round2(
-      (br.lineItems || []).reduce(
-        (acc, it) => acc + Number(it.lineTotal || (Number(it.quantity || 1) * Number(it.unitCost || 0)) || 0),
-        0
-      )
-    )
+    const lineItems = (br.lineItems || []).map((it) => ({
+      quantity: it.quantity,
+      unitCost: it.unitCost,
+      lineTotal: it.lineTotal,
+    }))
     const rawBase = Math.max(0, round2(Number(br.baseAmount || 0)))
     const viaticos = Math.max(0, round2(Number(br.viaticosAmount || 0)))
     const discountAmount = Math.max(0, round2(Number(br.discountAmount || 0)))
     const hasInvoice = Boolean(event.invoice || br.invoice || Number(event.ivaAmount || 0) > 0)
 
-    const subtotal = (rawBase > 0 || lineItemsTotal > 0)
-      ? Math.max(0, round2(rawBase + viaticos + lineItemsTotal - discountAmount))
-      : Math.max(0, round2(Number(event.amount || 0)))
+    const hasBrAmounts = rawBase > 0 || lineItems.length > 0
+    const fin = computeEventFinancials({
+      baseShowPrice: hasBrAmounts ? rawBase : Math.max(0, round2(Number(event.amount || 0))),
+      viaticosAmount: hasBrAmounts ? viaticos : 0,
+      discountAmount: hasBrAmounts ? discountAmount : 0,
+      lineItems: hasBrAmounts ? lineItems : [],
+      applyIva: hasInvoice,
+      depositOverride: 0,
+    })
 
-    const ivaAmount = hasInvoice ? round2(subtotal * 0.16) : 0
-    const totalIncome = round2(subtotal + ivaAmount)
+    const subtotal = fin.clientSubtotal
+    const ivaAmount = fin.ivaAmount
+    const totalIncome = fin.clientTotal
 
     const brPaid = (br.paymentStatus || "").toLowerCase() === "paid"
     const eventDeposit = Math.max(0, round2(Number(event.deposit || 0)))
@@ -242,7 +250,7 @@ export function resolveEventFinancialSummary(event: FinancialEventLike): Resolve
     return {
       baseIncome,
       viaticos,
-      additionalItemsTotal: lineItemsTotal,
+      additionalItemsTotal: fin.lineItemsClientTotal,
       discountAmount,
       subtotal,
       ivaAmount,

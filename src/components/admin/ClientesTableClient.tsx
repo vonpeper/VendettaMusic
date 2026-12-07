@@ -223,8 +223,107 @@ export function ClientesTableClient({ items }: ClientesTableClientProps) {
         </div>
       )}
 
-      {/* Tabla de Clientes */}
-      <div className="rounded-2xl border border-border/40 bg-card overflow-hidden">
+      {/* Vista Móvil: Tarjetas Verticales Limpias */}
+      <div className="block md:hidden space-y-3 min-w-0">
+        {processedClients.length === 0 ? (
+          <div className="text-center py-12 px-4 rounded-2xl border border-dashed border-border/40 text-sm text-muted-foreground">
+            No se encontraron clientes registrados con ese criterio.
+          </div>
+        ) : (
+          processedClients.map(client => {
+            const isSelected = selectedIds.has(client.id)
+            const cleanPhone = client.whatsapp ? client.whatsapp.replace(/\D/g, "").slice(-10) : ""
+            const duplicateCount = cleanPhone && cleanPhone.length === 10 ? (duplicatePhoneMap.get(cleanPhone)?.length || 0) - 1 : 0
+            const isInvalidPhone = client.whatsapp && client.whatsapp.replace(/\D/g, "").length < 10
+
+            return (
+              <div
+                key={`mob-${client.id}`}
+                className={`rounded-2xl border border-border/40 bg-card p-4 space-y-3 min-w-0 overflow-hidden ${isSelected ? "ring-1 ring-primary bg-primary/5" : ""}`}
+              >
+                <div className="flex items-start justify-between gap-2 min-w-0">
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => toggleSelect(client.id)}
+                      className="mt-0.5 text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
+                    >
+                      {isSelected ? <CheckSquare className="w-4 h-4 text-primary" /> : <Square className="w-4 h-4" />}
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold text-sm text-foreground truncate">
+                        {client.user.name || "Sin nombre registrado"}
+                      </div>
+                      {client.company && (
+                        <div className="text-xs text-muted-foreground truncate">{client.company}</div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="shrink-0">
+                    <ClienteActions client={{
+                      profileId: client.id,
+                      name: client.user.name || "Sin nombre",
+                      email: client.user.email || "",
+                      phone: client.whatsapp,
+                      whatsapp: client.whatsapp,
+                      state: client.state,
+                      city: client.city,
+                      type: client.type,
+                      company: client.company,
+                      rfc: client.rfc,
+                      notes: client.notes
+                    }} />
+                  </div>
+                </div>
+
+                <div className="space-y-1 text-xs min-w-0">
+                  {client.whatsapp && (
+                    <div className="flex items-center gap-1.5 text-muted-foreground min-w-0">
+                      <Phone className="w-3 h-3 text-primary shrink-0" />
+                      <span className={`font-mono truncate ${isInvalidPhone ? "text-yellow-600 dark:text-yellow-400 font-semibold" : "text-foreground"}`}>
+                        {client.whatsapp}
+                      </span>
+                    </div>
+                  )}
+                  {client.user.email && (
+                    <div className="flex items-center gap-1.5 text-muted-foreground min-w-0">
+                      <Mail className="w-3 h-3 text-primary shrink-0" />
+                      <span className="break-all min-w-0">{client.user.email}</span>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-1.5 text-muted-foreground min-w-0">
+                    <MapPin className="w-3 h-3 text-primary shrink-0" />
+                    <span className="truncate">{client.city || "CDMX / Toluca"}{client.state ? `, ${client.state}` : ""}</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/30">
+                  <span className="text-[11px] px-2 py-0.5 rounded-md bg-muted/50 border border-border text-muted-foreground">
+                    {client._count.events} evento(s)
+                  </span>
+                  {(client._count.bookings || client._count.quotes) > 0 && (
+                    <span className="text-[11px] px-2 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20">
+                      {(client._count.bookings || 0) + client._count.quotes} cotización(es)
+                    </span>
+                  )}
+                  {duplicateCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setPreviewDuplicateClient(client)}
+                      className="text-[10px] bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 border border-yellow-500/30 px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1"
+                    >
+                      <AlertTriangle className="w-3 h-3" /> {duplicateCount} duplicado(s)
+                    </button>
+                  )}
+                </div>
+              </div>
+            )
+          })
+        )}
+      </div>
+
+      {/* Tabla de Clientes (Desktop) */}
+      <div className="hidden md:block rounded-2xl border border-border/40 bg-card overflow-hidden">
         <Table>
           <TableHeader className="bg-muted/40">
             <TableRow className="border-border/40 hover:bg-transparent">
@@ -322,9 +421,9 @@ export function ClientesTableClient({ items }: ClientesTableClientProps) {
                           <span className="text-[11px] text-muted-foreground italic">Sin teléfono</span>
                         )}
                         {client.user.email && (
-                          <div className="flex items-center gap-1.5 text-muted-foreground">
+                          <div className="flex items-center gap-1.5 text-muted-foreground min-w-0 max-w-[240px]">
                             <Mail className="w-3 h-3 text-primary shrink-0" />
-                            <span>{client.user.email}</span>
+                            <span className="truncate">{client.user.email}</span>
                           </div>
                         )}
                       </div>

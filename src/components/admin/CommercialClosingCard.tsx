@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo, useEffect } from "react"
+import { useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -32,11 +32,13 @@ import {
 } from "lucide-react"
 import { approveAndSendProposalAction, ApproveProposalLineItemInput } from "@/actions/ventas"
 import { formatDateMX } from "@/lib/utils"
-import { calculateEventHours } from "@/lib/pricing"
+import { calculateEventHours, computeEventFinancials, PRODUCTION_CATALOG, type ProductionItemDef } from "@/lib/pricing"
 import { isLocalCity } from "@/lib/viaticos"
 import { toast } from "sonner"
 import Link from "next/link"
 import { EventCostBreakdownCard } from "@/components/admin/EventCostBreakdownCard"
+
+export { PRODUCTION_CATALOG, type ProductionItemDef }
 
 export interface PackageOption {
   id: string
@@ -44,50 +46,6 @@ export interface PackageOption {
   baseCostPerHour?: number
   minDuration?: number
 }
-
-export interface ProductionItemDef {
-  id: string
-  name: string
-  providerCost: number
-  officeMargin: number
-  clientPrice: number
-  description: string
-}
-
-export const PRODUCTION_CATALOG: ProductionItemDef[] = [
-  {
-    id: "templete",
-    name: "Templete Profesional",
-    providerCost: 3500,
-    officeMargin: 500,
-    clientPrice: 4000,
-    description: "Estructura modular antiderrapante para elevación escénica"
-  },
-  {
-    id: "audio_500",
-    name: "Audio hasta 500 pax (+ Iluminación)",
-    providerCost: 6000,
-    officeMargin: 1000,
-    clientPrice: 7000,
-    description: "Sistema line array profesional con refuerzo sonoro e iluminación de show"
-  },
-  {
-    id: "pista_iluminada",
-    name: "Pista Iluminada",
-    providerCost: 7500,
-    officeMargin: 1000,
-    clientPrice: 8500,
-    description: "Pista de baile LED con control DMX y patrones interactivos"
-  },
-  {
-    id: "produccion_integral",
-    name: "Producción Integral (LED + Iluminación + Templete)",
-    providerCost: 16000,
-    officeMargin: 2000,
-    clientPrice: 18000,
-    description: "Montaje completo con pantalla LED, iluminación robótica y templete"
-  }
-]
 
 export interface InitialLineItem {
   id?: string
@@ -220,13 +178,13 @@ export function CommercialClosingCard({
     return foraneo ? Math.round(base * 1.20) : base
   }
 
-  // Regla Foránea (+20% sobre show base) - Si la ciudad es local (ej. Toluca/Metepec), nunca es foráneo salvo distancia > 50km
+  // Regla Foránea (+20% sobre show base) - Si la ciudad es local (Toluca/Metepec/San Mateo Atenco/Lerma/Zinacantepec), nunca es foráneo salvo distancia > 25km
   const isCityLocal = city ? isLocalCity(city, state || undefined) : false
-  const initialForaneo = !isCityLocal && Boolean(isOutsideZone || (distanceKm !== undefined && distanceKm > 50))
+  const initialForaneo = !isCityLocal && Boolean(isOutsideZone || (distanceKm !== undefined && distanceKm > 25))
   const [isForaneo, setIsForaneo] = useState<boolean>(initialForaneo)
 
-  // Estados principales de cotización
-  const [packageName, setPackageName] = useState(initialPackage)
+  // Estados principales de cotización (inicializados directamente desde campos canónicos persistidos)
+  const [packageName, setPackageName] = useState(initialPackage || "")
 
   // baseShowPrice es la tarifa pura del show pactada para la banda.
   // Si initialBase ya tiene un valor (> 0), se respeta estrictamente sin reaplicar multiplicadores foráneos compuestos.
@@ -299,7 +257,7 @@ export function CommercialClosingCard({
           fuelCost: data.fuelCost,
         })
 
-        const isBeyondLocalRadius = Boolean(data.distanceKm && data.distanceKm > 50)
+        const isBeyondLocalRadius = Boolean(data.distanceKm && data.distanceKm > 25)
         if (isBeyondLocalRadius || (data.isOutsideZone && !isCityLocal)) {
           setIsForaneo(true)
         } else {
@@ -452,32 +410,69 @@ export function CommercialClosingCard({
       .reduce((sum, item) => sum + item.officeMargin, 0)
   }, [selectedProduction])
 
-  // Subtotal acordado (Base Show + Viáticos + Producción/Adicionales - Descuento)
-  const totalLineItems = productionClientTotal + customLineItemsTotal
-  const subtotal = Math.max(0, baseShowPrice + totalViaticos + totalLineItems - discountAmount)
-
   // Facturación fiscal IVA (16%)
   const [hasInvoice, setHasInvoice] = useState<boolean>(Boolean(initialInvoice))
-  const ivaAmount = hasInvoice ? Math.round(subtotal * 0.16 * 100) / 100 : 0
-  const totalAmount = subtotal + ivaAmount
 
-  // Anticipo reactivo obligatorio del 50% (Default)
-  const autoDeposit50 = Math.round(totalAmount * 0.50)
+  // Inicialización de anticipo desde campo persistido (sin heurísticas legacy)
+  const initFinancials = useMemo(() => computeEventFinancials({
+    baseShowPrice: effectiveInitialBase,
+    isForaneo: initialForaneo,
+    viaticosAmount: initialViaticos > 0 ? initialViaticos : 0,
+    discountAmount: Math.abs(initialDiscount),
+    lineItems: initialLineItems.map(li => ({
+      description: li.description,
+      quantity: li.quantity,
+      unitCost: li.unitCost,
+      lineTotal: li.lineTotal,
+    })),
+    applyIva: Boolean(initialInvoice),
+  }), [effectiveInitialBase, initialForaneo, initialViaticos, initialDiscount, initialLineItems, initialInvoice])
 
-  // Sanidad de Datos: Descartar el valor anómalo $6,728 o valores desfasados del 30% anterior
-  const isErroneousLegacy6728 = initialDeposit === 6728 && !hasInvoice
-  const matchesAuto50 = initialDeposit > 0 && Math.abs(initialDeposit - autoDeposit50) <= 50
-  const hasCustomDepositInitially = initialDeposit !== undefined && initialDeposit !== null && (
-    initialDeposit === 0 || (!matchesAuto50 && !isErroneousLegacy6728 && Math.abs(initialDeposit - Math.round(totalAmount * 0.3)) > 50)
-  )
+  const hasInitialDeposit = initialDeposit !== undefined && initialDeposit !== null && !isNaN(Number(initialDeposit))
+  const matchesAuto50Init = hasInitialDeposit && Math.abs(Number(initialDeposit) - initFinancials.requiredDeposit) <= 1
 
-  const [manualDeposit, setManualDeposit] = useState<boolean>(Boolean(hasCustomDepositInitially))
+  const [manualDeposit, setManualDeposit] = useState<boolean>(hasInitialDeposit && !matchesAuto50Init)
   const [customDepositAmount, setCustomDepositAmount] = useState<number>(
-    initialDeposit !== undefined && initialDeposit !== null && !isErroneousLegacy6728 ? initialDeposit : autoDeposit50
+    hasInitialDeposit ? Number(initialDeposit) : initFinancials.requiredDeposit
   )
 
-  const effectiveDeposit = manualDeposit ? customDepositAmount : autoDeposit50
-  const balancePending = Math.max(0, totalAmount - effectiveDeposit)
+  // Motor matemático único y determinista (computeEventFinancials)
+  const combinedLineItems = useMemo(() => [
+    ...PRODUCTION_CATALOG.filter(item => selectedProduction.has(item.id)).map(item => ({
+      description: item.name,
+      quantity: 1,
+      unitCost: item.clientPrice,
+      clientPrice: item.clientPrice,
+      providerCost: item.providerCost,
+      officeMargin: item.officeMargin,
+    })),
+    ...customLineItems.map(item => ({
+      description: item.description,
+      quantity: item.quantity || 1,
+      unitCost: item.unitCost || 0,
+      clientPrice: (item.quantity || 1) * (item.unitCost || 0),
+      providerCost: 0,
+      officeMargin: 0,
+    }))
+  ], [selectedProduction, customLineItems])
+
+  const financials = useMemo(() => computeEventFinancials({
+    baseShowPrice,
+    isForaneo,
+    viaticosAmount: totalViaticos,
+    discountAmount,
+    lineItems: combinedLineItems,
+    applyIva: hasInvoice,
+    depositOverride: manualDeposit ? customDepositAmount : undefined,
+  }), [baseShowPrice, isForaneo, totalViaticos, discountAmount, combinedLineItems, hasInvoice, manualDeposit, customDepositAmount])
+
+  const totalLineItems = financials.lineItemsClientTotal
+  const subtotal = financials.clientSubtotal
+  const ivaAmount = financials.ivaAmount
+  const totalAmount = financials.clientTotal
+  const autoDeposit50 = financials.requiredDeposit
+  const effectiveDeposit = financials.depositAmount
+  const balancePending = financials.balanceDue
 
   // Duración pactada reactiva (fallback 2h si no está definida o son idénticas)
   const durationHours = useMemo(() => {
@@ -544,7 +539,9 @@ export function CommercialClosingCard({
 
       if (res.success) {
         toast.success(
-          res.message || (isSaveOnly ? "Cotización guardada exitosamente." : "Propuesta aprobada y enviada al cliente por WhatsApp.")
+          isSaveOnly
+            ? "✅ Guardado y sincronizado en BD"
+            : "✅ Guardado y sincronizado en BD — Propuesta enviada"
         )
         router.refresh()
       } else {
@@ -561,16 +558,16 @@ export function CommercialClosingCard({
   const formattedDate = eventDate ? formatDateMX(eventDate, "EEEE, d 'de' MMMM, yyyy") : "Fecha por confirmar"
 
   return (
-    <div className="bg-white dark:bg-zinc-900 border border-border rounded-2xl shadow-xs p-5 sm:p-7 space-y-6">
+    <div className="bg-white dark:bg-zinc-900 border border-border rounded-2xl shadow-xs p-4 sm:p-7 space-y-6 min-w-0">
 
       {/* 1. Header Compacto del Evento (Resumen Ejecutivo) */}
-      <div className="p-4 sm:p-5 rounded-xl bg-slate-50/80 dark:bg-zinc-800/40 border border-border/70 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border/50">
-          <div className="flex items-center gap-2.5">
-            <span className="font-mono font-black text-sm tracking-wider px-2.5 py-0.5 rounded-lg bg-[#6F0D2B]/10 text-[#6F0D2B] dark:bg-[#6F0D2B]/20 dark:text-rose-400 border border-[#6F0D2B]/20">
+      <div className="p-4 sm:p-5 rounded-xl bg-slate-50/80 dark:bg-zinc-800/40 border border-border/70 space-y-3 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border/50 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="font-mono font-black text-sm tracking-wider px-2.5 py-0.5 rounded-lg bg-[#6F0D2B]/10 text-[#6F0D2B] dark:bg-[#6F0D2B]/20 dark:text-rose-400 border border-[#6F0D2B]/20 shrink-0">
               {shortId}
             </span>
-            <h2 className="text-base sm:text-lg font-black text-foreground tracking-tight">
+            <h2 className="text-base sm:text-lg font-black text-foreground tracking-tight truncate">
               {clientName}
             </h2>
           </div>
@@ -948,7 +945,7 @@ export function CommercialClosingCard({
                 }}
                 className="h-9 px-3 text-xs shrink-0 rounded-xl"
               >
-                Guardar Link
+                Guardar
               </Button>
             )}
           </div>
@@ -1042,7 +1039,7 @@ export function CommercialClosingCard({
               className="h-8 px-2.5 text-xs font-bold gap-1 rounded-lg border-primary/30 text-primary hover:bg-primary/10 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Agregar Concepto</span>
+              <span>Agregar</span>
             </Button>
           </div>
         </div>
@@ -1355,7 +1352,7 @@ export function CommercialClosingCard({
               className="h-10 rounded-xl text-xs font-bold border-border hover:bg-muted gap-2 cursor-pointer shadow-2xs"
             >
               {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-              Guardar Cambios
+              {loading ? "Guardando..." : "Guardar"}
             </Button>
             <Button
               type="button"
@@ -1367,7 +1364,7 @@ export function CommercialClosingCard({
               {loading ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  Reenviando...
+                  Guardando...
                 </>
               ) : (
                 <>
@@ -1389,7 +1386,7 @@ export function CommercialClosingCard({
               className="h-12 sm:col-span-1 rounded-xl font-bold text-xs uppercase tracking-wider gap-2 border-border hover:bg-muted text-foreground cursor-pointer shadow-xs"
             >
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4 text-primary" />}
-              Guardar Cambios
+              {loading ? "Guardando..." : "Guardar"}
             </Button>
             <Button
               type="button"
@@ -1404,12 +1401,12 @@ export function CommercialClosingCard({
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Enviando...
+                  Guardando...
                 </>
               ) : isApproved ? (
                 <>
                   <CheckCircle2 className="w-4 h-4" />
-                  Actualizar y Reenviar
+                  Reenviar Propuesta
                 </>
               ) : (
                 <>
