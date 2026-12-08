@@ -209,7 +209,7 @@ export async function SchemaMarkup() {
         "name": "Show de Pop & Rock para Cumpleaños y Fiestas Privadas",
         "serviceType": "Private Party & Birthday Live Band",
         "provider": { "@id": "https://vendetta.mx/#organization" },
-        "description": "Concierto real en vivo para fiestas de 30, 40 y 50 años o aniversarios privados. Show de pop rock en vivo en inglés y español con sonido de festival, metales y voces.",
+        "description": "Concierto real en vivo para fiestas de 30, 40 y 50 años o aniversarios privados. Show de pop rock en vivo en inglés y español con sonido de festival y voces estelares.",
         "areaServed": ["CDMX", "Metepec", "Toluca", "Valle de Bravo", "Avándaro", "Cuernavaca", "Tepoztlán", "Malinalco", "Ixtapan de la Sal", "Querétaro", "San Miguel de Allende", "Puebla"]
       },
       {
@@ -234,7 +234,7 @@ export async function SchemaMarkup() {
         "name": "¿Qué distingue el show de Vendetta de otras opciones musicales?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Vendetta es una banda de concierto en vivo con un potente show de pop & rock en inglés y español, sección de metales, vocalistas estelares y producción de audio e iluminación robótica de nivel festival para bodas, eventos corporativos y fiestas privadas."
+          "text": "Vendetta es una banda de concierto en vivo con un potente show de pop & rock en inglés y español, instrumentación 100% en vivo, vocalistas estelares y producción de audio e iluminación profesional para bodas, eventos corporativos y fiestas privadas."
         }
       },
       {
@@ -250,7 +250,7 @@ export async function SchemaMarkup() {
         "name": "¿Qué incluye el show en vivo de Vendetta Live Music?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Nuestros shows incluyen quinteto o septeto con metales (voz femenina, voz masculina, guitarra eléctrica, bajo, batería acústica, saxofón y trompeta), sistema de audio profesional de alta definición e ingeniero de audio en sala."
+          "text": "Nuestros shows incluyen banda completa 100% en vivo (voz femenina, voz masculina, guitarra eléctrica, bajo, batería acústica y teclados), sistema de audio profesional de alta definición e ingeniero de audio en sala."
         }
       },
       {

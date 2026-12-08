@@ -422,7 +422,7 @@ export default function FiestasPrivadasMetepecPage() {
                 </p>
               </div>
               <div className="mt-6 pt-4 border-t border-white/10 text-[11px] font-mono font-bold text-gray-400">
-                ✓ Audio Line Array Hi-Fi calibrado
+                ✓ Audio Hi-Fi profesional calibrado
               </div>
             </div>
 
@@ -436,7 +436,7 @@ export default function FiestasPrivadasMetepecPage() {
                   Logística Residencial Puntual
                 </h3>
                 <p className="text-xs sm:text-sm text-gray-300 leading-relaxed">
-                  Conocemos la logística de privadas y fraccionamientos residenciales en Metepec. Coordinamos accesos con la caseta de vigilancia, llegamos 2 horas antes y realizamos soundcheck silencioso.
+                  Conocemos la logística de privadas y fraccionamientos residenciales en Metepec. Coordinamos accesos con la caseta de vigilancia y realizamos montaje y soundcheck silencioso en el horario acordado.
                 </p>
               </div>
               <div className="mt-6 pt-4 border-t border-white/10 text-[11px] font-mono font-bold text-gray-400">

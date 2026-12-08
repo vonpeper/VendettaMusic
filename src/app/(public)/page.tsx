@@ -107,10 +107,11 @@ const FALLBACK_TESTIMONIALS = [
 ]
 
 const TRUSTED_VENUES = [
-  "WTC México (CDMX)",
-  "Bruma (Valle de Bravo)",
-  "Harley Davidson",
+  "WTC Ciudad de México",
+  "Harley-Davidson",
   "COMEXANE A.C.",
+  "Secretaría de Salud Edomex",
+  "Ayuntamientos (Toluca · Ixtapan de la Sal · Ocoyoacac · Tianguistenco)",
   "Teatro Quimera (Metepec)",
   "Bistró Mecha (Toluca)",
 ]
@@ -215,6 +216,9 @@ export default async function HomePage() {
             </div>
 
             <h1 className="font-sans font-black uppercase text-left tracking-tight leading-[0.98] mb-5 select-none drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)] max-w-full break-words">
+              <span className="sr-only">
+                Banda de Pop y Rock en Vivo para Bodas y Eventos Corporativos —{" "}
+              </span>
               <span className="block text-[clamp(1.75rem,6.8vw,4.1rem)] animate-hero-line-1 sm:whitespace-nowrap">
                 <span className="text-[#F2F0EB]">EL </span>
                 <span className="text-gradient-encore">SOUNDTRACK</span>
@@ -240,7 +244,7 @@ export default async function HomePage() {
 
             <div className="animate-hero-cta flex flex-col items-start w-full">
               <p className="text-sm md:text-base text-[#F2F0EB]/85 max-w-md mb-7 font-sans font-normal leading-relaxed text-left">
-                Producción de festival, metales y voces en vivo para <strong>bodas y corporativos</strong>.
+                Producción de festival, banda completa y voces en vivo para <strong>bodas y corporativos</strong>.
               </p>
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 w-full sm:w-auto">

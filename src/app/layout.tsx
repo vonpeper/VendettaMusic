@@ -131,7 +131,6 @@ export default async function RootLayout({
             gtag('config', '${gaId}');
           `}
         </Script>
-        <meta name="google-site-verification" content={siteVerification} />
         {/* Redirección instantánea a la agenda si la app se abre en modo standalone (PWA en Android / iOS) */}
         <script
           dangerouslySetInnerHTML={{

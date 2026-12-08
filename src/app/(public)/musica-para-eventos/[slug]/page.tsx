@@ -22,7 +22,7 @@ const LOCATIONS: Record<string, any> = {
     estado: "Estado de México",
     municipio: "Toluca",
     title: "Banda de Pop & Rock en Vivo en Toluca | Eventos Privados y Fiestas | Vendetta",
-    description: "Show de pop & rock en vivo con metales y sonido de festival para cumpleaños, eventos corporativos y fiestas privadas en Toluca, Lerma y Metepec. Producción profesional completa.",
+    description: "Show de pop & rock 100% en vivo con sonido de festival para cumpleaños, eventos corporativos y fiestas privadas en Toluca, Lerma y Metepec. Producción profesional completa.",
     heroImage: "https://images.unsplash.com/photo-1468359601543-843bfaef291a?q=80&w=2074&auto=format&fit=crop",
   },
   "cdmx": {
@@ -40,7 +40,7 @@ const LOCATIONS: Record<string, any> = {
     estado: "Estado de México",
     municipio: "Valle de Bravo",
     title: "Banda de Pop & Rock en Vivo en Valle de Bravo | Fiestas Privadas y Eventos | Vendetta",
-    description: "Música en vivo para casas de fin de semana, jardines, ranchos y celebraciones exclusivas en Valle de Bravo. Experiencia premium de concierto con metales y sonido de festival.",
+    description: "Música en vivo para casas de fin de semana, jardines, ranchos y celebraciones exclusivas en Valle de Bravo. Experiencia premium de concierto con banda completa y sonido de festival.",
     heroImage: "https://images.unsplash.com/photo-1464375117522-1311d6a5b81f?q=80&w=2070&auto=format&fit=crop",
   },
   "avandaro": {
@@ -58,7 +58,7 @@ const LOCATIONS: Record<string, any> = {
     estado: "Morelos",
     municipio: "Cuernavaca",
     title: "Banda de Pop & Rock en Vivo en Cuernavaca | Bodas y Jardines | Vendetta",
-    description: "Show estelar de pop & rock en vivo para bodas en jardines, haciendas, cumpleaños y eventos corporativos en Cuernavaca, Jiutepec y Morelos. Gran formato con metales.",
+    description: "Show estelar de pop & rock en vivo para bodas en jardines, haciendas, cumpleaños y eventos corporativos en Cuernavaca, Jiutepec y Morelos. Gran formato en vivo.",
     heroImage: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?q=80&w=1974&auto=format&fit=crop",
   },
   "tepoztlan": {
@@ -182,7 +182,7 @@ export default async function LocationPage({ params }: { params: Promise<{ slug:
             El Show Perfecto <br /> para tu Evento en {loc.name}
           </h1>
           <p className="text-lg md:text-xl text-gray-200 max-w-2xl mx-auto mb-10 font-normal leading-relaxed">
-            Energía real de concierto, metales en vivo y los mejores himnos de pop &amp; rock en inglés y español. 100% en vivo para bodas, eventos corporativos y celebraciones en {loc.fullName}.
+            Energía real de concierto, banda completa y los mejores himnos de pop &amp; rock en inglés y español. 100% en vivo para bodas, eventos corporativos y celebraciones en {loc.fullName}.
           </p>
           <div className="flex flex-col sm:flex-row items-center gap-4">
             <a href={quoteHref}>
@@ -232,13 +232,13 @@ export default async function LocationPage({ params }: { params: Promise<{ slug:
                 },
                 { 
                   icon: Volume2, 
-                  title: "Audio Pro Line Array & In-Ear", 
-                  text: "Sistemas Electro-Voice de alta fidelidad y monitoreo inalámbrico para sonido cristalino y cero ruido de escenario en el salón o jardín." 
+                  title: "Audio Profesional & Monitoreo In-Ear", 
+                  text: "Sistema de alta fidelidad y monitoreo inalámbrico para sonido cristalino y cero ruido de escenario en el salón o jardín." 
                 },
                 { 
                   icon: Clock, 
-                  title: "Puntualidad Militar & Logística", 
-                  text: "Llegamos 4 horas antes para montaje silencioso y soundcheck invisible. Cero estrés para el anfitrión." 
+                  title: "Coordinación & Logística", 
+                  text: "Coordinación previa con tu recinto para montaje profesional y soundcheck calibrado en el horario acordado. Cero estrés para el anfitrión." 
                 }
               ].map((f, i) => (
                 <div key={i} className="flex gap-4 p-6 rounded-2xl border border-white/10 bg-white/[0.02] hover:border-[#FF5A5F]/30 transition-all">

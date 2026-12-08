@@ -70,7 +70,7 @@ async function main() {
         baseCostPerHour: 8000,
         minDuration: 5,
         description: "Producción completa para bodas y corporativos.",
-        includes: "Septeto con metales, escenario, iluminación robótica, ingeniero de sala.",
+        includes: "Banda completa en vivo, escenario, iluminación profesional, ingeniero de sala.",
       }
     })
   }

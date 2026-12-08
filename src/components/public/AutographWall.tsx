@@ -25,7 +25,7 @@ const CLIENT_CHANNELS: ClientItem[] = [
   { id: "c8", name: "Ayuntamiento de Ixtapan de la Sal", type: "Recinto Icónico", city: "Festival de la Tierra", channel: "CH-08", gain: "+6.8 dB", highlight: "Concierto Estelar de Pop & Rock" },
   { id: "c9", name: "Bistró Mecha", type: "Gala & Boda", city: "Toluca", channel: "CH-09", gain: "+4.0 dB", highlight: "Celebraciones Exclusivas & Cenas de Aniversario" },
   { id: "c10", name: "Alquimia 73", type: "Gala & Boda", city: "Metepec", channel: "CH-10", gain: "+4.5 dB", highlight: "Fiestas Privadas & Noches Ochenteras" },
-  { id: "c11", name: "Bruma", type: "Gala & Boda", city: "Valle de Bravo", channel: "CH-11", gain: "+5.8 dB", highlight: "Bodas y Noches de Gala en Avándaro" },
+  { id: "c11", name: "Bruma Memories & Drinks", type: "Gala & Boda", city: "Toluca", channel: "CH-11", gain: "+5.8 dB", highlight: "Noches en Vivo y Celebraciones Privadas en Toluca" },
   { id: "c12", name: "Secretaría de Salud Edomex", type: "Corporativo & Gobierno", city: "Estado de México", channel: "CH-12", gain: "+4.7 dB", highlight: "Eventos Conmemorativos Oficiales" },
   { id: "c13", name: "Ayuntamiento de Ocoyoacac", type: "Corporativo & Gobierno", city: "Estado de México", channel: "CH-13", gain: "+5.0 dB", highlight: "Festivales Regionales y Celebraciones Cívicas" },
   { id: "c14", name: "Ayuntamiento de Santiago Tianguistenco", type: "Corporativo & Gobierno", city: "Estado de México", channel: "CH-14", gain: "+5.2 dB", highlight: "Eventos Estelares en Plaza Principal" },

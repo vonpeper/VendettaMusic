@@ -11,7 +11,7 @@ import {
 
 export const metadata: Metadata = {
   title: "Show de Pop & Rock para Fiestas de Cumpleaños y Happenings | Vendetta",
-  description: "Lleva un concierto real en vivo a tu fiesta de cumpleaños (30, 40 o 50 años) o happening de evento privado. Show de pop & rock en vivo en inglés y español: sonido de festival, metales y pura adrenalina.",
+  description: "Lleva un concierto real en vivo a tu fiesta de cumpleaños (30, 40 o 50 años) o happening de evento privado. Show de pop & rock en vivo en inglés y español: sonido de festival, banda completa y pura adrenalina.",
   alternates: {
     canonical: "/happenings-y-cumpleanos",
   },
@@ -118,9 +118,9 @@ export default function HappeningsCumpleanosPage() {
               <span className="text-xs font-mono font-bold text-[#FF5A5F] uppercase tracking-widest">Experiencia Vendetta</span>
               <h3 className="text-xl font-bold text-white mt-2 mb-4">Show de Concierto en Vivo</h3>
               <ul className="space-y-3 text-sm text-gray-200">
-                <li className="flex items-start gap-2">⚡ <strong>100% en vivo:</strong> Guitarras reales, bajo potente, batería acústica, metales y dos voces estelares.</li>
+                <li className="flex items-start gap-2">⚡ <strong>100% en vivo:</strong> Guitarras reales, bajo potente, batería acústica, teclados y dos voces estelares.</li>
                 <li className="flex items-start gap-2">⚡ <strong>Repertorio demoledor:</strong> Himnos de Pop & Rock de los 80s, 90s y 2000s que todos se saben de memoria.</li>
-                <li className="flex items-start gap-2">⚡ <strong>Audio Hi-Fi Line Array e In-Ear:</strong> Sonido nítido como en un disco, calibrado para la acústica de tu espacio.</li>
+                <li className="flex items-start gap-2">⚡ <strong>Audio Hi-Fi Profesional e In-Ear:</strong> Sonido nítido como en un disco, calibrado para la acústica de tu espacio.</li>
                 <li className="flex items-start gap-2">⚡ <strong>Happening explosivo:</strong> La banda entra y convierte tu fiesta en un festival donde nadie se queda sentado.</li>
               </ul>
             </div>

@@ -72,14 +72,14 @@ const OFFICIAL_REELS: ReelItem[] = [
   {
     id: "reel-4",
     title: "Bruma Memories & Drinks — Gran Noche en Vivo",
-    song: "Valle de Bravo Rock & Hits",
+    song: "Toluca Rock & Hits",
     category: "poprock",
     duration: "0:20",
     views: "29.7K",
     thumbnail: "/images/reels/reel-bruma.jpg",
     videoUrl: "/videos/reels/reel-bruma.mp4",
     instagramUrl: "https://www.instagram.com/reel/DYtp2LFum_y/",
-    tag: "🍸 Bruma Valle"
+    tag: "🍸 Bruma Toluca"
   },
   {
     id: "reel-5",

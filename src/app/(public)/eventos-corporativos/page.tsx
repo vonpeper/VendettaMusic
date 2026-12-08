@@ -106,8 +106,8 @@ export default function EventosCorporativosPage() {
               },
               {
                 icon: Clock,
-                title: "Puntualidad Militar",
-                text: "Montaje 4 horas antes. Soundcheck discreto e invisible para que la sala esté impecable al recibir a tus invitados."
+                title: "Coordinación Impecable",
+                text: "Coordinación previa con tu recinto o agencia. Montaje profesional y soundcheck discreto para que la sala esté impecable al recibir a tus invitados."
               },
               {
                 icon: Volume2,
@@ -165,7 +165,7 @@ export default function EventosCorporativosPage() {
                 <span className="text-xs font-mono font-bold text-amber-400 uppercase tracking-widest">Fase 2</span>
                 <h3 className="text-xl font-bold text-white mt-2 mb-4 uppercase">Premiación & Protocolo</h3>
                 <p className="text-gray-400 text-sm leading-relaxed mb-6">
-                  Fanfarrias en vivo, entradas sonoras con metales y ambientación dinámica para lanzamientos de producto, rifas o reconocimientos de fin de año.
+                  Stings musicales en vivo, entradas sonoras de alto impacto y ambientación dinámica para lanzamientos de producto, rifas o reconocimientos de fin de año.
                 </p>
               </div>
               <ul className="space-y-2 text-xs text-gray-300">
@@ -179,7 +179,7 @@ export default function EventosCorporativosPage() {
                 <span className="text-xs font-mono font-bold text-[#FF5A5F] uppercase tracking-widest">Fase 3 · Estelar</span>
                 <h3 className="text-xl font-bold text-white mt-2 mb-4 uppercase">Fiesta Total en Vivo</h3>
                 <p className="text-gray-300 text-sm leading-relaxed mb-6">
-                  Show estelar de 2 a 3 horas continuas. Septeto con sección de metales, dos vocalistas y los himnos de pop & rock más coreados de los 80s, 90s y 2000s.
+                  Show estelar de 2 a 3 horas continuas. Banda completa 100% en vivo, dos vocalistas y los himnos de pop & rock más coreados de los 80s, 90s y 2000s.
                 </p>
               </div>
               <ul className="space-y-2 text-xs text-gray-200">
