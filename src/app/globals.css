@@ -763,3 +763,58 @@ dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
 }
+
+/* Container-query responsive invoice table */
+.invoice-table-container {
+  container-type: inline-size;
+}
+
+@container (width < 540px) {
+  .invoice-table,
+  .invoice-table thead,
+  .invoice-table tbody,
+  .invoice-table th,
+  .invoice-table td,
+  .invoice-table tr {
+    display: block;
+    width: 100%;
+  }
+
+  .invoice-table thead {
+    display: none;
+  }
+
+  .invoice-table tbody tr {
+    padding-block: 0.85rem;
+    border-bottom: 1px solid #f1f5f9;
+  }
+
+  .invoice-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .invoice-table td {
+    padding: 0.2rem 0;
+    border: 0;
+  }
+
+  .invoice-table td[data-label] {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.75rem;
+    text-align: right;
+  }
+
+  .invoice-table td[data-label]::before {
+    content: attr(data-label);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #64748b;
+    text-align: left;
+  }
+
+  .invoice-table td[data-mobile-hide="true"] {
+    display: none;
+  }
+}
