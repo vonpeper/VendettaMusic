@@ -94,9 +94,9 @@ export async function PublicFooter() {
                   <MapPin className="w-3.5 h-3.5 text-[#FF5A5F]" />
                 </div>
                 <div className="flex flex-col">
-                  <span className="text-[10px] text-[#F2F0EB]/40 font-semibold uppercase tracking-widest mb-0.5">Base &amp; Cobertura</span>
-                  <span className="text-sm text-[#F2F0EB]/90 font-medium">CDMX · Metepec · Toluca · Valle de Bravo</span>
-                  <span className="text-xs text-[#F2F0EB]/65 mt-0.5">Bodas y Corporativos en Cuernavaca, Tepoztlán, Malinalco, Ixtapan de la Sal, Querétaro, San Miguel de Allende y Puebla.</span>
+                  <span className="text-[10px] text-[#F2F0EB]/40 font-semibold uppercase tracking-widest mb-0.5">Base Operativa</span>
+                  <span className="text-sm text-[#F2F0EB]/90 font-medium">Metepec / Toluca, Edo. Méx.</span>
+                  <span className="text-xs text-[#F2F0EB]/65 mt-0.5">Cobertura en CDMX y todo el centro del país.</span>
                 </div>
               </div>
 

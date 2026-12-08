@@ -116,21 +116,6 @@ const TRUSTED_VENUES = [
   "Bistró Mecha (Toluca)",
 ]
 
-const SEO_DESTINATIONS = [
-  { label: "CDMX (Polanco · Santa Fe · Lomas)", href: "/musica-para-eventos/cdmx", main: true },
-  { label: "Metepec", href: "/musica-para-eventos/metepec", main: true },
-  { label: "Toluca", href: "/musica-para-eventos/toluca", main: true },
-  { label: "Valle de Bravo", href: "/musica-para-eventos/valle-de-bravo", main: true },
-  { label: "Avándaro", href: "/musica-para-eventos/avandaro", main: false },
-  { label: "Cuernavaca", href: "/musica-para-eventos/cuernavaca", main: false },
-  { label: "Tepoztlán", href: "/musica-para-eventos/tepoztlan", main: false },
-  { label: "Malinalco", href: "/musica-para-eventos/malinalco", main: false },
-  { label: "Ixtapan de la Sal", href: "/musica-para-eventos/ixtapan-de-la-sal", main: false },
-  { label: "Querétaro", href: "/musica-para-eventos/queretaro", main: false },
-  { label: "San Miguel de Allende", href: "/musica-para-eventos/san-miguel-de-allende", main: false },
-  { label: "Puebla", href: "/musica-para-eventos/puebla", main: false },
-]
-
 export default async function HomePage() {
   const [config, allMedia, liveDbReviews, liveMusicians, dbPackages] = await Promise.all([
     db.globalConfig.findUnique({ where: { id: "vendetta_config" } }),
@@ -243,8 +228,9 @@ export default async function HomePage() {
             </div>
 
             <div className="animate-hero-cta flex flex-col items-start w-full">
-              <p className="text-sm md:text-base text-[#F2F0EB]/85 max-w-md mb-7 font-sans font-normal leading-relaxed text-left">
-                Producción de festival, banda completa y voces en vivo para <strong>bodas y corporativos</strong>.
+              <p className="text-sm md:text-base text-[#F2F0EB]/85 max-w-lg mb-6 md:mb-7 font-sans font-normal leading-relaxed text-left">
+                Energía real de festival con banda completa, voces estelares y producción profesional para{" "}
+                <strong>bodas, eventos corporativos, cumpleaños VIP y fiestas privadas</strong>.
               </p>
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 w-full sm:w-auto">
@@ -258,7 +244,7 @@ export default async function HomePage() {
                     size="lg"
                     className="w-full sm:w-auto font-sans font-bold text-xs md:text-sm px-8 h-12 md:h-14 rounded-xl uppercase tracking-wider bg-gradient-to-r from-[#6F0D2B] via-[#A91D4D] to-[#FF5A5F] hover:from-[#7e1032] hover:to-[#ff6d72] text-[#F2F0EB] shadow-xl shadow-[#FF5A5F]/25 hover:shadow-[#FF5A5F]/40 hover:scale-[1.02] transition-all duration-300 cursor-pointer border border-white/20"
                   >
-                    COTIZAR MI FECHA
+                    COTIZAR MI FECHA (30 SEG)
                   </Button>
                 </TrackedCtaLink>
                 <a href="#reels" className="w-full sm:w-auto">
@@ -273,15 +259,30 @@ export default async function HomePage() {
                 </a>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-6 text-[11px] text-[#F2F0EB]/75 font-medium">
+              <div className="flex flex-wrap items-center gap-3 mt-4 text-[11px] text-[#F2F0EB]/75 font-medium">
                 <span className="inline-flex items-center gap-1 text-amber-300 font-bold">
                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" /> 5.0 (+500 eventos)
                 </span>
                 <span className="text-white/25">•</span>
-                <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-[0.14em] text-[#F2F0EB]/80 text-[10px]">
-                  <MapPin className="w-3.5 h-3.5 text-[#FF5A5F] shrink-0" />
-                  CDMX · Metepec · Toluca · Valle de Bravo
+                <span className="inline-flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Facturación CFDI 4.0 · Propuesta por WhatsApp
                 </span>
+              </div>
+
+              <div className="mt-6 md:mt-8 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2 text-[10px] md:text-xs font-sans font-bold uppercase tracking-[0.18em] text-[#F2F0EB]/85">
+                  <MapPin className="w-4 h-4 text-[#FF5A5F] shrink-0" />
+                  <span>CDMX</span>
+                  <span className="text-[#FF5A5F] font-bold">•</span>
+                  <span>METEPEC</span>
+                  <span className="text-[#FF5A5F] font-bold">•</span>
+                  <span>TOLUCA</span>
+                  <span className="text-[#FF5A5F] font-bold">•</span>
+                  <span>VALLE DE BRAVO</span>
+                </div>
+                <p className="text-[11px] text-[#F2F0EB]/60 max-w-lg leading-snug">
+                  Bodas en haciendas y eventos corporativos también en Avándaro, Cuernavaca, Tepoztlán, Malinalco, Ixtapan de la Sal, Querétaro, San Miguel de Allende y Puebla.
+                </p>
               </div>
             </div>
           </div>
@@ -425,39 +426,9 @@ export default async function HomePage() {
         <UpcomingGigs />
       </Suspense>
 
-      {/* 7. COBERTURA SEO LOCAL + FAQ ESTRATÉGICO ANTES DEL CIERRE */}
+      {/* 7. FAQ ESTRATÉGICO ANTES DEL CIERRE */}
       <section className="py-16 md:py-20 bg-[#07080D] border-t border-white/10">
-        <div className="container mx-auto px-4 max-w-5xl space-y-10">
-          <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-6 sm:p-8 space-y-5">
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#FF5A5F]">
-                <MapPin className="w-3.5 h-3.5" /> Cobertura para Bodas y Eventos Corporativos
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-heading font-black text-white uppercase tracking-tight">
-                Música Pop &amp; Rock en Vivo en tus Destinos Favoritos
-              </h2>
-              <p className="text-xs sm:text-sm text-[#F2F0EB]/75 leading-relaxed max-w-3xl">
-                Nuestras sedes base y de mayor frecuencia son <strong>CDMX, Metepec, Toluca y Valle de Bravo</strong> (sin viáticos en zona Toluca/Metepec). También llevamos nuestra producción completa a haciendas, jardines y convenciones en todo el centro del país:
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {SEO_DESTINATIONS.map((dest) => (
-                <Link
-                  key={dest.href}
-                  href={dest.href}
-                  className={
-                    dest.main
-                      ? "px-3.5 py-1.5 rounded-xl bg-[#6F0D2B]/40 border border-[#FF5A5F]/40 text-xs font-bold text-white hover:bg-[#FF5A5F]/20 transition-colors"
-                      : "px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs font-medium text-[#F2F0EB]/80 hover:border-white/30 hover:text-white transition-colors"
-                  }
-                >
-                  {dest.label}
-                </Link>
-              ))}
-            </div>
-          </div>
-
+        <div className="container mx-auto px-4 max-w-5xl">
           <PublicFaqSection compact />
         </div>
       </section>
