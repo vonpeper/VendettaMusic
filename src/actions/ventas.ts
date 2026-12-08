@@ -1505,6 +1505,22 @@ export async function approveAndSendProposalAction(params: ApproveProposalInput)
       }
     }
 
+    // 4.5. Registrar ventana comercial de vigencia (7 días default desde primer envío)
+    const sentNow = new Date()
+    const defaultExpiresAt = new Date(sentNow.getTime() + 7 * 24 * 60 * 60 * 1000)
+    await db.bookingRequest.update({
+      where: { id: booking.id },
+      data: {
+        quoteSentAt: booking.quoteSentAt ?? sentNow,
+        expiresAt:
+          booking.expiresAt && new Date(booking.expiresAt).getTime() > sentNow.getTime()
+            ? booking.expiresAt
+            : defaultExpiresAt,
+        closedAt: null,
+        cancellationReason: null,
+      },
+    })
+
     // 5. Despachar WhatsApp oficial de forma asíncrona (sin bloquear la interfaz)
     const cleanPhone = (booking.clientPhone || booking.client?.whatsapp || "").replace(/\D/g, "")
     revalidateEventRoutes({
@@ -1571,4 +1587,120 @@ export async function approveAndSendProposalAction(params: ApproveProposalInput)
     return { success: false, error: error?.message || "Error al aprobar y enviar la propuesta." }
   }
 }
+
+/**
+ * Extiende la vigencia de la propuesta por +48 horas adicionales
+ * y reinicia la ventana de cierre automático.
+ */
+export async function extendBookingProposalAction(bookingId: string) {
+  try {
+    const { auth } = await import("@/lib/auth")
+    const session = await auth()
+    if (!session || session.user?.role !== "ADMIN") {
+      return { success: false, error: "No autorizado." }
+    }
+    const trimmedId = bookingId?.trim()
+    if (!trimmedId) return { success: false, error: "ID de solicitud no proporcionado." }
+
+    const booking = await db.bookingRequest.findFirst({
+      where: { OR: [{ id: trimmedId }, { shortId: trimmedId.toUpperCase() }] },
+    })
+    if (!booking) return { success: false, error: "Solicitud no encontrada." }
+
+    const now = new Date()
+    const currentExpiry = booking.expiresAt ? new Date(booking.expiresAt) : now
+    const anchor = currentExpiry.getTime() > now.getTime() ? currentExpiry : now
+    const nextExpiresAt = new Date(anchor.getTime() + 48 * 60 * 60 * 1000)
+
+    const wasArchived = ["expirado", "expired", "no_cerrado", "cancelado", "no_interesado"].includes(
+      (booking.status || "").toLowerCase().trim()
+    )
+
+    await db.bookingRequest.update({
+      where: { id: booking.id },
+      data: {
+        expiresAt: nextExpiresAt,
+        quoteSentAt: booking.quoteSentAt ?? now,
+        followUpCount: 1,
+        lastFollowUpAt: now,
+        ...(wasArchived
+          ? {
+              status: "propuesta_enviada",
+              closedAt: null,
+              cancellationReason: null,
+            }
+          : {}),
+      },
+    })
+
+    revalidateEventRoutes({
+      bookingId: booking.id,
+      shortId: booking.shortId,
+      eventId: booking.eventId,
+    })
+
+    return {
+      success: true,
+      expiresAt: nextExpiresAt.toISOString(),
+      message: "Prórroga de +48h aplicada correctamente.",
+    }
+  } catch (error: any) {
+    console.error("Error in extendBookingProposalAction:", error)
+    return { success: false, error: error?.message || "No se pudo otorgar la prórroga." }
+  }
+}
+
+/**
+ * Marca el folio como 'no_cerrado' y lo envía inmediatamente a la pestaña Archivo.
+ */
+export async function markBookingNotClosedAction(bookingId: string, reason?: string) {
+  try {
+    const { auth } = await import("@/lib/auth")
+    const session = await auth()
+    if (!session || session.user?.role !== "ADMIN") {
+      return { success: false, error: "No autorizado." }
+    }
+    const trimmedId = bookingId?.trim()
+    if (!trimmedId) return { success: false, error: "ID de solicitud no proporcionado." }
+
+    const booking = await db.bookingRequest.findFirst({
+      where: { OR: [{ id: trimmedId }, { shortId: trimmedId.toUpperCase() }] },
+    })
+    if (!booking) return { success: false, error: "Solicitud no encontrada." }
+
+    const now = new Date()
+    await db.bookingRequest.update({
+      where: { id: booking.id },
+      data: {
+        status: "no_cerrado",
+        closedAt: now,
+        cancellationReason: reason?.trim() || "Marcado como No Cerrado desde Mesa de Control",
+      },
+    })
+
+    if (booking.sourceInquiryId) {
+      await db.contactInquiry
+        .updateMany({
+          where: { id: booking.sourceInquiryId },
+          data: { status: "no_cerrado" },
+        })
+        .catch(() => {})
+    }
+
+    revalidateEventRoutes({
+      bookingId: booking.id,
+      shortId: booking.shortId,
+      eventId: booking.eventId,
+    })
+
+    return {
+      success: true,
+      message: "Folio movido a Archivo (No Cerrado).",
+    }
+  } catch (error: any) {
+    console.error("Error in markBookingNotClosedAction:", error)
+    return { success: false, error: error?.message || "No se pudo marcar como No Cerrado." }
+  }
+}
+
 

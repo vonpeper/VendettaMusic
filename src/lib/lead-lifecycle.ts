@@ -80,11 +80,13 @@ export async function autoExpireInactiveLeads(db: any = defaultDb): Promise<Lead
 
   // -------------------------------------------------------------
   // PASO B: Superada vigencia comercial (7 días sin anticipo)
+  // Nota: las propuestas 'cotizado' / 'propuesta_enviada' son gestionadas por runQuoteFollowUpLifecycle (respetando prórrogas expiresAt).
   // -------------------------------------------------------------
   const inactiveBookings = await db.bookingRequest.findMany({
     where: {
       createdAt: { lt: sevenDaysAgo },
-      status: { in: ["pendiente", "requiere_llamada", "pending", "cotizado"] },
+      status: { in: ["pendiente", "requiere_llamada", "pending"] },
+      OR: [{ expiresAt: null }, { expiresAt: { lt: now } }],
       eventId: null,
       paymentStatus: { not: "paid" }
     },

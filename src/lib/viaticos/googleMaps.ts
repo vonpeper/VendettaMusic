@@ -2,6 +2,13 @@
 import { VEHICLE_PROFILES } from "@/lib/vehicles";
 import { db } from "@/lib/db";
 import { roundTo100, roundTo500, isLocalCity } from "@/lib/viaticos";
+export {
+  getMapsStatus,
+  getPinRequestWhatsAppUrl,
+  isValidGoogleMapsUrl,
+  type MapsTrafficStatus,
+  type MapsStatusResult,
+} from "./maps-status";
 
 export { roundTo100, roundTo500 };
 

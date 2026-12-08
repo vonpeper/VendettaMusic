@@ -465,6 +465,9 @@ model BookingRequest {
   clientProvidesContract Boolean           @default(false)
   source                String            @default("web")
   followUpCount         Int               @default(0)
+  quoteSentAt           DateTime?
+  expiresAt             DateTime?
+  lastFollowUpAt        DateTime?
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @default(now()) @updatedAt
   bandHours             Int?              @default(0)

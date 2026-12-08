@@ -7,8 +7,10 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
 import { Calendar, CheckCircle2, XCircle, Clock, Info, Filter, Loader2, MapPin, Package, Users } from "lucide-react"
 import { NotifyEventButton, EditEventoButton, DeleteEventoButton } from "./EventActions"
-import { formatDateMX } from "@/lib/utils"
+import { formatDateMX, cn } from "@/lib/utils"
 import Link from "next/link"
+import { MapsStatusBadge } from "./MapsStatusBadge"
+import { getMapsStatus } from "@/lib/viaticos/maps-status"
 
 import {
   DropdownMenu,
@@ -32,9 +34,20 @@ const DRESS_LABELS: Record<string, string> = {
 export function MasterEventsTable({ events, clients, locations, packages, staff, allMusicians = [] }: any) {
   const [activeTab, setActiveTab] = useState("todos")
   const [showCurrentMonth, setShowCurrentMonth] = useState(false)
+  const [onlyMissingMaps, setOnlyMissingMaps] = useState(false)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const router = useRouter()
   const now = new Date()
+
+  const resolveEventMaps = (evt: any) =>
+    evt?.mapsLink || evt?.location?.mapsLink || evt?.bookingRequest?.mapsLink || null
+
+  const missingMapsCount = (events || []).filter((evt: any) => {
+    if (!evt) return false
+    const normStatus = evt.status === "scheduled" ? "agendado" : evt.status
+    if (normStatus === "cancelado") return false
+    return getMapsStatus(resolveEventMaps(evt), evt.location?.lat, evt.location?.lng).status !== "verified"
+  }).length
 
   const filteredEvents = (events || []).filter((evt: any) => {
     if (!evt) return false
@@ -50,6 +63,11 @@ export function MasterEventsTable({ events, clients, locations, packages, staff,
       const isCurrentMonth = eventDate.getUTCMonth() === now.getMonth() && 
                             eventDate.getUTCFullYear() === now.getFullYear()
       if (!isCurrentMonth) return false
+    }
+
+    if (onlyMissingMaps) {
+      const st = getMapsStatus(resolveEventMaps(evt), evt.location?.lat, evt.location?.lng).status
+      if (st === "verified") return false
     }
     
     return true
@@ -92,16 +110,33 @@ export function MasterEventsTable({ events, clients, locations, packages, staff,
           </TabsList>
         </Tabs>
 
-        <Button 
-          variant={showCurrentMonth ? "default" : "outline"}
-          onClick={() => setShowCurrentMonth(!showCurrentMonth)}
-          className={`w-full md:w-auto gap-2 h-12 md:h-11 px-6 rounded-xl font-bold transition-all mt-2 md:mt-0 ${
-            showCurrentMonth ? "bg-blue-600 text-white shadow-lg shadow-blue-600/20" : "border-border/40 text-muted-foreground"
-          }`}
-        >
-          <Calendar className="w-5 h-5 md:w-4 md:h-4" />
-          {showCurrentMonth ? "Viendo Mes Actual" : "Filtrar por Mes Actual"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto mt-2 md:mt-0">
+          <Button
+            type="button"
+            variant={onlyMissingMaps ? "default" : "outline"}
+            onClick={() => setOnlyMissingMaps((v) => !v)}
+            className={cn(
+              "gap-2 h-11 px-4 rounded-xl font-bold text-xs transition-all",
+              onlyMissingMaps
+                ? "bg-amber-600 hover:bg-amber-700 text-white shadow-lg shadow-amber-600/20"
+                : "border-border/40 text-muted-foreground"
+            )}
+          >
+            <MapPin className="w-4 h-4 shrink-0" />
+            <span>Sin Maps</span>
+            <span className="font-mono text-[11px] opacity-85">({missingMapsCount})</span>
+          </Button>
+          <Button
+            variant={showCurrentMonth ? "default" : "outline"}
+            onClick={() => setShowCurrentMonth(!showCurrentMonth)}
+            className={`flex-1 md:flex-none gap-2 h-11 px-5 rounded-xl font-bold text-xs transition-all ${
+              showCurrentMonth ? "bg-blue-600 text-white shadow-lg shadow-blue-600/20" : "border-border/40 text-muted-foreground"
+            }`}
+          >
+            <Calendar className="w-4 h-4" />
+            {showCurrentMonth ? "Viendo Mes Actual" : "Filtrar por Mes Actual"}
+          </Button>
+        </div>
       </div>
 
       <div className="border border-border/40 rounded-xl bg-card overflow-hidden shadow-sm">
@@ -158,13 +193,21 @@ export function MasterEventsTable({ events, clients, locations, packages, staff,
                                 <span className="truncate">{evt.customName || evt.client?.user?.name || "Sin nombre"}</span>
                               )}
                             </div>
-                            <div className="mt-2 space-y-1">
-                              {evt.location && (
-                                <div className="text-sm text-muted-foreground flex items-center gap-1.5 truncate">
-                                  <MapPin className="w-3.5 h-3.5 opacity-50 shrink-0" /> 
-                                  <span className="truncate">{evt.location.name}</span>
-                                </div>
-                              )}
+                            <div className="mt-2 space-y-1.5 min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                {evt.location && (
+                                  <div className="text-sm text-muted-foreground flex items-center gap-1.5 truncate max-w-full">
+                                    <MapPin className="w-3.5 h-3.5 opacity-50 shrink-0" />
+                                    <span className="truncate">{evt.location.name}</span>
+                                  </div>
+                                )}
+                                <MapsStatusBadge
+                                  mapsLink={resolveEventMaps(evt)}
+                                  lat={evt.location?.lat}
+                                  lng={evt.location?.lng}
+                                  compact
+                                />
+                              </div>
                               {evt.package && (
                                 <div className="text-xs text-blue-600 font-bold uppercase flex items-center gap-1.5 truncate">
                                   <Package className="w-3.5 h-3.5 opacity-70 shrink-0" /> 
@@ -283,12 +326,20 @@ export function MasterEventsTable({ events, clients, locations, packages, staff,
                         )}
                       </div>
 
-                      <div className="mt-2 space-y-1">
-                        {evt.location && (
-                          <div className="text-xs text-muted-foreground flex items-center gap-1.5 font-medium">
-                            <span className="opacity-60">📍</span> {evt.location.name}
-                          </div>
-                        )}
+                      <div className="mt-2 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {evt.location && (
+                            <div className="text-xs text-muted-foreground flex items-center gap-1.5 font-medium">
+                              <span className="opacity-60">📍</span> {evt.location.name}
+                            </div>
+                          )}
+                          <MapsStatusBadge
+                            mapsLink={resolveEventMaps(evt)}
+                            lat={evt.location?.lat}
+                            lng={evt.location?.lng}
+                            compact
+                          />
+                        </div>
                         {evt.package && (
                           <div className="text-[10px] text-blue-600 font-black uppercase tracking-wider flex items-center gap-1.5">
                             <span className="opacity-60 text-xs">📦</span> {evt.package.name}

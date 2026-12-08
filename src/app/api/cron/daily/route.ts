@@ -7,6 +7,7 @@ import { getAppUrl } from "@/lib/url"
 
 import { autoCompleteConcludedEvents } from "@/lib/events-automation"
 import { autoExpireInactiveLeads } from "@/lib/lead-lifecycle"
+import { runQuoteFollowUpLifecycle } from "@/lib/quote-followup"
 
 export const dynamic = "force-dynamic"
 
@@ -42,6 +43,9 @@ async function handleCron(request: Request) {
       weekendReminders: 0,
       postEventThanks: 0,
       autoCompletedEvents: 0,
+      quoteTouch1Sent: 0,
+      quoteTouch2Sent: 0,
+      quoteAutoClosed: 0,
       expiredPastDateLeads: 0,
       expiredInactivityLeads: 0,
       errors: [] as string[]
@@ -573,6 +577,19 @@ async function handleCron(request: Request) {
       results.autoCompletedEvents = count
     } catch (err: any) {
       results.errors.push(`Error in autoCompleteConcludedEvents: ${err.message}`)
+    }
+
+    // 3.65. Estrategia Automática de Seguimiento, Prórrogas y Cierre de Cotizaciones (48h / Día 5 / Día 7)
+    try {
+      const qRes = await runQuoteFollowUpLifecycle(db, now)
+      results.quoteTouch1Sent = qRes.touch1Sent
+      results.quoteTouch2Sent = qRes.touch2Sent
+      results.quoteAutoClosed = qRes.autoClosed
+      if (qRes.errors.length > 0) {
+        results.errors.push(...qRes.errors)
+      }
+    } catch (err: any) {
+      results.errors.push(`Error in runQuoteFollowUpLifecycle: ${err.message}`)
     }
 
     // 3.7. Depuración Automatizada de Leads Inactivos y No Confirmados (Vigencia 7 días o fecha pasada)

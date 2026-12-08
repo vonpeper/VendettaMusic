@@ -274,6 +274,9 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
           city={booking.event?.location?.city || booking.city || ""}
           state={booking.event?.location?.state || booking.state || "Estado de México"}
           mapsLink={booking.mapsLink || booking.event?.mapsLink || booking.event?.location?.mapsLink}
+          expiresAt={booking.expiresAt}
+          quoteSentAt={booking.quoteSentAt}
+          followUpCount={booking.followUpCount}
           clientProvidesContract={Boolean(booking.clientProvidesContract)}
           durationHours={dynamicHours}
         />

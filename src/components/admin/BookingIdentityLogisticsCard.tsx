@@ -21,11 +21,19 @@ import {
   MessageCircle,
   FileText,
   User,
-  Copy
+  Copy,
+  Clock4,
+  ArchiveX
 } from "lucide-react"
 import { formatDateMX, cn } from "@/lib/utils"
 import { getValidWhatsappPhone, toWaLink } from "@/lib/phone"
-import { updateBookingIdentityAction } from "@/actions/ventas"
+import {
+  updateBookingIdentityAction,
+  extendBookingProposalAction,
+  markBookingNotClosedAction,
+} from "@/actions/ventas"
+import { MapsStatusBadge } from "./MapsStatusBadge"
+import { getMapsStatus, getPinRequestWhatsAppUrl } from "@/lib/viaticos/maps-status"
 import { toast } from "sonner"
 import Link from "next/link"
 
@@ -45,6 +53,11 @@ interface BookingIdentityLogisticsCardProps {
   city: string
   state: string
   mapsLink?: string | null
+  lat?: number | null
+  lng?: number | null
+  expiresAt?: Date | string | null
+  quoteSentAt?: Date | string | null
+  followUpCount?: number
   clientProvidesContract?: boolean
   durationHours: number
 }
@@ -66,7 +79,7 @@ function getStageMeta(status?: string | null): {
       badgeClass: "bg-cyan-500/15 text-cyan-700 dark:text-cyan-400 border-cyan-500/30",
     }
   }
-  if (["cancelado", "expirado", "expired", "no_interesado"].includes(s)) {
+  if (["cancelado", "expirado", "expired", "no_interesado", "no_cerrado"].includes(s)) {
     return {
       label: "Archivo",
       badgeClass: "bg-zinc-500/15 text-zinc-600 dark:text-zinc-400 border-zinc-500/30",
@@ -75,6 +88,49 @@ function getStageMeta(status?: string | null): {
   return {
     label: "Por Cotizar",
     badgeClass: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30",
+  }
+}
+
+function resolveExpiryLabel(
+  expiresAt?: Date | string | null,
+  quoteSentAt?: Date | string | null,
+  stageLabel?: string
+): { text: string; toneClass: string; isExpired: boolean } | null {
+  if (stageLabel === "Confirmado") return null
+  const anchor = expiresAt
+    ? new Date(expiresAt)
+    : quoteSentAt
+      ? new Date(new Date(quoteSentAt).getTime() + 7 * 24 * 60 * 60 * 1000)
+      : null
+  if (!anchor || isNaN(anchor.getTime())) return null
+
+  const diffMs = anchor.getTime() - Date.now()
+  if (diffMs <= 0) {
+    const expiredHours = Math.max(1, Math.round(Math.abs(diffMs) / (1000 * 60 * 60)))
+    const text = expiredHours >= 24 ? `Vencida (${Math.round(expiredHours / 24)}d)` : `Vencida (${expiredHours}h)`
+    return {
+      text,
+      toneClass: "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30",
+      isExpired: true,
+    }
+  }
+
+  const diffHours = diffMs / (1000 * 60 * 60)
+  if (diffHours < 24) {
+    return {
+      text: `Vence en ${Math.max(1, Math.ceil(diffHours))}h`,
+      toneClass: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30",
+      isExpired: false,
+    }
+  }
+  const diffDays = Math.ceil(diffHours / 24)
+  return {
+    text: `Vence en ${diffDays} ${diffDays === 1 ? "día" : "días"}`,
+    toneClass:
+      diffDays <= 2
+        ? "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30"
+        : "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30",
+    isExpired: false,
   }
 }
 
@@ -100,12 +156,19 @@ export function BookingIdentityLogisticsCard({
   city,
   state,
   mapsLink,
+  lat,
+  lng,
+  expiresAt,
+  quoteSentAt,
+  followUpCount = 0,
   clientProvidesContract = false,
   durationHours,
 }: BookingIdentityLogisticsCardProps) {
   const router = useRouter()
   const [isEditing, setIsEditing] = useState(false)
   const [isPending, startTransition] = useTransition()
+  const [lifecycleLoading, setLifecycleLoading] = useState<"extend" | "close" | null>(null)
+  const [confirmNotClosed, setConfirmNotClosed] = useState(false)
   const [copiedLink, setCopiedLink] = useState(false)
 
   const [form, setForm] = useState({
@@ -126,7 +189,47 @@ export function BookingIdentityLogisticsCard({
   const stage = getStageMeta(status)
   const validPhone = getValidWhatsappPhone(form.clientPhone) || form.clientPhone
   const waHref = toWaLink(form.clientPhone) || (form.clientPhone.replace(/\D/g, "").length >= 10 ? `https://wa.me/52${form.clientPhone.replace(/\D/g, "").slice(-10)}` : null)
+  const mapsStatus = getMapsStatus(form.mapsLink, lat, lng)
+  const pinRequestWaUrl = getPinRequestWhatsAppUrl(form.clientPhone, form.clientName, shortId)
+  const expiryMeta = resolveExpiryLabel(expiresAt, quoteSentAt, stage.label)
   const proposalUrl = `https://vendetta.mx/propuesta/${shortId}`
+
+  const handleExtend48h = async () => {
+    setLifecycleLoading("extend")
+    try {
+      const res = await extendBookingProposalAction(bookingId)
+      if (res.success) {
+        toast.success("⏳ Prórroga (+48h) aplicada", {
+          description: "Vigencia extendida y ventana de cierre automático reiniciada.",
+        })
+        router.refresh()
+      } else {
+        toast.error(res.error || "No se pudo otorgar la prórroga")
+      }
+    } catch {
+      toast.error("Error de red")
+    } finally {
+      setLifecycleLoading(null)
+    }
+  }
+
+  const handleMarkNotClosed = async () => {
+    setLifecycleLoading("close")
+    try {
+      const res = await markBookingNotClosedAction(bookingId)
+      if (res.success) {
+        toast.success("Folio movido a Archivo (No Cerrado)")
+        setConfirmNotClosed(false)
+        router.refresh()
+      } else {
+        toast.error(res.error || "No se pudo cerrar el folio")
+      }
+    } catch {
+      toast.error("Error de red")
+    } finally {
+      setLifecycleLoading(null)
+    }
+  }
 
   const effectiveMapsUrl = (() => {
     const ml = form.mapsLink?.trim()
@@ -195,6 +298,17 @@ export function BookingIdentityLogisticsCard({
                 <Badge variant="outline" className={cn("text-[10px] font-black uppercase tracking-wider shrink-0", stage.badgeClass)}>
                   {stage.label}
                 </Badge>
+                {expiryMeta && (
+                  <Badge variant="outline" className={cn("text-[10px] font-bold shrink-0", expiryMeta.toneClass)}>
+                    <Clock4 className="w-3 h-3 mr-1 shrink-0" />
+                    {expiryMeta.text}
+                  </Badge>
+                )}
+                {followUpCount > 0 && stage.label !== "Confirmado" && (
+                  <span className="text-[10px] font-mono text-muted-foreground px-1.5 py-0.5 rounded bg-muted border border-border/50">
+                    Toque {Math.min(followUpCount, 2)}/2
+                  </span>
+                )}
               </div>
               <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight truncate mt-1">
                 {form.clientName}
@@ -446,30 +560,112 @@ export function BookingIdentityLogisticsCard({
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-muted/30 border border-border/50 space-y-1 min-w-0 sm:col-span-2">
-              <div className="flex items-center justify-between gap-2">
+            <div className="p-3 rounded-xl bg-muted/30 border border-border/50 space-y-1.5 min-w-0 sm:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">
                   <MapPin className="w-3 h-3 text-amber-500 shrink-0" /> Recinto &amp; Ubicación
                 </span>
-                {effectiveMapsUrl && (
-                  <a
-                    href={effectiveMapsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline shrink-0"
-                  >
-                    <ExternalLink className="w-3 h-3" /> Maps
-                  </a>
-                )}
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <MapsStatusBadge mapsLink={form.mapsLink} lat={lat} lng={lng} />
+                  {effectiveMapsUrl && (
+                    <a
+                      href={effectiveMapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline shrink-0"
+                    >
+                      <ExternalLink className="w-3 h-3" /> Maps
+                    </a>
+                  )}
+                </div>
               </div>
               <div className="font-bold text-foreground truncate">
                 {form.address || "Recinto por definir"}
               </div>
-              <div className="text-[11px] text-muted-foreground truncate">
-                {[form.city, form.state].filter(Boolean).join(", ") || "Por definir"}
-                {form.guestCount ? ` · ${form.guestCount} pax` : ""}
-                {form.venueType ? ` · ${form.venueType}` : ""}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] text-muted-foreground truncate">
+                  {[form.city, form.state].filter(Boolean).join(", ") || "Por definir"}
+                  {form.guestCount ? ` · ${form.guestCount} pax` : ""}
+                  {form.venueType ? ` · ${form.venueType}` : ""}
+                </div>
+                {mapsStatus.status !== "verified" && pinRequestWaUrl && (
+                  <a
+                    href={pinRequestWaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-bold hover:bg-amber-500/25 transition-colors shrink-0"
+                  >
+                    <MessageCircle className="w-3 h-3 shrink-0" />
+                    Pedir Pin por WhatsApp
+                  </a>
+                )}
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Controles rápidos de Prórroga (+48h) y No Cerrado */}
+        {!isEditing && stage.label !== "Confirmado" && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/50 min-w-0">
+            <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 min-w-0">
+              <Clock4 className="w-3.5 h-3.5 shrink-0 text-primary" />
+              <span className="truncate">
+                {expiryMeta ? `Vigencia actual: ${expiryMeta.text}` : "Ventana comercial estándar (7 días al enviar propuesta)"}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={lifecycleLoading !== null}
+                onClick={handleExtend48h}
+                className="h-8 px-3 rounded-xl text-xs font-bold gap-1.5 border-blue-500/30 text-blue-600 dark:text-blue-400 hover:bg-blue-500/10"
+              >
+                {lifecycleLoading === "extend" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Clock4 className="w-3.5 h-3.5" />}
+                Dar Prórroga (+48h)
+              </Button>
+
+              {stage.label !== "Archivo" && !confirmNotClosed && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={lifecycleLoading !== null}
+                  onClick={() => setConfirmNotClosed(true)}
+                  className="h-8 px-3 rounded-xl text-xs font-bold gap-1.5 border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/10"
+                >
+                  <ArchiveX className="w-3.5 h-3.5" />
+                  No Cerrado
+                </Button>
+              )}
+
+              {stage.label !== "Archivo" && confirmNotClosed && (
+                <div className="inline-flex items-center gap-1.5 bg-red-500/10 border border-red-500/30 px-2 py-1 rounded-xl">
+                  <span className="text-[11px] font-bold text-red-600 dark:text-red-400">¿Archivar?</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="destructive"
+                    disabled={lifecycleLoading !== null}
+                    onClick={handleMarkNotClosed}
+                    className="h-6 px-2.5 text-[11px] font-bold rounded-lg"
+                  >
+                    {lifecycleLoading === "close" ? <Loader2 className="w-3 h-3 animate-spin" /> : "Confirmar"}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={lifecycleLoading !== null}
+                    onClick={() => setConfirmNotClosed(false)}
+                    className="h-6 px-2 text-[11px] rounded-lg"
+                  >
+                    Cancelar
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         )}

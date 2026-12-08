@@ -73,6 +73,8 @@ import { convertInquiryToBookingAction, updateInquiryStatusAction } from "@/acti
 import { FollowUpButton } from "./FollowUpButton"
 import { ContractStatusSwitcher } from "./ContractStatusSwitcher"
 import { PreConfirmChecklist, PreConfirmData } from "./PreConfirmChecklist"
+import { MapsStatusBadge } from "./MapsStatusBadge"
+import { getMapsStatus } from "@/lib/viaticos/maps-status"
 
 export interface PendingInquiryItem {
   id: string
@@ -142,7 +144,7 @@ export type FunnelTab = "nuevos" | "cotizados" | "confirmados" | "archivo"
 
 const COTIZADOS_STATUSES = ["propuesta_enviada", "cotizado"]
 const CONFIRMADOS_STATUSES = ["agendado", "confirmado", "completado"]
-const ARCHIVO_STATUSES = ["cancelado", "expirado", "expired", "no_interesado"]
+const ARCHIVO_STATUSES = ["cancelado", "expirado", "expired", "no_interesado", "no_cerrado"]
 
 export function getFunnelStage(status?: string | null): FunnelTab {
   const s = (status || "").toLowerCase().trim()
@@ -292,6 +294,7 @@ export function VentasTableClient({
   const [isReactivating, setIsReactivating] = useState(false)
   const [search, setSearch] = useState("")
   const [sourceFilter, setSourceFilter] = useState<"all" | "web" | "manual">("all")
+  const [onlyMissingMaps, setOnlyMissingMaps] = useState(false)
   const [tabFilter, setTabFilter] = useState<FunnelTab>(initialTab)
   const [discardTargetLead, setDiscardTargetLead] = useState<Booking | null>(null)
   const [selectedDiscardReason, setSelectedDiscardReason] = useState<string>("Fuera de presupuesto")
@@ -355,6 +358,8 @@ export function VentasTableClient({
     })
   }, [localItems, search, sourceFilter])
 
+  const resolveBookingMaps = (b: Booking) => b.mapsLink || b.event?.location?.mapsLink || null
+
   const tabCounts = useMemo(() => {
     const counts: Record<FunnelTab, number> = {
       nuevos: 0,
@@ -363,9 +368,17 @@ export function VentasTableClient({
       archivo: 0,
     }
     for (const item of searchAndSourceMatched) {
+      if (onlyMissingMaps && getMapsStatus(resolveBookingMaps(item)).status === "verified") continue
       counts[getFunnelStage(item.status)]++
     }
     return counts
+  }, [searchAndSourceMatched, onlyMissingMaps])
+
+  const missingMapsCount = useMemo(() => {
+    return searchAndSourceMatched.filter(item => {
+      if (getFunnelStage(item.status) === "archivo") return false
+      return getMapsStatus(resolveBookingMaps(item)).status !== "verified"
+    }).length
   }, [searchAndSourceMatched])
 
   const matchedInquiries = useMemo(() => {
@@ -426,6 +439,7 @@ export function VentasTableClient({
   const filtered = useMemo(() => {
     return searchAndSourceMatched
       .filter(b => getFunnelStage(b.status) === tabFilter)
+      .filter(b => !onlyMissingMaps || getMapsStatus(resolveBookingMaps(b)).status !== "verified")
       .sort((a, b) => {
         let cmp = 0
         if (sortKey === "fecha") cmp = new Date(a.requestedDate).getTime() - new Date(b.requestedDate).getTime()
@@ -434,7 +448,7 @@ export function VentasTableClient({
         else if (sortKey === "estado") cmp = a.status.localeCompare(b.status)
         return sortDir === "asc" ? cmp : -cmp
       })
-  }, [searchAndSourceMatched, tabFilter, sortKey, sortDir])
+  }, [searchAndSourceMatched, tabFilter, onlyMissingMaps, sortKey, sortDir])
 
   const SortIcon = ({ col }: { col: SortKey }) => {
     if (sortKey !== col) return <ChevronsUpDown className="w-3 h-3 ml-1 opacity-40" />
@@ -634,6 +648,23 @@ export function VentasTableClient({
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              setOnlyMissingMaps(v => !v)
+              setSelectedIds(new Set())
+            }}
+            className={cn(
+              "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors",
+              onlyMissingMaps
+                ? "bg-amber-600 text-white border-amber-500"
+                : "bg-card border-border/40 text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <MapPin className="w-3.5 h-3.5" />
+            <span>Sin Maps</span>
+            <span className="font-mono text-[10px] opacity-85">({missingMapsCount})</span>
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -873,12 +904,13 @@ export function VentasTableClient({
                           {reserva.clientName}
                         </div>
                       )}
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground min-w-0">
                       <span className="font-mono truncate">{cleanPhone || "Sin WhatsApp"}</span>
                       <span className="flex items-center gap-1 min-w-0 truncate">
                         <MapPin className="w-3 h-3 text-amber-500 shrink-0" />
                         <span className="truncate">{locationLabel}</span>
                       </span>
+                      <MapsStatusBadge mapsLink={resolveBookingMaps(reserva)} compact />
                     </div>
                   </div>
 
@@ -1149,6 +1181,9 @@ export function VentasTableClient({
                         <div className="text-[11px] text-muted-foreground flex items-center gap-1 truncate mt-0.5">
                           <MapPin className="w-3 h-3 text-amber-500 shrink-0" />
                           <span className="truncate">{locationLabel}</span>
+                        </div>
+                        <div className="mt-1">
+                          <MapsStatusBadge mapsLink={resolveBookingMaps(reserva)} compact />
                         </div>
                       </td>
                       <td className="px-4 py-3.5 font-mono">
