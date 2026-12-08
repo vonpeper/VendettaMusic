@@ -210,7 +210,7 @@ export async function SchemaMarkup() {
         "serviceType": "Private Party & Birthday Live Band",
         "provider": { "@id": "https://vendetta.mx/#organization" },
         "description": "Concierto real en vivo para fiestas de 30, 40 y 50 años o aniversarios privados. Show de pop rock en vivo en inglés y español con sonido de festival y voces estelares.",
-        "areaServed": ["CDMX", "Metepec", "Toluca", "Valle de Bravo", "Avándaro", "Cuernavaca", "Tepoztlán", "Malinalco", "Ixtapan de la Sal", "Querétaro", "San Miguel de Allende", "Puebla"]
+        "areaServed": ["CDMX", "Metepec", "Toluca", "Valle de Bravo", "Avándaro", "Cuernavaca", "Tepoztlán", "Malinalco", "Ixtapan de la Sal", "Querétaro", "San Miguel de Allende"]
       },
       {
         "@type": "Service",
@@ -219,7 +219,7 @@ export async function SchemaMarkup() {
         "serviceType": "Live Music Happening",
         "provider": { "@id": "https://vendetta.mx/#organization" },
         "description": "Intervención cumbre de 2 a 4 horas continuas de adrenalina e instrumentación 100% en vivo.",
-        "areaServed": ["CDMX", "Metepec", "Toluca", "Valle de Bravo", "Avándaro", "Cuernavaca", "Tepoztlán", "Malinalco", "Ixtapan de la Sal", "Querétaro", "San Miguel de Allende", "Puebla"]
+        "areaServed": ["CDMX", "Metepec", "Toluca", "Valle de Bravo", "Avándaro", "Cuernavaca", "Tepoztlán", "Malinalco", "Ixtapan de la Sal", "Querétaro", "San Miguel de Allende"]
       }
     ]
   }

@@ -149,7 +149,7 @@ export default async function CotizarPage({ searchParams }: CotizarPageProps) {
           <p className="mt-2.5 text-[11px] text-gray-400 flex items-center justify-center gap-1.5 flex-wrap">
             <MapPin className="w-3.5 h-3.5 text-primary shrink-0" />
             <span>
-              Sedes principales: <strong className="text-gray-200">CDMX, Metepec, Toluca y Valle de Bravo</strong> · Destinos: Cuernavaca, Tepoztlán, Malinalco, Ixtapan de la Sal, Querétaro, San Miguel de Allende y Puebla.
+              Sedes principales: <strong className="text-gray-200">CDMX, Metepec, Toluca y Valle de Bravo</strong> · Destinos: Cuernavaca, Tepoztlán, Malinalco, Ixtapan de la Sal, Querétaro y San Miguel de Allende.
             </span>
           </p>
         </div>

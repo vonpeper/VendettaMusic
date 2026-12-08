@@ -106,15 +106,6 @@ const LOCATIONS: Record<string, any> = {
     description: "Show de concierto en inglés y español para bodas destino en haciendas y eventos corporativos en San Miguel de Allende.",
     heroImage: "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?q=80&w=2070&auto=format&fit=crop",
   },
-  "puebla": {
-    name: "Puebla",
-    fullName: "Puebla, Cholula y Atlixco",
-    estado: "Puebla",
-    municipio: "Puebla",
-    title: "Banda Pop & Rock en Vivo en Puebla | Bodas y Eventos Corporativos | Vendetta",
-    description: "Música 100% en vivo para bodas en haciendas de Atlixco/Cholula y galas corporativas en Puebla.",
-    heroImage: "https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?w=1600&auto=format&fit=crop",
-  }
 }
 
 export function generateStaticParams() {

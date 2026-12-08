@@ -191,8 +191,6 @@ export async function PublicFooter() {
             <Link href="/musica-para-eventos/queretaro" className="hover:text-[#FF5A5F] transition-colors">Viñedos en Querétaro</Link>
             <span className="text-white/20">•</span>
             <Link href="/musica-para-eventos/san-miguel-de-allende" className="hover:text-[#FF5A5F] transition-colors">Bodas Destino San Miguel de Allende</Link>
-            <span className="text-white/20">•</span>
-            <Link href="/musica-para-eventos/puebla" className="hover:text-[#FF5A5F] transition-colors">Eventos y Bodas en Puebla</Link>
           </div>
         </div>
 

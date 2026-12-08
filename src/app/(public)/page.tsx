@@ -281,7 +281,7 @@ export default async function HomePage() {
                   <span>VALLE DE BRAVO</span>
                 </div>
                 <p className="text-[11px] text-[#F2F0EB]/60 max-w-lg leading-snug">
-                  Bodas en haciendas y eventos corporativos también en Avándaro, Cuernavaca, Tepoztlán, Malinalco, Ixtapan de la Sal, Querétaro, San Miguel de Allende y Puebla.
+                  Bodas en haciendas y eventos corporativos también en Avándaro, Cuernavaca, Tepoztlán, Malinalco, Ixtapan de la Sal, Querétaro y San Miguel de Allende.
                 </p>
               </div>
             </div>
