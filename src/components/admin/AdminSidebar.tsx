@@ -17,6 +17,7 @@ import {
   Wallet,
   XCircle,
   Menu,
+  MessageSquare,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -44,11 +45,12 @@ interface AdminSidebarProps {
     role?: string | null
   }
   pendingLeads?: number
+  pendingReviews?: number
 }
 
 const STORAGE_KEY = "admin_sidebar_expanded_v4"
 
-export function AdminSidebar({ user, pendingLeads = 0 }: AdminSidebarProps) {
+export function AdminSidebar({ user, pendingLeads = 0, pendingReviews = 0 }: AdminSidebarProps) {
   const pathname = usePathname()
   const isAdmin = user.role === "ADMIN"
 
@@ -144,7 +146,15 @@ export function AdminSidebar({ user, pendingLeads = 0 }: AdminSidebarProps) {
           href: "/admin/paquetes",
           icon: ShoppingBag,
           adminOnly: true,
-          matchPrefixes: ["/admin/proveedores", "/admin/media", "/admin/testimoniales"],
+          matchPrefixes: ["/admin/proveedores", "/admin/media"],
+        },
+        {
+          name: "Testimoniales",
+          href: "/admin/testimoniales",
+          icon: MessageSquare,
+          adminOnly: true,
+          badgeCount: pendingReviews,
+          badgeVariant: "warning",
         },
         {
           name: "Ajustes & Plantillas",

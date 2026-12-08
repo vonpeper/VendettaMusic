@@ -99,7 +99,9 @@ function ReviewCard({ review, loading, onApprove, onReject, onDelete }: any) {
             <Star key={i} className={`w-3 h-3 ${i < review.stars ? "fill-amber-500 text-amber-500" : "text-muted-foreground"}`} />
           ))}
         </div>
-        <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className={`flex gap-2 transition-opacity ${
+          review.status === "pending" ? "opacity-100" : "opacity-100 md:opacity-0 md:group-hover:opacity-100"
+        }`}>
           {onApprove && (
             <button 
               disabled={loading}

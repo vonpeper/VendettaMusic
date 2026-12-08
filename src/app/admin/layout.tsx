@@ -18,7 +18,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     redirect("/")
   }
 
-  const [pendingBookingsCount, orphanInquiriesCount] = await Promise.all([
+  const [pendingBookingsCount, orphanInquiriesCount, pendingReviewsCount] = await Promise.all([
     db.bookingRequest.count({
       where: {
         status: { in: ["requiere_llamada", "pendiente", "pending", "pendiente_aprobacion"] }
@@ -29,6 +29,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         convertedBooking: null,
         status: { notIn: ["discarded", "closed"] }
       }
+    }).catch(() => 0),
+    db.review.count({
+      where: { status: "pending" }
     }).catch(() => 0)
   ])
 
@@ -42,6 +45,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <AdminSidebar 
         user={{ name: session.user?.name, role: session.user?.role }} 
         pendingLeads={pendingLeads}
+        pendingReviews={pendingReviewsCount || 0}
       />
 
       {/* Main Content */}
