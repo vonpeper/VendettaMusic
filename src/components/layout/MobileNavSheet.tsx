@@ -4,7 +4,7 @@ import React from "react"
 import Link from "next/link"
 import Image from "next/image"
 import { Button } from "@/components/ui/button"
-import { Menu, Calendar, Lock, Disc3 } from "lucide-react"
+import { Menu, Calendar } from "lucide-react"
 import {
   Sheet,
   SheetContent,
@@ -13,15 +13,13 @@ import {
   SheetTrigger,
   SheetClose,
 } from "@/components/ui/sheet"
+import { trackGoogleEvent } from "@/components/public/GoogleAnalytics"
 
 export const NAV_LINKS = [
   { href: "/#inicio", label: "Inicio" },
   { href: "/#paquetes", label: "Paquetes" },
-  { href: "/#reproductor", label: "Reproductor", isButton: true },
-  { href: "/#servicios", label: "Show" },
-  { href: "/#nosotros", label: "La Banda" },
+  { href: "/#servicios", label: "El Show" },
   { href: "/#fechas", label: "Fechas" },
-  { href: "/#galeria", label: "Galería" },
   { href: "/#testimonios", label: "Opiniones" },
 ]
 
@@ -74,65 +72,36 @@ export function MobileNavSheet() {
               </SheetHeader>
               <div className="space-y-1">
                 {NAV_LINKS.map((link) => (
-                  <SheetClose 
+                  <SheetClose
                     key={link.label}
                     render={
-                      <Link 
-                        href={link.href} 
+                      <Link
+                        href={link.href}
                         onClick={(e) => handleNavClick(e, link.href)}
-                        className={`flex items-center py-3.5 text-sm font-semibold uppercase tracking-[0.18em] transition-all border-b border-white/5 last:border-none ${
-                          (link as any).isButton 
-                            ? "text-[#20D5E5] hover:text-[#20D5E5]/80 font-bold" 
-                            : "text-[#F2F0EB]/90 hover:text-[#FF5A5F]"
-                        }`}
+                        className="flex items-center py-3.5 text-sm font-semibold uppercase tracking-[0.18em] transition-all border-b border-white/5 last:border-none text-[#F2F0EB]/90 hover:text-[#FF5A5F]"
                       />
                     }
                   >
-                    {(link as any).isButton ? (
-                      <div className="flex items-center justify-between w-full">
-                        <span className="flex items-center gap-2">
-                          <Disc3 className="w-4 h-4 text-[#20D5E5] animate-spin" />
-                          <span>{link.label}</span>
-                        </span>
-                        <span className="text-[9px] font-mono px-2 py-0.5 rounded bg-[#20D5E5]/20 text-[#20D5E5] font-bold border border-[#20D5E5]/30">
-                          EN VIVO
-                        </span>
-                      </div>
-                    ) : (
-                      <span>{link.label}</span>
-                    )}
+                    <span>{link.label}</span>
                   </SheetClose>
                 ))}
               </div>
             </div>
-            
+
             <div className="p-6 mt-auto space-y-3">
-              <SheetClose 
+              <SheetClose
                 render={
-                  <Link 
-                    href="/#reproductor" 
-                    onClick={(e) => handleNavClick(e, "/#reproductor")}
-                    className="block w-full" 
+                  <Link
+                    href="/cotizar"
+                    className="block w-full"
+                    onClick={() => trackGoogleEvent("cta_quote_click", { location: "mobile_nav" })}
                   />
                 }
               >
-                <Button variant="outline" className="w-full py-5 border-[#20D5E5]/40 bg-[#20D5E5]/10 text-[#20D5E5] hover:bg-[#20D5E5]/20 font-semibold text-xs uppercase tracking-widest rounded-2xl flex items-center justify-center gap-2">
-                  <Disc3 className="w-4 h-4 animate-spin text-[#20D5E5]" /> Reproductor en Vivo
-                </Button>
-              </SheetClose>
-
-              <SheetClose 
-                render={
-                  <Link href="/cotizar" className="block w-full" />
-                }
-              >
                 <Button variant="default" className="w-full py-6 font-semibold text-xs uppercase tracking-widest rounded-2xl shadow-xl shadow-[#FF5A5F]/20 bg-gradient-to-r from-[#6F0D2B] via-[#A91D4D] to-[#FF5A5F] text-[#F2F0EB] border border-white/20">
-                  <Calendar className="w-4 h-4 mr-2" /> Cotizar mi Evento
+                  <Calendar className="w-4 h-4 mr-2" /> Cotizar Fecha
                 </Button>
               </SheetClose>
-              <Link href="/auth/login" className="flex items-center justify-center gap-2 text-[10px] font-semibold uppercase tracking-[0.3em] text-white/30 hover:text-[#FF5A5F] transition-colors pt-4">
-                <Lock className="w-3 h-3" /> Login Admin
-              </Link>
             </div>
           </div>
         </SheetContent>

@@ -54,7 +54,7 @@ export default function HappeningsCumpleanosPage() {
 
           <p className="text-lg md:text-xl text-gray-300 max-w-2xl mx-auto mb-10 font-normal leading-relaxed">
             ¿Cumples <strong>30, 40 o 50 años</strong> o buscas el momento cumbre para tu fiesta privada? 
-            Olvídate de los sombreros de hule espuma y las pistas pregrabadas. Llevamos la energía y el sonido de un festival a tu jardín, quinta o salón.
+            Olvídate de los sombreros de hule espuma y la música genérica. Llevamos la energía y el sonido de un festival 100% en vivo a tu jardín, quinta o salón.
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full sm:w-auto">
@@ -106,7 +106,7 @@ export default function HappeningsCumpleanosPage() {
               <span className="text-xs font-mono font-bold text-red-400 uppercase tracking-widest">El Cliché de Siempre</span>
               <h3 className="text-xl font-bold text-white mt-2 mb-4">Banda Tradicional de Eventos</h3>
               <ul className="space-y-3 text-sm text-gray-400">
-                <li className="flex items-start gap-2">❌ Pistas pregrabadas de sintetizador que suenan a karaoke.</li>
+                <li className="flex items-start gap-2">❌ Secuencias de sintetizador genéricas que suenan a karaoke.</li>
                 <li className="flex items-start gap-2">❌ Las mismas dinámicas de globos, sombreros de foami y pausas constantes.</li>
                 <li className="flex items-start gap-2">❌ Bocinas de piso ruidosas que aturden a las mesas cercanas y no dejan platicar.</li>
                 <li className="flex items-start gap-2">❌ Músicos improvisados que leen partituras sin conectar con tus amigos.</li>

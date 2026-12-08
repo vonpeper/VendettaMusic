@@ -1,6 +1,7 @@
 import Image from "next/image"
-import Link from "next/link"
 import { Button } from "@/components/ui/button"
+import { TrackedCtaLink } from "@/components/public/TrackedCtaLink"
+import { PublicFaqSection } from "@/components/public/PublicFaqSection"
 import {
   Check,
   X,
@@ -187,8 +188,8 @@ export function PaquetesSection({ dbPackages }: PaquetesSectionProps) {
           <h2 className="text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-sans font-black tracking-tight uppercase leading-tight mb-4 text-[#F2F0EB] break-words max-w-full">
             Elige tu <span className="text-gradient-encore">Show en Vivo</span>
           </h2>
-          <p className="text-[#F2F0EB]/70 max-w-xl mx-auto text-base md:text-lg font-normal">
-            Producción musical de gira para tu boda o evento. Consulta disponibilidad y cotiza de inmediato.
+          <p className="text-[#F2F0EB]/80 max-w-2xl mx-auto text-base md:text-lg font-normal">
+            Producción musical de gira para bodas, eventos corporativos y fiestas privadas en CDMX, Metepec, Toluca, Valle de Bravo y destinos. Sin viáticos en zona Toluca/Metepec.
           </p>
         </div>
 
@@ -230,11 +231,11 @@ export function PaquetesSection({ dbPackages }: PaquetesSectionProps) {
                   <h3 className={`font-sans font-black text-2xl mb-2 ${style.accentColor}`}>{pkg.name}</h3>
                   <p className="text-sm text-[#F2F0EB]/80 leading-relaxed font-normal">
                     {pkg.name.toLowerCase().includes("essent")
-                      ? "Formato acústico y compacto para eventos íntimos y bodas boutique."
+                      ? "Formato compacto de alto impacto para fiestas privadas, cumpleaños VIP y bodas boutique."
                       : pkg.name.toLowerCase().includes("experience")
-                        ? "Show completo con refuerzo de audio y diseño de iluminación para salones."
+                        ? "Show completo con refuerzo de audio y diseño de iluminación ideal para bodas, haciendas y eventos corporativos."
                         : pkg.name.toLowerCase().includes("festival")
-                          ? "Producción de gran escala con escenario, templete y show concert-grade."
+                          ? "Producción de gran escala con escenario, templete y pantalla LED para convenciones, festivales y grandes bodas."
                           : (pkg.description || "Experiencia musical en vivo para celebraciones inolvidables.")}
                   </p>
                 </div>
@@ -311,18 +312,10 @@ export function PaquetesSection({ dbPackages }: PaquetesSectionProps) {
                     )}
                   </ul>
 
-                  {HARDCODED_FEATURES[pkg.name]?.notIncludes.length > 0 && (
-                    <ul className="mt-3 space-y-1.5">
-                      {HARDCODED_FEATURES[pkg.name].notIncludes.map((item, j) => (
-                        <li key={j} className="flex items-center gap-2.5">
-                          <div className="w-4 h-4 rounded-full bg-white/5 border border-white/15 flex items-center justify-center shrink-0">
-                            <X className="w-2.5 h-2.5 text-white/30" />
-                          </div>
-                          <span className="text-xs text-white/30">{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                  <div className="mt-4 pt-3 border-t border-white/10 text-[11px] text-[#F2F0EB]/70 flex items-center justify-between gap-2">
+                    <span>Incluye Ing. en Audio y Staff</span>
+                    <span className="text-emerald-400 font-bold">Propuesta a medida</span>
+                  </div>
                 </div>
 
                 {isUnavailable ? (
@@ -341,17 +334,29 @@ export function PaquetesSection({ dbPackages }: PaquetesSectionProps) {
                         : "bg-white/10 hover:bg-white/20 text-[#F2F0EB] border border-white/20 hover:border-white/40 hover:scale-[1.01]"
                     }`}
                   >
-                    <Link href={`/cotizar?paquete=${pkgSlug}`}>
+                    <TrackedCtaLink
+                      href={`/cotizar?paquete=${pkgSlug}`}
+                      eventName="package_select"
+                      eventParams={{ package: pkg.name, slug: pkgSlug }}
+                    >
                       <Sparkles className="w-4 h-4 text-white/90 transition-transform duration-300 group-hover:scale-110" />
-                      <span>Cotizar Paquete</span>
+                      <span>
+                        {pkgSlug === "experience"
+                          ? "Elegir Experience"
+                          : pkgSlug === "festival"
+                            ? "Cotizar Festival"
+                            : "Cotizar Essential"}
+                      </span>
                       <ArrowUpRight className="w-4 h-4 opacity-70 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                    </Link>
+                    </TrackedCtaLink>
                   </Button>
                 )}
               </div>
             )
           })}
         </div>
+
+        <PublicFaqSection />
       </div>
     </section>
   )

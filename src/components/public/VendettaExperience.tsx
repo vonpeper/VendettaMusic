@@ -228,7 +228,7 @@ export function VendettaExperience() {
             </div>
           </motion.div>
 
-          {/* Bento Card 4: Cero Pistas Pregrabadas & Bajista Ritmo */}
+          {/* Bento Card 4: Ejecución 100% En Vivo & Bajista Ritmo */}
           <motion.div 
             whileHover={{ y: -4 }}
             className="rounded-3xl p-8 border border-white/20 bg-black/40 backdrop-blur-xl relative overflow-hidden group shadow-xl flex flex-col justify-between"
@@ -261,17 +261,17 @@ export function VendettaExperience() {
               </div>
 
               <div className="text-xs font-mono uppercase tracking-widest text-[#FF5A5F] mb-3 font-semibold">
-                CERO PISTAS PREGRABADAS
+                SONIDO ORGÁNICO DE CONCIERTO
               </div>
 
               <p className="text-[#F2F0EB]/80 text-xs md:text-sm leading-relaxed">
-                Cada riff de guitarra, golpe de batería y nota vocal es ejecutado en tiempo real. La autenticidad que hace vibrar a tus invitados.
+                Cada riff de guitarra, golpe de batería y nota vocal se ejecuta en tiempo real. La autenticidad que hace vibrar a tus invitados.
               </p>
             </div>
 
             <div className="relative z-10 mt-6 pt-4 border-t border-white/10 flex items-center gap-2 text-[11px] font-mono text-emerald-400">
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Sin playback ni mímica</span>
+              <span>Instrumentación real en escenario</span>
             </div>
           </motion.div>
 

@@ -28,8 +28,8 @@ export default function ServiciosPage() {
       href: "/happenings-y-cumpleanos"
     },
     {
-      title: "Happenings & Conciertos en Vivo",
-      description: "El momento cumbre donde la fiesta explota. Intervenciones de 2 a 3 horas continuas sin pistas pregrabadas en CDMX, Toluca, Valle de Bravo, Cuernavaca y Querétaro.",
+      title: "Happenings & Bodas en Vivo",
+      description: "El momento cumbre donde la fiesta explota. Intervenciones de 2 a 4 horas de música 100% en vivo en CDMX, Metepec, Toluca, Valle de Bravo, Cuernavaca, Querétaro y destinos.",
       image: "https://images.unsplash.com/photo-1519741497674-611481863552?q=80&w=1000&auto=format&fit=crop",
       tag: "Show Estelar",
       href: "/musica-para-eventos/cdmx"

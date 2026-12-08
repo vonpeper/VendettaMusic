@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState } from "react"
+import React, { useState, useEffect } from "react"
 import {
   Calendar,
   Clock,
@@ -39,6 +39,7 @@ import dynamic from "next/dynamic"
 import { reportDepositAction } from "@/actions/ventas"
 import { computeEventFinancials } from "@/lib/pricing"
 import { formatDateMX } from "@/lib/utils"
+import { trackGoogleEvent } from "@/components/public/GoogleAnalytics"
 import { toast } from "sonner"
 
 const ContractSigner = dynamic(
@@ -95,6 +96,13 @@ export function PremiumClientQuoteView({
   const [copiedAccount, setCopiedAccount] = useState(false)
   const [paymentRefInput, setPaymentRefInput] = useState("")
   const [isSubmittingDeposit, setIsSubmittingDeposit] = useState(false)
+
+  useEffect(() => {
+    trackGoogleEvent("proposal_view", {
+      short_id: booking.shortId || "",
+      status: booking.status || "",
+    })
+  }, [booking.shortId, booking.status])
 
   const isAgendado = booking.status === "agendado" || booking.status === "confirmado" || booking.status === "completado"
   const isCancelado = booking.status === "cancelado"
@@ -207,6 +215,9 @@ export function PremiumClientQuoteView({
     try {
       const res = await reportDepositAction(booking.id, paymentRefInput.trim())
       if (res.success) {
+        trackGoogleEvent("proposal_deposit_reported", {
+          short_id: booking.shortId || "",
+        })
         toast.success("¡Comprobante reportado con éxito! El equipo de Vendetta validará tu anticipo.")
         window.location.reload()
       } else {

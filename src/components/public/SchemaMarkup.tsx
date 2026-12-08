@@ -210,7 +210,7 @@ export async function SchemaMarkup() {
         "serviceType": "Private Party & Birthday Live Band",
         "provider": { "@id": "https://vendetta.mx/#organization" },
         "description": "Concierto real en vivo para fiestas de 30, 40 y 50 años o aniversarios privados. Show de pop rock en vivo en inglés y español con sonido de festival, metales y voces.",
-        "areaServed": ["Metepec", "Toluca", "Avándaro", "Valle de Bravo", "CDMX", "Cuernavaca", "Querétaro"]
+        "areaServed": ["CDMX", "Metepec", "Toluca", "Valle de Bravo", "Avándaro", "Cuernavaca", "Tepoztlán", "Malinalco", "Ixtapan de la Sal", "Querétaro", "San Miguel de Allende", "Puebla"]
       },
       {
         "@type": "Service",
@@ -218,8 +218,8 @@ export async function SchemaMarkup() {
         "name": "Happening y Show Estelar de Concierto en Vivo",
         "serviceType": "Live Music Happening",
         "provider": { "@id": "https://vendetta.mx/#organization" },
-        "description": "Intervención cumbre de 2 a 3 horas continuas de adrenalina sin pausas ni pistas pregrabadas.",
-        "areaServed": ["Toluca", "Metepec", "CDMX", "Valle de Bravo", "Cuernavaca", "Querétaro"]
+        "description": "Intervención cumbre de 2 a 4 horas continuas de adrenalina e instrumentación 100% en vivo.",
+        "areaServed": ["CDMX", "Metepec", "Toluca", "Valle de Bravo", "Avándaro", "Cuernavaca", "Tepoztlán", "Malinalco", "Ixtapan de la Sal", "Querétaro", "San Miguel de Allende", "Puebla"]
       }
     ]
   }
@@ -234,7 +234,7 @@ export async function SchemaMarkup() {
         "name": "¿Qué distingue el show de Vendetta de otras opciones musicales?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Vendetta es una banda de concierto en vivo con un potente show de pop & rock en inglés y español, sección de metales, dos vocalistas y una producción de audio e iluminación robótica de nivel festival, sin pistas pregrabadas ni clichés de salón."
+          "text": "Vendetta es una banda de concierto en vivo con un potente show de pop & rock en inglés y español, sección de metales, vocalistas estelares y producción de audio e iluminación robótica de nivel festival para bodas, eventos corporativos y fiestas privadas."
         }
       },
       {

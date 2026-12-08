@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "Banda de Pop Rock para Fiestas y Cumpleaños en Metepec | Vendetta",
-    description: "Lleva un concierto de Pop Rock 100% en vivo a tu fiesta privada o cumpleaños en Metepec y Toluca. Cero pistas pregrabadas. ¡Cotiza tu fecha con apartado del 30%!",
+    description: "Lleva un concierto de Pop Rock 100% en vivo a tu fiesta privada o cumpleaños en Metepec y Toluca. Sonido real de festival.",
     url: "https://vendetta.mx/fiestas-privadas-metepec",
     siteName: "Vendetta Live Music",
     locale: "es_MX",
@@ -48,7 +48,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Banda de Pop Rock para Fiestas y Cumpleaños en Metepec | Vendetta",
-    description: "Música 100% en vivo para fiestas caseras, terrazas y cumpleaños en Metepec. Cero pistas. Cero música genérica.",
+    description: "Música 100% en vivo para fiestas caseras, terrazas y cumpleaños en Metepec. Sonido de gira sin clichés.",
     images: ["https://vendetta.mx/images/galeria/vendetta-banda-en-vivo-evento.jpg"],
   },
 }
@@ -92,7 +92,7 @@ const REPERTOIRE_GENRES = [
     bgColor: "bg-purple-500/10",
     borderColor: "border-purple-500/30",
     highlights: ["Línea de bajo sólida", "Batería acústica real", "Pista encendida"],
-    description: "Líneas de bajo con funk demoledor y ritmo bailable ininterrumpido, ejecutado 100% en vivo con batería acústica real sin pistas."
+    description: "Líneas de bajo con funk demoledor y ritmo bailable ininterrumpido, ejecutado 100% en vivo con batería acústica real."
   },
   {
     name: "Himnos Pop Rock 2000's",
@@ -319,7 +319,7 @@ export default function FiestasPrivadasMetepecPage() {
               )
             })}
 
-            {/* Tarjeta Promesa de Valor: Cero Pistas */}
+            {/* Tarjeta Promesa de Valor: 100% En Vivo */}
             <div className="p-7 rounded-3xl bg-gradient-to-br from-[#6F0D2B]/40 via-black to-[#07080D] border-2 border-[#FF5A5F]/50 shadow-2xl flex flex-col justify-between">
               <div>
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-[#FF5A5F]/20 text-[#FF5A5F] mb-4">
@@ -337,7 +337,7 @@ export default function FiestasPrivadasMetepecPage() {
 
               <div className="border-t border-[#FF5A5F]/30 pt-4 mt-4 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-white">
-                  <CheckCircle2 className="w-4 h-4 text-[#25D366] shrink-0" /> Cero pistas pregrabadas
+                  <CheckCircle2 className="w-4 h-4 text-[#25D366] shrink-0" /> Instrumentación y voces 100% en vivo
                 </div>
                 <div className="flex items-center gap-2 text-xs font-bold text-white">
                   <CheckCircle2 className="w-4 h-4 text-[#25D366] shrink-0" /> Cero dinámicas de foami o globos
@@ -360,7 +360,7 @@ export default function FiestasPrivadasMetepecPage() {
                   Nuestra Filosofía de Concierto en Vivo
                 </h4>
                 <p className="text-xs sm:text-sm text-gray-300">
-                  Cero pistas de sintetizador ni dinámicas de relleno. Somos una <strong>banda especializada de Pop Rock</strong> que hace de tu fiesta una experiencia de concierto memorable.
+                  Cero dinámicas de relleno. Somos una <strong>banda especializada de Pop Rock</strong> que hace de tu fiesta una experiencia de concierto memorable.
                 </p>
               </div>
             </div>
@@ -469,7 +469,7 @@ export default function FiestasPrivadasMetepecPage() {
               <ul className="space-y-4 text-xs sm:text-sm text-gray-400">
                 <li className="flex items-start gap-3">
                   <span className="text-red-400 font-bold">✕</span>
-                  <span><strong>Pistas pregrabadas:</strong> Secuencias de sintetizador baratas que suenan a karaoke genérico.</span>
+                  <span><strong>Sonido de karaoke:</strong> Secuencias electrónicas genéricas sin fuerza ni energía real en vivo.</span>
                 </li>
                 <li className="flex items-start gap-3">
                   <span className="text-red-400 font-bold">✕</span>

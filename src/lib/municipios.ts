@@ -25,7 +25,11 @@ export const ESTADOS_MUNICIPIOS: Record<string, string[]> = {
     "Otro municipio / cotización manual"
   ],
   "Querétaro": [
-    "Querétaro", "El Marqués", "Corregidora", "San Juan del Río",
+    "Querétaro", "El Marqués", "Corregidora", "Tequisquiapan", "San Juan del Río",
+    "Otro municipio / cotización manual"
+  ],
+  "Guanajuato": [
+    "San Miguel de Allende", "Guanajuato", "León", "Celaya", "Irapuato",
     "Otro municipio / cotización manual"
   ],
   "Tlaxcala": [

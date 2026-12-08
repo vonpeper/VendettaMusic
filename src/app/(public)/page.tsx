@@ -6,6 +6,8 @@ import {
 import { UpcomingGigs } from "@/components/public/UpcomingGigs"
 import { PaquetesSection } from "@/components/public/PaquetesSection"
 import { NeonBorder } from "@/components/public/NeonBorder"
+import { TrackedCtaLink } from "@/components/public/TrackedCtaLink"
+import { ShieldCheck } from "lucide-react"
 import { 
   ConcertAtmosphere, 
   VinylShowcase, 
@@ -154,7 +156,7 @@ export default async function HomePage() {
             {/* Amplifier Pilot Light & Season Pill */}
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-white/15 bg-white/5 backdrop-blur-md text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-[#F2F0EB] mb-4 animate-hero-line-1 max-w-full flex-wrap">
               <span className="w-2.5 h-2.5 rounded-full amp-jewel-ruby shrink-0" />
-              <span>LIVE POP & ROCK CONCERT • 2026</span>
+              <span>POP &amp; ROCK 100% EN VIVO • BODAS &amp; CORPORATIVOS</span>
             </div>
             
             <h1 className="font-sans font-black uppercase text-left tracking-tight leading-[0.95] text-[clamp(1.75rem,7vw,4.2rem)] mb-6 select-none drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)] max-w-full break-words">
@@ -187,44 +189,95 @@ export default async function HomePage() {
             </div>
 
             <div className="animate-hero-cta flex flex-col items-start w-full">
-              <p className="text-sm md:text-base text-[#F2F0EB]/80 max-w-md mb-8 md:mb-10 font-sans font-normal leading-relaxed text-left">
-                Show de pop rock en vivo en inglés y español con energía real de concierto para eventos corporativos, fiestas de cumpleaños, happenings y festivales. Cero pistas pregrabadas, pura adrenalina.
+              <p className="text-sm md:text-base text-[#F2F0EB]/85 max-w-lg mb-7 md:mb-8 font-sans font-normal leading-relaxed text-left">
+                Banda de pop &amp; rock 100% en vivo en inglés y español con sonido de festival y metales para <strong>bodas, eventos corporativos, cumpleaños y fiestas privadas</strong>.
               </p>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full sm:w-auto">
-                <a href="/cotizar" className="w-full sm:w-auto">
-                  <Button 
-                    size="lg" 
-                    className="w-full sm:w-auto font-sans font-semibold text-xs md:text-sm px-8 h-12 md:h-14 rounded-xl uppercase tracking-wider bg-gradient-to-r from-[#6F0D2B] via-[#A91D4D] to-[#FF5A5F] hover:from-[#7e1032] hover:to-[#ff6d72] text-[#F2F0EB] shadow-xl shadow-[#FF5A5F]/25 hover:shadow-[#FF5A5F]/40 hover:scale-[1.02] transition-all duration-300 cursor-pointer border border-white/20"
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 w-full sm:w-auto">
+                <TrackedCtaLink
+                  href="/cotizar"
+                  eventName="cta_quote_click"
+                  eventParams={{ location: "hero" }}
+                  className="w-full sm:w-auto"
+                >
+                  <Button
+                    size="lg"
+                    className="w-full sm:w-auto font-sans font-bold text-xs md:text-sm px-8 h-12 md:h-14 rounded-xl uppercase tracking-wider bg-gradient-to-r from-[#6F0D2B] via-[#A91D4D] to-[#FF5A5F] hover:from-[#7e1032] hover:to-[#ff6d72] text-[#F2F0EB] shadow-xl shadow-[#FF5A5F]/25 hover:shadow-[#FF5A5F]/40 hover:scale-[1.02] transition-all duration-300 cursor-pointer border border-white/20"
                   >
-                    COTIZAR MI EVENTO
+                    COTIZAR MI FECHA (30 SEG)
                   </Button>
-                </a>
-                <a href="#servicios" className="w-full sm:w-auto">
-                  <Button 
-                    variant="outline" 
-                    size="lg" 
-                    className="w-full sm:w-auto font-sans font-semibold text-xs md:text-sm px-8 h-12 md:h-14 rounded-xl uppercase tracking-wider glass-card hover:bg-white/10 text-[#F2F0EB] flex items-center justify-center gap-2 border border-white/20 hover:border-[#FF5A5F]/50 transition-all duration-300 cursor-pointer"
+                </TrackedCtaLink>
+                <a href="#paquetes" className="w-full sm:w-auto">
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    className="w-full sm:w-auto font-sans font-semibold text-xs md:text-sm px-7 h-12 md:h-14 rounded-xl uppercase tracking-wider glass-card hover:bg-white/10 text-[#F2F0EB] flex items-center justify-center gap-2 border border-white/20 hover:border-[#FF5A5F]/50 transition-all duration-300 cursor-pointer"
                   >
-                    VER EL SHOW 
+                    VER FORMATOS
                     <ChevronRight className="w-4 h-4 text-[#FF5A5F]" />
                   </Button>
                 </a>
               </div>
-              
-              <div className="flex flex-wrap items-center gap-2 mt-8 md:mt-12 text-[10px] md:text-xs font-sans font-semibold uppercase tracking-[0.2em] text-[#F2F0EB]/70">
-                <MapPin className="w-4 h-4 text-[#FF5A5F] shrink-0" />
-                <span>METEPEC</span>
-                <span className="text-[#FF5A5F] font-bold">•</span>
-                <span>TOLUCA</span>
-                <span className="text-[#FF5A5F] font-bold">•</span>
-                <span>CDMX</span>
-                <span className="text-[#FF5A5F] font-bold">•</span>
-                <span>VALLE DE BRAVO</span>
-                <span className="text-[#FF5A5F] font-bold">•</span>
-                <span>CUERNAVACA</span>
-                <span className="text-[#FF5A5F] font-bold">•</span>
-                <span>QUERÉTARO</span>
+
+              <div className="flex flex-wrap items-center gap-3 mt-4 text-[11px] text-[#F2F0EB]/75 font-medium">
+                <span className="inline-flex items-center gap-1 text-amber-300 font-bold">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" /> 5.0 (+500 eventos)
+                </span>
+                <span className="text-white/25">•</span>
+                <span className="inline-flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Propuesta formal por WhatsApp · Sin compromiso
+                </span>
               </div>
+
+              <div className="mt-7 md:mt-9 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2 text-[10px] md:text-xs font-sans font-bold uppercase tracking-[0.18em] text-[#F2F0EB]/85">
+                  <MapPin className="w-4 h-4 text-[#FF5A5F] shrink-0" />
+                  <span>CDMX</span>
+                  <span className="text-[#FF5A5F] font-bold">•</span>
+                  <span>METEPEC</span>
+                  <span className="text-[#FF5A5F] font-bold">•</span>
+                  <span>TOLUCA</span>
+                  <span className="text-[#FF5A5F] font-bold">•</span>
+                  <span>VALLE DE BRAVO</span>
+                </div>
+                <p className="text-[11px] text-[#F2F0EB]/60 max-w-lg leading-snug">
+                  Cobertura extendida para bodas en haciendas y eventos corporativos: Avándaro, Cuernavaca, Tepoztlán, Malinalco, Ixtapan de la Sal, Querétaro, San Miguel de Allende y Puebla.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* -- BANDA DE CONFIANZA INMEDIATA (PRUEBA SOCIAL ABOVE-THE-SCROLL) -- */}
+      <section className="relative z-20 bg-[#07080D] border-y border-white/10 py-6">
+        <div className="container mx-auto px-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 max-w-6xl mx-auto">
+            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-col justify-between gap-2">
+              <div className="flex items-center gap-1 text-amber-400 text-xs font-bold">
+                ★★★★★ <span className="text-white/50 font-normal ml-1">Boda en Avándaro</span>
+              </div>
+              <p className="text-xs text-[#F2F0EB]/85 leading-relaxed">
+                &ldquo;Todos nuestros invitados terminaron en la pista cantando a todo pulmón con energía de concierto real.&rdquo;
+              </p>
+              <span className="text-[11px] font-bold text-[#FF5A5F]">Sofía &amp; Alejandro</span>
+            </div>
+            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-col justify-between gap-2">
+              <div className="flex items-center gap-1 text-amber-400 text-xs font-bold">
+                ★★★★★ <span className="text-white/50 font-normal ml-1">Gala Empresarial CDMX</span>
+              </div>
+              <p className="text-xs text-[#F2F0EB]/85 leading-relaxed">
+                &ldquo;Nivel técnico altísimo, facturación impecable y conexión inmediata con toda la audiencia corporativa.&rdquo;
+              </p>
+              <span className="text-[11px] font-bold text-[#FF5A5F]">Lic. Roberto Galindo · WTC</span>
+            </div>
+            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-col justify-between gap-2">
+              <div className="flex items-center gap-1 text-amber-400 text-xs font-bold">
+                ★★★★★ <span className="text-white/50 font-normal ml-1">Fiesta Privada Metepec</span>
+              </div>
+              <p className="text-xs text-[#F2F0EB]/85 leading-relaxed">
+                &ldquo;Sonido brutal, puntualidad y un repertorio 80s–2000s que no dejó sentarse a nadie.&rdquo;
+              </p>
+              <span className="text-[11px] font-bold text-[#FF5A5F]">Mariana Treviño</span>
             </div>
           </div>
         </div>
@@ -286,11 +339,15 @@ export default async function HomePage() {
             <p className="text-[#F2F0EB]/80 text-lg mb-8 leading-relaxed max-w-xl font-normal">
               Revive la época dorada del pop en español con nuestro show homenaje a &quot;Mentiras&quot;. Un concierto electrizante en vivo que pondrá a todos a cantar de principio a fin.
             </p>
-            <a href="#paquetes">
+            <TrackedCtaLink
+              href="/cotizar?motivo=Tributo+Mentiras"
+              eventName="cta_quote_click"
+              eventParams={{ location: "tributo_mentiras" }}
+            >
               <Button size="lg" className="h-14 px-8 font-bold gap-2 text-base cursor-pointer bg-gradient-to-r from-[#6F0D2B] via-[#A91D4D] to-[#FF5A5F] text-[#F2F0EB] hover:opacity-95 shadow-xl shadow-[#6F0D2B]/30 rounded-2xl">
-                Contratar Tributo <ChevronRight className="w-5 h-5" />
+                Cotizar Tributo Mentiras <ChevronRight className="w-5 h-5" />
               </Button>
-            </a>
+            </TrackedCtaLink>
           </div>
         </div>
 
@@ -361,11 +418,11 @@ export default async function HomePage() {
 
                 <h3 className="font-heading font-black text-2xl sm:text-3xl lg:text-4xl text-white uppercase tracking-tight leading-tight mb-4 drop-shadow-md">
                   Concierto Real en Vivo <br />
-                  <span className="text-gradient-encore italic">Cero Poses, Cero Pistas</span>
+                  <span className="text-gradient-encore italic">Sonido de Festival</span>
                 </h3>
 
                 <p className="text-[#F2F0EB]/90 text-sm sm:text-base leading-relaxed mb-6 font-normal">
-                  Erradicamos el cliché del show de eventos tradicional: cero pistas pregrabadas, cero sombreros de foami ni dinámicas aburridas. Tocamos los mejores himnos de pop y rock en inglés y español con el pulso, la distorsión, las armonías y el clímax de una banda en gira de festival para eventos corporativos, cumpleaños VIP, happenings y celebraciones privadas.
+                  Erradicamos el cliché del show de eventos tradicional: cero sombreros de foami ni dinámicas aburridas. Tocamos los mejores himnos de pop y rock en inglés y español con el pulso, las guitarras, las armonías vocales y el clímax de una banda en gira para bodas, eventos corporativos, cumpleaños VIP y fiestas privadas.
                 </p>
 
                 {/* Visualizador de Ecualizador / Soundwave Animado */}
@@ -687,11 +744,15 @@ export default async function HomePage() {
             <span className="text-[#FF5A5F] font-bold">Agenda abierta 2026:</span> Asegura tu fecha antes de que se agote.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-6">
-             <a href="#paquetes">
+             <TrackedCtaLink
+                href="/cotizar"
+                eventName="cta_quote_click"
+                eventParams={{ location: "footer_cta" }}
+              >
                 <Button size="lg" className="h-16 px-12 rounded-2xl font-bold text-xl shadow-2xl shadow-[#6F0D2B]/50 gap-3 bg-gradient-to-r from-[#6F0D2B] via-[#A91D4D] to-[#FF5A5F] text-[#F2F0EB] hover:opacity-95 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer">
-                  <Zap className="w-6 h-6 fill-[#F2F0EB] text-[#F2F0EB]" /> Cotizar ahora
+                  <Zap className="w-6 h-6 fill-[#F2F0EB] text-[#F2F0EB]" /> Cotizar Mi Fecha
                 </Button>
-              </a>
+              </TrackedCtaLink>
           </div>
         </div>
 

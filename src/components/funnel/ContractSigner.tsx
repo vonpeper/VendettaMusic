@@ -7,6 +7,7 @@ import { signContractAction } from "@/actions/signatures"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { FileText, ShieldCheck, Clock, CheckCircle2 } from "lucide-react"
+import { trackGoogleEvent } from "@/components/public/GoogleAnalytics"
 import { toast } from "sonner"
 
 interface ContractSignerProps {
@@ -197,6 +198,10 @@ DÉCIMA SÉPTIMA.- LOGÍSTICA EXTENDIDA Y SERVICIOS FORÁNEOS: Se considerarán 
     try {
       const res = await signContractAction(bookingId, base64)
       if (res.success) {
+        trackGoogleEvent("proposal_contract_signed", {
+          short_id: shortId,
+          package_name: packageName || "",
+        })
         toast.success("¡Contrato firmado con éxito!")
         window.location.reload()
       } else {

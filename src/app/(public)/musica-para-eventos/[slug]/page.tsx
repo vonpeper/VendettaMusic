@@ -48,27 +48,72 @@ const LOCATIONS: Record<string, any> = {
     fullName: "Avándaro y Valle de Bravo",
     estado: "Estado de México",
     municipio: "Valle de Bravo",
-    title: "Música en Vivo para Fiestas Privadas en Avándaro | Banda Pop & Rock | Vendetta",
-    description: "Lleva un show de pop & rock de primer nivel a tu casa, rancho o club en Avándaro. Cero pistas pregrabadas, músicos de sesión y energía real de festival.",
+    title: "Música en Vivo para Bodas y Fiestas Privadas en Avándaro | Vendetta",
+    description: "Lleva un show de pop & rock de primer nivel a tu boda, casa, rancho o club en Avándaro. Banda 100% en vivo con energía real de festival.",
     heroImage: "https://images.unsplash.com/photo-1464375117522-1311d6a5b81f?q=80&w=2070&auto=format&fit=crop",
   },
   "cuernavaca": {
     name: "Cuernavaca",
-    fullName: "Cuernavaca y Morelos",
+    fullName: "Cuernavaca, Jiutepec y Morelos",
     estado: "Morelos",
     municipio: "Cuernavaca",
-    title: "Banda de Pop & Rock en Vivo en Cuernavaca | Jardines y Fiestas | Vendetta",
-    description: "Show estelar de pop & rock en vivo para jardines de eventos, haciendas, cumpleaños y eventos corporativos en Cuernavaca, Jiutepec y Morelos. Gran formato con metales.",
+    title: "Banda de Pop & Rock en Vivo en Cuernavaca | Bodas y Jardines | Vendetta",
+    description: "Show estelar de pop & rock en vivo para bodas en jardines, haciendas, cumpleaños y eventos corporativos en Cuernavaca, Jiutepec y Morelos. Gran formato con metales.",
     heroImage: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?q=80&w=1974&auto=format&fit=crop",
+  },
+  "tepoztlan": {
+    name: "Tepoztlán",
+    fullName: "Tepoztlán y Jardines de Morelos",
+    estado: "Morelos",
+    municipio: "Tepoztlán",
+    title: "Música en Vivo para Bodas y Retiros Corporativos en Tepoztlán | Vendetta",
+    description: "Banda pop & rock en vivo para bodas boutique, jardines y eventos corporativos en Tepoztlán, Morelos. Audio profesional calibrado al aire libre.",
+    heroImage: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?q=80&w=1974&auto=format&fit=crop",
+  },
+  "malinalco": {
+    name: "Malinalco",
+    fullName: "Malinalco y Sur del Estado de México",
+    estado: "Estado de México",
+    municipio: "Malinalco",
+    title: "Banda en Vivo para Bodas y Haciendas en Malinalco | Vendetta",
+    description: "Concierto pop & rock en vivo para bodas destino, jardines y celebraciones exclusivas en Malinalco. Producción completa y logística desde Metepec.",
+    heroImage: "https://images.unsplash.com/photo-1464375117522-1311d6a5b81f?q=80&w=2070&auto=format&fit=crop",
+  },
+  "ixtapan-de-la-sal": {
+    name: "Ixtapan de la Sal",
+    fullName: "Ixtapan de la Sal y Tonatico",
+    estado: "Estado de México",
+    municipio: "Ixtapan de la Sal",
+    title: "Música en Vivo para Bodas y Hoteles en Ixtapan de la Sal | Vendetta",
+    description: "Show de pop & rock 100% en vivo para bodas, convenciones en hoteles y fiestas privadas en Ixtapan de la Sal.",
+    heroImage: "https://images.unsplash.com/photo-1468359601543-843bfaef291a?q=80&w=2074&auto=format&fit=crop",
   },
   "queretaro": {
     name: "Querétaro",
-    fullName: "Querétaro, Viñedos y San Juan del Río",
+    fullName: "Querétaro, Viñedos y Juriquilla",
     estado: "Querétaro",
     municipio: "Querétaro",
-    title: "Banda de Pop & Rock en Vivo en Querétaro | Haciendas, Viñedos y Eventos | Vendetta",
-    description: "Show musical en vivo para haciendas, viñedos, fiestas privadas y eventos corporativos en Querétaro, Juriquilla y Tequisquiapan. Producción de audio de gira.",
+    title: "Banda de Pop & Rock en Vivo en Querétaro | Bodas, Viñedos y Corporativos | Vendetta",
+    description: "Show musical en vivo para bodas en haciendas, viñedos, fiestas privadas y eventos corporativos en Querétaro, Juriquilla y Tequisquiapan. Producción de audio de gira.",
     heroImage: "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?q=80&w=2070&auto=format&fit=crop",
+  },
+  "san-miguel-de-allende": {
+    name: "San Miguel de Allende",
+    fullName: "San Miguel de Allende y Guanajuato",
+    estado: "Guanajuato",
+    municipio: "San Miguel de Allende",
+    title: "Banda Pop & Rock para Bodas Destino en San Miguel de Allende | Vendetta",
+    description: "Show de concierto en inglés y español para bodas destino en haciendas y eventos corporativos en San Miguel de Allende.",
+    heroImage: "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?q=80&w=2070&auto=format&fit=crop",
+  },
+  "puebla": {
+    name: "Puebla",
+    fullName: "Puebla, Cholula y Atlixco",
+    estado: "Puebla",
+    municipio: "Puebla",
+    title: "Banda Pop & Rock en Vivo en Puebla | Bodas y Eventos Corporativos | Vendetta",
+    description: "Música 100% en vivo para bodas en haciendas de Atlixco/Cholula y galas corporativas en Puebla.",
+    heroImage: "https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?w=1600&auto=format&fit=crop",
   }
 }
 
@@ -137,7 +182,7 @@ export default async function LocationPage({ params }: { params: Promise<{ slug:
             El Show Perfecto <br /> para tu Evento en {loc.name}
           </h1>
           <p className="text-lg md:text-xl text-gray-200 max-w-2xl mx-auto mb-10 font-normal leading-relaxed">
-            Energía real de concierto, metales en vivo y los mejores himnos de pop & rock en inglés y español. Cero pistas pregrabadas, 100% adrenalina para celebraciones en {loc.fullName}.
+            Energía real de concierto, metales en vivo y los mejores himnos de pop &amp; rock en inglés y español. 100% en vivo para bodas, eventos corporativos y celebraciones en {loc.fullName}.
           </p>
           <div className="flex flex-col sm:flex-row items-center gap-4">
             <a href={quoteHref}>
@@ -159,14 +204,14 @@ export default async function LocationPage({ params }: { params: Promise<{ slug:
         <div className="container mx-auto px-4">
           <div className="max-w-4xl mx-auto">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[#FF5A5F]/30 bg-[#6F0D2B]/20 text-[#FF5A5F] font-bold text-xs uppercase tracking-widest mb-4">
-              Cero Pistas • Sonido de Gira
+              100% En Vivo • Sonido de Gira
             </div>
             <h2 className="text-3xl md:text-5xl font-heading font-black text-white mb-8 uppercase tracking-tight">
-              ¿Por qué elegir un show de pop & rock en lugar de la banda tradicional en {loc.fullName}?
+              ¿Por qué elegir un show de pop &amp; rock en lugar de la banda tradicional en {loc.fullName}?
             </h2>
             <div className="prose prose-invert max-w-none text-gray-300 text-lg leading-relaxed space-y-6">
               <p>
-                En <strong>Vendetta</strong> entendemos que en una gran celebración no hay espacio para la monotonía. Ofrecemos un show auténtico de pop & rock en inglés y español: no usamos pistas pregrabadas, sombreros de hule espuma ni coreografías acartonadas.
+                En <strong>Vendetta</strong> entendemos que en una gran celebración no hay espacio para la monotonía. Ofrecemos un show auténtico de pop &amp; rock en inglés y español con ejecución instrumental real, sin sombreros de hule espuma ni coreografías acartonadas.
               </p>
               <p>
                 Tocamos con la fuerza, distorsión, armonías vocales y clímax de una <strong>banda en gira de festival</strong>. Ya sea para un <strong>happening estelar</strong>, una <strong>fiesta de cumpleaños inolvidable (30, 40 o 50 años)</strong>, una <strong>gala o cena corporativa</strong>, o un <strong>festival en {loc.name}</strong>, llevamos un concierto real que pone a todos a cantar a todo pulmón.

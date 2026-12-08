@@ -94,8 +94,9 @@ export async function PublicFooter() {
                   <MapPin className="w-3.5 h-3.5 text-[#FF5A5F]" />
                 </div>
                 <div className="flex flex-col">
-                  <span className="text-[10px] text-[#F2F0EB]/40 font-semibold uppercase tracking-widest mb-0.5">Base & Cobertura</span>
-                  <span className="text-sm text-[#F2F0EB]/80 font-normal">Metepec · Toluca · CDMX · Valle de Bravo · Cuernavaca · Querétaro</span>
+                  <span className="text-[10px] text-[#F2F0EB]/40 font-semibold uppercase tracking-widest mb-0.5">Base &amp; Cobertura</span>
+                  <span className="text-sm text-[#F2F0EB]/90 font-medium">CDMX · Metepec · Toluca · Valle de Bravo</span>
+                  <span className="text-xs text-[#F2F0EB]/65 mt-0.5">Bodas y Corporativos en Cuernavaca, Tepoztlán, Malinalco, Ixtapan de la Sal, Querétaro, San Miguel de Allende y Puebla.</span>
                 </div>
               </div>
 
@@ -169,19 +170,29 @@ export async function PublicFooter() {
             Zonas de Cobertura para Shows en Vivo:
           </span>
           <div className="flex flex-wrap gap-x-6 gap-y-2.5 text-xs text-[#F2F0EB]/70">
+            <Link href="/musica-para-eventos/cdmx" className="hover:text-[#FF5A5F] transition-colors">Eventos en CDMX</Link>
+            <span className="text-white/20">•</span>
             <Link href="/musica-para-eventos/metepec" className="hover:text-[#FF5A5F] transition-colors">Música en Vivo en Metepec</Link>
             <span className="text-white/20">•</span>
-            <Link href="/musica-para-eventos/toluca" className="hover:text-[#FF5A5F] transition-colors">Banda de Rock en Toluca</Link>
+            <Link href="/musica-para-eventos/toluca" className="hover:text-[#FF5A5F] transition-colors">Banda Pop &amp; Rock en Toluca</Link>
             <span className="text-white/20">•</span>
-            <Link href="/musica-para-eventos/cdmx" className="hover:text-[#FF5A5F] transition-colors">Eventos Corporativos en CDMX</Link>
+            <Link href="/musica-para-eventos/valle-de-bravo" className="hover:text-[#FF5A5F] transition-colors">Bodas y Casas en Valle de Bravo</Link>
             <span className="text-white/20">•</span>
-            <Link href="/musica-para-eventos/valle-de-bravo" className="hover:text-[#FF5A5F] transition-colors">Show en Valle de Bravo</Link>
+            <Link href="/musica-para-eventos/avandaro" className="hover:text-[#FF5A5F] transition-colors">Fiestas en Avándaro</Link>
             <span className="text-white/20">•</span>
-            <Link href="/musica-para-eventos/avandaro" className="hover:text-[#FF5A5F] transition-colors">Fiestas Privadas en Avándaro</Link>
+            <Link href="/musica-para-eventos/cuernavaca" className="hover:text-[#FF5A5F] transition-colors">Jardines en Cuernavaca</Link>
             <span className="text-white/20">•</span>
-            <Link href="/musica-para-eventos/cuernavaca" className="hover:text-[#FF5A5F] transition-colors">Música para Jardines en Cuernavaca</Link>
+            <Link href="/musica-para-eventos/tepoztlan" className="hover:text-[#FF5A5F] transition-colors">Bodas en Tepoztlán</Link>
             <span className="text-white/20">•</span>
-            <Link href="/musica-para-eventos/queretaro" className="hover:text-[#FF5A5F] transition-colors">Eventos y Viñedos en Querétaro</Link>
+            <Link href="/musica-para-eventos/malinalco" className="hover:text-[#FF5A5F] transition-colors">Haciendas en Malinalco</Link>
+            <span className="text-white/20">•</span>
+            <Link href="/musica-para-eventos/ixtapan-de-la-sal" className="hover:text-[#FF5A5F] transition-colors">Eventos en Ixtapan de la Sal</Link>
+            <span className="text-white/20">•</span>
+            <Link href="/musica-para-eventos/queretaro" className="hover:text-[#FF5A5F] transition-colors">Viñedos en Querétaro</Link>
+            <span className="text-white/20">•</span>
+            <Link href="/musica-para-eventos/san-miguel-de-allende" className="hover:text-[#FF5A5F] transition-colors">Bodas Destino San Miguel de Allende</Link>
+            <span className="text-white/20">•</span>
+            <Link href="/musica-para-eventos/puebla" className="hover:text-[#FF5A5F] transition-colors">Eventos y Bodas en Puebla</Link>
           </div>
         </div>
 
@@ -196,6 +207,9 @@ export async function PublicFooter() {
              </Link>
              <Link href="/terminos-condiciones" className="inline-block py-2 px-2 text-[10px] font-normal uppercase tracking-[0.25em] hover:text-[#FF5A5F] transition-colors">
                Términos y Condiciones
+             </Link>
+             <Link href="/auth/login" className="inline-block py-2 px-2 text-[10px] font-normal uppercase tracking-[0.25em] hover:text-[#FF5A5F] transition-colors">
+               Acceso Staff
              </Link>
           </div>
         </div>

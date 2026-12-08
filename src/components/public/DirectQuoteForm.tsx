@@ -6,8 +6,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { WhatsAppIcon } from "@/components/ui/WhatsAppIcon"
 import { submitPublicQuoteAction, saveQuoteDraftAction } from "@/actions/quote-direct"
+import { trackGoogleEvent } from "@/components/public/GoogleAnalytics"
 import { ESTADOS_MUNICIPIOS } from "@/lib/municipios"
-import { isLocalCity } from "@/lib/viaticos"
 import { toast } from "sonner"
 import {
   User,
@@ -15,17 +15,17 @@ import {
   Calendar,
   MapPin,
   Users,
-  Sparkles,
   CheckCircle2,
   Loader2,
   Copy,
   Check,
   ArrowRight,
+  ArrowLeft,
   PartyPopper,
   Clock,
   AlertCircle,
-  AlertTriangle,
-  Car
+  Car,
+  ShieldCheck,
 } from "lucide-react"
 import {
   Dialog,
@@ -45,13 +45,14 @@ interface DirectQuoteFormProps {
 }
 
 const MOTIVOS_FESTEJO = [
+  "Boda",
   "Corporativo",
   "Cumpleaños",
   "Fiesta Privada",
   "Happening",
-  "Boda",
+  "Tributo Mentiras",
   "XV Años",
-  "Otro"
+  "Otro",
 ]
 
 const AFORO_OPCIONES = [
@@ -60,17 +61,24 @@ const AFORO_OPCIONES = [
   { label: "Masivo (+300)", value: 400 },
 ]
 
+const DURACION_OPCIONES = [
+  { label: "2 hrs (Estándar)", hours: 2 },
+  { label: "3 hrs", hours: 3 },
+  { label: "4 hrs (Máx.)", hours: 4 },
+]
+
 const ESTADOS_DISPONIBLES = [
-  "Estado de México",
   "Ciudad de México",
+  "Estado de México",
   "Morelos",
   "Querétaro",
-  "Hidalgo",
+  "Guanajuato",
   "Puebla",
+  "Hidalgo",
   "Michoacán",
   "Guerrero",
   "Tlaxcala",
-  "Otro"
+  "Otro",
 ]
 
 const MXN = (v: number) =>
@@ -80,76 +88,96 @@ const MXN = (v: number) =>
     maximumFractionDigits: 0,
   }).format(v)
 
+function addHoursToTime(startTime: string, hours: number): string {
+  const [hRaw, mRaw] = startTime.split(":").map(Number)
+  const h = isNaN(hRaw) ? 21 : hRaw
+  const m = isNaN(mRaw) ? 0 : mRaw
+  const totalMins = (h * 60 + m + Math.round(hours * 60)) % (24 * 60)
+  const endH = String(Math.floor(totalMins / 60)).padStart(2, "0")
+  const endM = String(totalMins % 60).padStart(2, "0")
+  return `${endH}:${endM}`
+}
+
 export function DirectQuoteForm({
   adminWhatsapp,
   initialPackage,
   initialDate,
   initialMotivo,
   initialEstado,
-  initialMunicipio
+  initialMunicipio,
 }: DirectQuoteFormProps) {
-  // Campos del formulario
-  const [nombre, setNombre] = useState("")
-  const [telefono, setTelefono] = useState("")
+  const [step, setStep] = useState<1 | 2 | 3>(1)
+  const hasTrackedView = useRef(false)
+  const hasTrackedStart = useRef(false)
+
+  // Paso 1: Fecha y Ubicación (principales CDMX y EdoMéx/Metepec/Toluca/Valle)
   const [fecha, setFecha] = useState(initialDate || "")
-  const [horaInicio, setHoraInicio] = useState("21:00")
-  const [horaFin, setHoraFin] = useState("23:00")
-
-  // Duración en horas del show en vivo y regla oficial (2 a 4 horas)
-  const duracionHoras = useMemo(() => {
-    if (!horaInicio || !horaFin) return 2
-    const [h1, m1] = horaInicio.split(":").map(Number)
-    const [h2, m2] = horaFin.split(":").map(Number)
-    if (isNaN(h1) || isNaN(h2)) return 2
-    let mins = (h2 * 60 + (m2 || 0)) - (h1 * 60 + (m1 || 0))
-    if (mins <= 0) mins += 24 * 60
-    return Math.round((mins / 60) * 10) / 10
-  }, [horaInicio, horaFin])
-
-  // Ubicación normalizada
   const [selectedEstado, setSelectedEstado] = useState<string>(() => {
     if (initialEstado) {
-      const match = ESTADOS_DISPONIBLES.find(e => e.toLowerCase() === initialEstado.toLowerCase())
+      const match = ESTADOS_DISPONIBLES.find((e) => e.toLowerCase() === initialEstado.toLowerCase())
       if (match) return match
     }
     return "Estado de México"
   })
-
   const [selectedMunicipio, setSelectedMunicipio] = useState<string>(() => {
     if (initialMunicipio) {
       const muniList = ESTADOS_MUNICIPIOS[initialEstado || "Estado de México"] || []
-      const match = muniList.find(m => m.toLowerCase() === initialMunicipio.toLowerCase())
-      if (match) return match
-      return initialMunicipio
+      const match = muniList.find((m) => m.toLowerCase() === initialMunicipio.toLowerCase())
+      return match || initialMunicipio
     }
     return "Metepec"
   })
-
   const [customMunicipio, setCustomMunicipio] = useState<string>("")
   const [lugarReferencia, setLugarReferencia] = useState<string>("")
 
-  const [aforoLabel, setAforoLabel] = useState<string>("Salón (100-300)")
-  const [aforo, setAforo] = useState<number>(200)
-
+  // Paso 2: Evento, Aforo y Duración
   const [motivo, setMotivo] = useState<string>(() => {
     if (initialMotivo) {
-      const match = MOTIVOS_FESTEJO.find(m => m.toLowerCase() === initialMotivo.toLowerCase())
+      const match = MOTIVOS_FESTEJO.find((m) => m.toLowerCase() === initialMotivo.toLowerCase())
       if (match) return match
+      return initialMotivo
     }
-    return "Corporativo"
+    return ""
   })
+  const [aforoLabel, setAforoLabel] = useState<string>("Salón (100-300)")
+  const [aforo, setAforo] = useState<number>(200)
+  const [duracionHoras, setDuracionHoras] = useState<number>(2)
+  const [showCustomTime, setShowCustomTime] = useState(false)
+  const [horaInicio, setHoraInicio] = useState("21:00")
+  const horaFin = useMemo(() => addHoursToTime(horaInicio, duracionHoras), [horaInicio, duracionHoras])
 
-  // Sincronizar si cambian los props dinámicamente
+  // Paso 3: Datos de Contacto
+  const [nombre, setNombre] = useState("")
+  const [telefono, setTelefono] = useState("")
+
+  // Tracking de vista y primer foco
+  useEffect(() => {
+    if (!hasTrackedView.current) {
+      hasTrackedView.current = true
+      trackGoogleEvent("quote_form_view", {
+        initial_package: initialPackage || "none",
+        initial_motivo: initialMotivo || "none",
+      })
+    }
+  }, [initialPackage, initialMotivo])
+
+  const markFormStarted = () => {
+    if (!hasTrackedStart.current) {
+      hasTrackedStart.current = true
+      trackGoogleEvent("quote_form_start", { step })
+    }
+  }
+
   useEffect(() => {
     if (initialMotivo) {
-      const match = MOTIVOS_FESTEJO.find(m => m.toLowerCase() === initialMotivo.toLowerCase())
+      const match = MOTIVOS_FESTEJO.find((m) => m.toLowerCase() === initialMotivo.toLowerCase())
       if (match) setMotivo(match)
     }
   }, [initialMotivo])
 
   useEffect(() => {
     if (initialEstado) {
-      const match = ESTADOS_DISPONIBLES.find(e => e.toLowerCase() === initialEstado.toLowerCase())
+      const match = ESTADOS_DISPONIBLES.find((e) => e.toLowerCase() === initialEstado.toLowerCase())
       if (match) setSelectedEstado(match)
     }
   }, [initialEstado])
@@ -157,12 +185,11 @@ export function DirectQuoteForm({
   useEffect(() => {
     if (initialMunicipio) {
       const muniList = ESTADOS_MUNICIPIOS[selectedEstado] || []
-      const match = muniList.find(m => m.toLowerCase() === initialMunicipio.toLowerCase())
+      const match = muniList.find((m) => m.toLowerCase() === initialMunicipio.toLowerCase())
       setSelectedMunicipio(match || initialMunicipio)
     }
   }, [initialMunicipio, selectedEstado])
 
-  // Estado del proceso
   const [inquiryId, setInquiryId] = useState<string | undefined>(undefined)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submittedData, setSubmittedData] = useState<{
@@ -175,14 +202,10 @@ export function DirectQuoteForm({
   } | null>(null)
   const [copiedFolio, setCopiedFolio] = useState(false)
 
-  // Teléfono normalizado
   const cleanPhone = telefono.replace(/\D/g, "")
   const isPhoneValid = cleanPhone.length === 10
-
-  // Es municipio personalizado si se elige 'Otro municipio...' o estado 'Otro'
   const isCustomMuni = selectedMunicipio === "Otro municipio / cotización manual" || selectedEstado === "Otro"
 
-  // Estado de viáticos calculados vía Google Maps para 2 camionetas SUV (Gasolina + Casetas)
   const [viaticos, setViaticos] = useState<{
     amount: number
     tollCost: number
@@ -194,7 +217,6 @@ export function DirectQuoteForm({
   } | null>(null)
   const [loadingViaticos, setLoadingViaticos] = useState(false)
 
-  // Consulta automática de viáticos vía Google Maps (/api/viaticos) para 2 camionetas
   useEffect(() => {
     const cleanRefUrl = lugarReferencia.trim().startsWith("http") ? lugarReferencia.trim() : ""
     const finalMunicipio = isCustomMuni ? customMunicipio.trim() : selectedMunicipio.trim()
@@ -208,9 +230,11 @@ export function DirectQuoteForm({
       setLoadingViaticos(true)
       try {
         const destination = cleanRefUrl || `${finalMunicipio}, ${selectedEstado}`
-        const resp = await fetch(`/api/viaticos?destination=${encodeURIComponent(destination)}`)
+        const url = cleanRefUrl
+          ? `/api/viaticos?destination=${encodeURIComponent(destination)}&mapsLink=${encodeURIComponent(cleanRefUrl)}`
+          : `/api/viaticos?destination=${encodeURIComponent(destination)}`
+        const resp = await fetch(url)
         const data = await resp.json()
-
         if (!isMounted) return
 
         if (resp.ok && !data.error) {
@@ -218,7 +242,7 @@ export function DirectQuoteForm({
             amount: data.viaticosAmount || 0,
             tollCost: data.tollCost || 0,
             fuelCost: data.fuelCost || 0,
-            isOutsideZone: data.isOutsideZone ?? (data.viaticosAmount > 0 || data.distanceKm > 50 || !!data.requiresManualQuote),
+            isOutsideZone: data.isOutsideZone ?? (data.viaticosAmount > 0 || data.distanceKm > 25 || !!data.requiresManualQuote),
             distanceKm: data.distanceKm || 0,
             requiresManualQuote: !!data.requiresManualQuote,
             description: data.description,
@@ -226,20 +250,14 @@ export function DirectQuoteForm({
         } else {
           setViaticos(null)
         }
-      } catch (err) {
-        if (isMounted) {
-          console.warn("Error calculando viáticos vía Google Maps:", err)
-          setViaticos(null)
-        }
+      } catch {
+        if (isMounted) setViaticos(null)
       } finally {
         if (isMounted) setLoadingViaticos(false)
       }
     }
 
-    const timer = setTimeout(() => {
-      fetchViaticos()
-    }, 350)
-
+    const timer = setTimeout(fetchViaticos, 350)
     return () => {
       isMounted = false
       clearTimeout(timer)
@@ -247,6 +265,7 @@ export function DirectQuoteForm({
   }, [selectedMunicipio, customMunicipio, selectedEstado, isCustomMuni, lugarReferencia])
 
   const handleEstadoChange = (newEstado: string) => {
+    markFormStarted()
     setSelectedEstado(newEstado)
     if (newEstado === "Otro") {
       setSelectedMunicipio("Otro municipio / cotización manual")
@@ -256,24 +275,20 @@ export function DirectQuoteForm({
     }
   }
 
-  // Fecha mínima: mañana
   const minDate = useMemo(() => {
     const d = new Date()
     d.setDate(d.getDate() + 1)
     return d.toISOString().split("T")[0]
   }, [])
 
-  // Auto-guardado de borrador al ingresar nombre y teléfono válido (Zero friction)
+  // Auto-guardado de borrador silencioso al ingresar nombre + teléfono en paso 3
   const draftTimer = useRef<NodeJS.Timeout | null>(null)
-
   useEffect(() => {
     if (nombre.trim().length >= 3 && isPhoneValid) {
       if (draftTimer.current) clearTimeout(draftTimer.current)
       draftTimer.current = setTimeout(async () => {
         try {
-          const finalMuni = isCustomMuni
-            ? (customMunicipio.trim() || undefined)
-            : selectedMunicipio
+          const finalMuni = isCustomMuni ? customMunicipio.trim() || undefined : selectedMunicipio
           const res = await saveQuoteDraftAction({
             nombre: nombre.trim(),
             telefono: cleanPhone,
@@ -281,14 +296,12 @@ export function DirectQuoteForm({
             municipio: finalMuni,
             estado: selectedEstado,
             invitados: aforo,
-            tipoEvento: motivo,
-            inquiryId
+            tipoEvento: motivo || "Evento Privado",
+            inquiryId,
           })
-          if (res.success && res.inquiryId) {
-            setInquiryId(res.inquiryId)
-          }
+          if (res.success && res.inquiryId) setInquiryId(res.inquiryId)
         } catch {
-          // Fallo silencioso en borrador
+          // Silencioso
         }
       }, 1200)
     }
@@ -297,42 +310,47 @@ export function DirectQuoteForm({
     }
   }, [nombre, cleanPhone, isPhoneValid, fecha, selectedEstado, selectedMunicipio, customMunicipio, isCustomMuni, aforo, motivo, inquiryId])
 
-  // Manejo del envío
+  const handleNextStep1 = () => {
+    markFormStarted()
+    if (!fecha) {
+      trackGoogleEvent("quote_field_error", { field: "fecha", step: 1 })
+      toast.error("Selecciona la fecha tentativa de tu evento para verificar disponibilidad.")
+      return
+    }
+    if (isCustomMuni && !customMunicipio.trim()) {
+      trackGoogleEvent("quote_field_error", { field: "customMunicipio", step: 1 })
+      toast.error("Especifica tu ciudad, municipio o hacienda.")
+      return
+    }
+    trackGoogleEvent("quote_step_complete", { step: 1, estado: selectedEstado, municipio: isCustomMuni ? customMunicipio : selectedMunicipio })
+    setStep(2)
+  }
+
+  const handleNextStep2 = () => {
+    if (!motivo) {
+      trackGoogleEvent("quote_field_error", { field: "motivo", step: 2 })
+      toast.error("Elige el tipo de evento (Boda, Corporativo, Cumpleaños...).")
+      return
+    }
+    trackGoogleEvent("quote_step_complete", { step: 2, motivo, aforo, horasShow: duracionHoras })
+    setStep(3)
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
     if (!nombre.trim()) {
+      trackGoogleEvent("quote_field_error", { field: "nombre", step: 3 })
       toast.error("Por favor ingresa tu nombre completo.")
       return
     }
-
     if (!isPhoneValid) {
-      toast.error("Por favor ingresa un número de WhatsApp válido de 10 dígitos.")
-      return
-    }
-
-    if (!fecha) {
-      toast.error("Por favor selecciona la fecha tentativa de tu evento.")
-      return
-    }
-
-    if (isCustomMuni && !customMunicipio.trim()) {
-      toast.error("Por favor especifica tu municipio o localidad.")
-      return
-    }
-
-    if (duracionHoras < 2) {
-      toast.error("Regla oficial: La banda no realiza presentaciones menores a 2 horas (mínimo 2 horas de show en vivo).")
-      return
-    }
-
-    if (duracionHoras > 4) {
-      toast.error("Regla oficial: La banda no tocará más de 4 horas de show en vivo (máximo 4 horas por evento).")
+      trackGoogleEvent("quote_field_error", { field: "telefono", step: 3 })
+      toast.error("Ingresa un número de WhatsApp válido de 10 dígitos.")
       return
     }
 
     setIsSubmitting(true)
-
     try {
       const finalMunicipio = isCustomMuni ? customMunicipio.trim() : selectedMunicipio
       const finalEstado = selectedEstado
@@ -345,7 +363,6 @@ export function DirectQuoteForm({
       const mapsLink = isUrl ? lugarReferencia.trim() : undefined
       const lugarEvento = lugarReferencia.trim() || undefined
 
-      // Resolver paquete inicial si venía en URL
       let pkgLabel: string | undefined = undefined
       if (initialPackage) {
         const p = initialPackage.toLowerCase()
@@ -357,11 +374,11 @@ export function DirectQuoteForm({
       const res = await submitPublicQuoteAction({
         nombre: nombre.trim(),
         telefono: cleanPhone,
-        tipoEvento: motivo,
+        tipoEvento: motivo || "Evento Privado",
         fecha,
         horaInicio,
         horaFin,
-        horasShow: Math.round(duracionHoras),
+        horasShow: duracionHoras,
         invitados: aforo,
         estado: finalEstado,
         municipio: finalMunicipio,
@@ -369,30 +386,40 @@ export function DirectQuoteForm({
         mapsLink,
         paquete: pkgLabel,
         inquiryId,
-        viaticos: viaticos ? {
-          amount: viaticos.amount,
-          tollCost: viaticos.tollCost,
-          fuelCost: viaticos.fuelCost,
-          distanceKm: viaticos.distanceKm,
-          requiresManualQuote: viaticos.requiresManualQuote
-        } : undefined
+        viaticos: viaticos
+          ? {
+              amount: viaticos.amount,
+              tollCost: viaticos.tollCost,
+              fuelCost: viaticos.fuelCost,
+              distanceKm: viaticos.distanceKm,
+              requiresManualQuote: viaticos.requiresManualQuote,
+            }
+          : undefined,
       })
 
       if (res.success && res.shortId) {
+        trackGoogleEvent("generate_lead", {
+          form: "quote_direct",
+          short_id: res.shortId,
+          motivo: motivo || "Evento Privado",
+          aforo,
+          horas_show: duracionHoras,
+          is_outside_zone: Boolean(viaticos?.isOutsideZone),
+          estado: finalEstado,
+        })
         setSubmittedData({
           shortId: res.shortId,
           nombre: res.clientName || nombre.trim(),
-          motivo: res.motivo || motivo,
+          motivo: res.motivo || motivo || "Evento Privado",
           fecha: res.fecha || fecha,
           horario: `${horaInicio} a ${horaFin}`,
-          municipio: `${finalMunicipio}, ${finalEstado}`
+          municipio: `${finalMunicipio}, ${finalEstado}`,
         })
         toast.success(`¡Solicitud enviada con éxito! Folio: ${res.shortId}`)
       } else {
         toast.error(res.error || "No se pudo registrar la solicitud. Intenta nuevamente.")
       }
-    } catch (err) {
-      console.error("Error submitting direct quote:", err)
+    } catch {
       toast.error("Ocurrió un error inesperado al enviar la solicitud.")
     } finally {
       setIsSubmitting(false)
@@ -403,379 +430,496 @@ export function DirectQuoteForm({
     if (submittedData?.shortId) {
       navigator.clipboard.writeText(submittedData.shortId)
       setCopiedFolio(true)
-      toast.success("Folio copiado al portapapeles")
+      toast.success("Folio copiado")
       setTimeout(() => setCopiedFolio(false), 2500)
     }
   }
 
+  const finalMunicipioLabel = isCustomMuni ? customMunicipio.trim() || "Por definir" : selectedMunicipio
+
   return (
     <>
-      <div className="relative bg-zinc-950/85 border border-white/10 backdrop-blur-2xl rounded-3xl p-6 sm:p-8 md:p-10 shadow-2xl overflow-hidden">
-        {/* Glow atmosférico sobrio con acento rubí y ámbar */}
+      <div className="relative bg-zinc-950/85 border border-white/10 backdrop-blur-2xl rounded-3xl p-5 sm:p-8 shadow-2xl overflow-hidden">
         <div className="absolute -top-12 -right-12 w-72 h-72 bg-[#e11d48]/15 blur-[90px] pointer-events-none rounded-full" />
         <div className="absolute -bottom-12 -left-12 w-72 h-72 bg-[#f59e0b]/10 blur-[90px] pointer-events-none rounded-full" />
 
-        <form onSubmit={handleSubmit} className="relative z-10 space-y-6">
-
-          {/* Fila 1: Nombre Completo y WhatsApp */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="nombre" className="text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5 text-[#e11d48]" /> Nombre Completo *
-              </Label>
-              <Input
-                id="nombre"
-                type="text"
-                required
-                placeholder="Ej. Mariana González"
-                value={nombre}
-                onChange={(e) => setNombre(e.target.value)}
-                className="bg-black/50 border-white/15 text-white placeholder:text-gray-500 rounded-xl h-12 focus:border-[#e11d48] focus:ring-[#e11d48]/20 text-sm"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="telefono" className="text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
-                  <Phone className="w-3.5 h-3.5 text-[#e11d48]" /> WhatsApp (10 dígitos) *
-                </Label>
-                {isPhoneValid && (
-                  <span className="text-[10px] text-emerald-400 font-bold flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" /> Válido
-                  </span>
-                )}
-              </div>
-              <div className="relative">
-                <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 font-mono text-xs flex items-center gap-1 pointer-events-none">
-                  <span className="font-bold text-[#e11d48]">+52</span>
-                </div>
-                <Input
-                  id="telefono"
-                  type="tel"
-                  required
-                  maxLength={10}
-                  placeholder="7221234567"
-                  value={telefono}
-                  onChange={(e) => setTelefono(e.target.value.replace(/\D/g, "").slice(0, 10))}
-                  className="bg-black/50 border-white/15 text-white placeholder:text-gray-500 rounded-xl h-12 pl-14 font-mono text-sm focus:border-[#e11d48] focus:ring-[#e11d48]/20"
-                />
-              </div>
-            </div>
+        {/* Indicador de Progreso 3 Pasos */}
+        <div className="relative z-10 mb-6 pb-5 border-b border-white/10">
+          <div className="flex items-center justify-between text-xs font-bold mb-2.5">
+            <span className="text-[#FF5A5F] uppercase tracking-wider">Paso {step} de 3</span>
+            <span className="text-gray-400">
+              {step === 1
+                ? "Fecha y Zona"
+                : step === 2
+                  ? "Formato del Show"
+                  : "Tu WhatsApp para la Propuesta"}
+            </span>
           </div>
-
-          {/* Fila 2: Fecha Tentativa y Horario Tentativo (Inicio / Fin) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="fecha" className="text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 text-[#f59e0b]" /> Fecha Tentativa del Evento *
-              </Label>
-              <Input
-                id="fecha"
-                type="date"
-                required
-                min={minDate}
-                value={fecha}
-                onChange={(e) => setFecha(e.target.value)}
-                className="bg-black/50 border-white/15 text-white rounded-xl h-12 focus:border-[#f59e0b] focus:ring-[#f59e0b]/20 text-sm [color-scheme:dark]"
+          <div className="grid grid-cols-3 gap-2">
+            {[1, 2, 3].map((s) => (
+              <div
+                key={s}
+                className={`h-1.5 rounded-full transition-all duration-300 ${
+                  s <= step ? "bg-gradient-to-r from-[#be123c] to-[#f59e0b]" : "bg-white/10"
+                }`}
               />
-            </div>
+            ))}
+          </div>
+        </div>
 
-            <div className="space-y-2">
-              <Label className="text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-[#f59e0b]" /> Horario del Show en Vivo (2 a 4 hrs) *
-              </Label>
-              <div className="grid grid-cols-2 gap-2">
+        <form onSubmit={handleSubmit} className="relative z-10 space-y-5">
+          {/* PASO 1: FECHA Y UBICACIÓN */}
+          {step === 1 && (
+            <div className="space-y-5 animate-fadeIn">
+              <div className="space-y-2">
+                <Label htmlFor="fecha" className="text-xs font-bold uppercase tracking-wider text-gray-200 flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-[#f59e0b]" /> ¿Cuándo es tu evento? *
+                </Label>
                 <Input
-                  id="horaInicio"
-                  type="time"
+                  id="fecha"
+                  type="date"
                   required
-                  value={horaInicio}
-                  onChange={(e) => setHoraInicio(e.target.value)}
-                  className="bg-black/50 border-white/15 text-white rounded-xl h-12 px-3 text-xs sm:text-sm font-mono focus:border-[#f59e0b] focus:ring-[#f59e0b]/20 [color-scheme:dark]"
-                />
-                <Input
-                  id="horaFin"
-                  type="time"
-                  required
-                  value={horaFin}
-                  onChange={(e) => setHoraFin(e.target.value)}
-                  className="bg-black/50 border-white/15 text-white rounded-xl h-12 px-3 text-xs sm:text-sm font-mono focus:border-[#f59e0b] focus:ring-[#f59e0b]/20 [color-scheme:dark]"
+                  min={minDate}
+                  value={fecha}
+                  onChange={(e) => {
+                    markFormStarted()
+                    setFecha(e.target.value)
+                  }}
+                  className="bg-black/50 border-white/15 text-white rounded-xl h-12 focus:border-[#f59e0b] text-sm [color-scheme:dark]"
                 />
               </div>
 
-              {/* Aviso dinámico de la regla de duración de show */}
-              {duracionHoras < 2 ? (
-                <div className="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs flex items-start gap-2.5 animate-fadeIn">
-                  <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-bold text-amber-200">Regla Oficial de Show (Vendetta):</span>
-                    <p className="mt-0.5 text-[11px] text-amber-300/90 leading-relaxed">
-                      La banda no realiza presentaciones menores a 2 horas (has seleccionado {duracionHoras}h). El mínimo permitido es de 2 horas de show en vivo.
-                    </p>
-                  </div>
+              {/* Accesos rápidos a Zonas Principales */}
+              <div className="space-y-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 block">
+                  Zonas Principales (clic rápido):
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { label: "CDMX", estado: "Ciudad de México", muni: "Miguel Hidalgo" },
+                    { label: "Metepec", estado: "Estado de México", muni: "Metepec" },
+                    { label: "Toluca", estado: "Estado de México", muni: "Toluca" },
+                    { label: "Valle de Bravo", estado: "Estado de México", muni: "Valle de Bravo" },
+                    { label: "Cuernavaca", estado: "Morelos", muni: "Cuernavaca" },
+                    { label: "Querétaro", estado: "Querétaro", muni: "Querétaro" },
+                    { label: "San Miguel de Allende", estado: "Guanajuato", muni: "San Miguel de Allende" },
+                  ].map((z) => {
+                    const active = selectedEstado === z.estado && selectedMunicipio === z.muni
+                    return (
+                      <button
+                        key={z.label}
+                        type="button"
+                        onClick={() => {
+                          markFormStarted()
+                          setSelectedEstado(z.estado)
+                          setSelectedMunicipio(z.muni)
+                        }}
+                        className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                          active
+                            ? "bg-[#FF5A5F] text-white border-[#FF5A5F]"
+                            : "bg-white/5 text-gray-300 border-white/15 hover:bg-white/10"
+                        }`}
+                      >
+                        {z.label}
+                      </button>
+                    )
+                  })}
                 </div>
-              ) : duracionHoras > 4 ? (
-                <div className="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs flex items-start gap-2.5 animate-fadeIn">
-                  <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-bold text-amber-200">Regla Oficial de Show (Vendetta):</span>
-                    <p className="mt-0.5 text-[11px] text-amber-300/90 leading-relaxed">
-                      La banda no tocará más de 4 horas de show en vivo (has seleccionado {duracionHoras}h). El límite máximo es de 4 horas por evento. Si requieres más tiempo, podemos cubrirlo con servicio de DJ profesional.
-                    </p>
-                  </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="estado" className="text-xs font-bold uppercase tracking-wider text-gray-200 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-[#f59e0b]" /> Estado *
+                  </Label>
+                  <select
+                    id="estado"
+                    value={selectedEstado}
+                    onChange={(e) => handleEstadoChange(e.target.value)}
+                    className="w-full bg-black/50 border border-white/15 text-white rounded-xl h-12 px-3 text-sm focus:border-[#f59e0b] [color-scheme:dark] outline-none cursor-pointer"
+                  >
+                    {ESTADOS_DISPONIBLES.map((est) => (
+                      <option key={est} value={est} className="bg-zinc-900 text-white">
+                        {est}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              ) : (
-                <div className="text-[11px] text-emerald-400 font-medium flex items-center gap-1.5 pt-0.5">
-                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span>{duracionHoras} horas de show en vivo (Cumple con la regla oficial de 2 a 4 horas).</span>
+
+                <div className="space-y-2">
+                  <Label htmlFor="municipio" className="text-xs font-bold uppercase tracking-wider text-gray-200 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-[#f59e0b]" /> Municipio o Alcaldía *
+                  </Label>
+                  <select
+                    id="municipio"
+                    value={selectedMunicipio}
+                    onChange={(e) => {
+                      markFormStarted()
+                      setSelectedMunicipio(e.target.value)
+                    }}
+                    className="w-full bg-black/50 border border-white/15 text-white rounded-xl h-12 px-3 text-sm focus:border-[#f59e0b] [color-scheme:dark] outline-none cursor-pointer"
+                  >
+                    {(ESTADOS_MUNICIPIOS[selectedEstado] || ["Otro municipio / cotización manual"]).map((mun) => (
+                      <option key={mun} value={mun} className="bg-zinc-900 text-white">
+                        {mun}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {isCustomMuni && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="customMunicipio" className="text-[11px] font-bold uppercase tracking-wider text-[#f59e0b]">
+                    Especifica tu Ciudad, Municipio o Hacienda *
+                  </Label>
+                  <Input
+                    id="customMunicipio"
+                    type="text"
+                    required
+                    placeholder="Ej. Tepotzotlán, Oaxaca, Acapulco..."
+                    value={customMunicipio}
+                    onChange={(e) => setCustomMunicipio(e.target.value)}
+                    className="bg-black/50 border-white/15 text-white placeholder:text-gray-500 rounded-xl h-12 text-sm"
+                  />
                 </div>
               )}
-            </div>
-          </div>
 
-          {/* Fila 3: Ubicación Normalizada (Estado, Municipio y Recinto/Maps) */}
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="estado" className="text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#f59e0b]" /> Estado *
-                </Label>
-                <select
-                  id="estado"
-                  value={selectedEstado}
-                  onChange={(e) => handleEstadoChange(e.target.value)}
-                  className="w-full bg-black/50 border border-white/15 text-white rounded-xl h-12 px-3 text-sm focus:border-[#f59e0b] focus:ring-[#f59e0b]/20 [color-scheme:dark] outline-none cursor-pointer"
-                >
-                  {ESTADOS_DISPONIBLES.map((est) => (
-                    <option key={est} value={est} className="bg-zinc-900 text-white">
-                      {est}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="municipio" className="text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#f59e0b]" /> Municipio o Alcaldía *
-                </Label>
-                <select
-                  id="municipio"
-                  value={selectedMunicipio}
-                  onChange={(e) => setSelectedMunicipio(e.target.value)}
-                  className="w-full bg-black/50 border border-white/15 text-white rounded-xl h-12 px-3 text-sm focus:border-[#f59e0b] focus:ring-[#f59e0b]/20 [color-scheme:dark] outline-none cursor-pointer"
-                >
-                  {(ESTADOS_MUNICIPIOS[selectedEstado] || ["Otro municipio / cotización manual"]).map((mun) => (
-                    <option key={mun} value={mun} className="bg-zinc-900 text-white">
-                      {mun}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Input condicional si selecciona 'Otro' o 'Otro municipio / cotización manual' */}
-            {isCustomMuni && (
-              <div className="space-y-1.5 animate-fadeIn">
-                <Label htmlFor="customMunicipio" className="text-[11px] font-bold uppercase tracking-wider text-[#f59e0b]">
-                  Especifica tu Municipio o Localidad *
-                </Label>
-                <Input
-                  id="customMunicipio"
-                  type="text"
-                  required
-                  placeholder="Ej. Cuautitlán, Huamantla, Taxco..."
-                  value={customMunicipio}
-                  onChange={(e) => setCustomMunicipio(e.target.value)}
-                  className="bg-black/50 border-white/15 text-white placeholder:text-gray-500 rounded-xl h-12 focus:border-[#f59e0b] focus:ring-[#f59e0b]/20 text-sm"
-                />
-              </div>
-            )}
-
-            {/* Campo auxiliar opcional: Salón, Recinto o Link de Google Maps */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="lugarReferencia" className="text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-gray-400" /> Salón, Recinto o Link Google Maps
-                </Label>
-                <span className="text-[10px] text-gray-400 font-normal">Opcional</span>
-              </div>
-              <Input
-                id="lugarReferencia"
-                type="text"
-                placeholder="Ej. Salón Bellavista o https://maps.app.goo.gl/..."
-                value={lugarReferencia}
-                onChange={(e) => setLugarReferencia(e.target.value)}
-                className="bg-black/50 border-white/15 text-white placeholder:text-gray-500 rounded-xl h-12 focus:border-[#f59e0b] focus:ring-[#f59e0b]/20 text-sm"
-              />
-            </div>
-
-            {/* Resultado dinámico del Cálculo de Viáticos vía Google Maps (2 camionetas) */}
-            <div className="mt-1">
-              {loadingViaticos ? (
-                <div className="flex items-center gap-2 p-3.5 rounded-xl bg-white/5 border border-white/10 text-xs text-gray-300">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#FF5A5F]" />
-                  <span>Calculando ruta y viáticos vía Google Maps para {isCustomMuni ? customMunicipio || "tu destino" : selectedMunicipio}...</span>
-                </div>
-              ) : viaticos ? (
-                <div
-                  className={`p-4 rounded-xl border transition-all ${
-                    !viaticos.isOutsideZone || viaticos.amount === 0
-                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                      : viaticos.requiresManualQuote
-                      ? "bg-amber-500/10 border-amber-500/30 text-amber-300"
-                      : "bg-[#6F0D2B]/20 border-[#FF5A5F]/40 text-gray-200"
-                  }`}
-                >
-                  <div className="flex items-start gap-2.5">
-                    <Car className="w-4 h-4 text-[#FF5A5F] shrink-0 mt-0.5" />
-                    <div className="space-y-1.5 w-full">
-                      {!viaticos.isOutsideZone || viaticos.amount === 0 ? (
-                        <div>
-                          <span className="font-bold text-sm text-emerald-200">
-                            ✅ Zona Local (Toluca, Metepec, Lerma y alrededores) — Sin costo de viáticos ($0 MXN)
-                          </span>
-                          <p className="text-xs text-emerald-300/80 mt-0.5">
-                            Tu evento está dentro de nuestra zona de cobertura base. Cero cobro de viáticos.
-                          </p>
-                        </div>
-                      ) : viaticos.requiresManualQuote ? (
-                        <div>
-                          <span className="font-bold text-sm text-amber-200">
-                            📍 Límite de Rango Operativo (&gt;250 km) — Logística Especial
-                          </span>
-                          <p className="text-xs text-amber-300/90 mt-1 leading-relaxed">
-                            Este destino excede nuestro radio prudente de cobertura directa (~250 km desde Metepec). La propuesta queda sujeta a revisión logística especial y disponibilidad de agenda de gira.
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                            <span className="font-bold text-sm text-white">
-                              Total de Viáticos:
+              {/* Feedback Inmediato de Cobertura y Viáticos */}
+              <div>
+                {loadingViaticos ? (
+                  <div className="flex items-center gap-2 p-3.5 rounded-xl bg-white/5 border border-white/10 text-xs text-gray-300">
+                    <Loader2 className="w-4 h-4 animate-spin text-[#FF5A5F]" />
+                    <span>Calculando cobertura y logística para {finalMunicipioLabel}...</span>
+                  </div>
+                ) : viaticos ? (
+                  <div
+                    className={`p-4 rounded-xl border transition-all ${
+                      !viaticos.isOutsideZone || viaticos.amount === 0
+                        ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                        : viaticos.requiresManualQuote
+                          ? "bg-amber-500/10 border-amber-500/30 text-amber-300"
+                          : "bg-[#6F0D2B]/20 border-[#FF5A5F]/40 text-gray-200"
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <Car className="w-4 h-4 text-[#FF5A5F] shrink-0 mt-0.5" />
+                      <div className="w-full space-y-1">
+                        {!viaticos.isOutsideZone || viaticos.amount === 0 ? (
+                          <>
+                            <span className="font-bold text-sm text-emerald-200 block">
+                              ✅ Zona Local — Sin costo de viáticos ($0 MXN)
                             </span>
-                            <span className="text-base sm:text-lg font-black text-[#FF5A5F]">
-                              {MXN(viaticos.amount)} MXN
+                            <p className="text-xs text-emerald-300/80">
+                              Tu evento está dentro de nuestra cobertura base Toluca / Metepec.
+                            </p>
+                          </>
+                        ) : viaticos.requiresManualQuote ? (
+                          <>
+                            <span className="font-bold text-sm text-amber-200 block">
+                              📍 Gira Foránea (&gt;250 km) — Cobertura en Todo México
                             </span>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2 pt-0.5">
-                            <div className="p-2.5 rounded-xl bg-black/50 border border-white/10">
-                              <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block">
-                                Casetas
+                            <p className="text-xs text-amber-300/90">
+                              Viáticos estimados de ruta calculados en tu propuesta formal según logística del destino.
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-xs sm:text-sm text-white">
+                                Traslado a {finalMunicipioLabel} (Ida y Vuelta):
                               </span>
-                              <p className="text-xs sm:text-sm text-emerald-400 font-bold mt-0.5">
-                                {MXN(viaticos.tollCost)} MXN
-                              </p>
-                            </div>
-
-                            <div className="p-2.5 rounded-xl bg-black/50 border border-white/10">
-                              <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block">
-                                Traslado
+                              <span className="font-black text-sm sm:text-base text-[#FF5A5F]">
+                                {MXN(viaticos.amount)} MXN
                               </span>
-                              <p className="text-xs sm:text-sm text-amber-400 font-bold mt-0.5">
-                                {MXN(viaticos.fuelCost)} MXN
-                              </p>
                             </div>
-                          </div>
-                        </div>
-                      )}
+                            <p className="text-[11px] text-gray-300">
+                              Cubre casetas ({MXN(viaticos.tollCost)}) y combustible ({MXN(viaticos.fuelCost)}) para unidades de equipo y staff.
+                            </p>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              ) : null}
+                ) : null}
+              </div>
 
-              {/* Nota oficial de viáticos */}
-              <div className="mt-2 p-3 rounded-xl bg-white/[0.03] border border-white/10 text-xs text-gray-300 flex items-start gap-2.5">
-                <AlertCircle className="w-4 h-4 text-[#f59e0b] shrink-0 mt-0.5" />
-                <div className="leading-relaxed text-[11px] text-gray-300">
-                  <span className="font-bold text-[#f59e0b]">Nota de Viáticos:</span> Cubre casetas y traslado ida y vuelta únicamente. No incluye alimentos ni planta de luz.
+              <Button
+                type="button"
+                onClick={handleNextStep1}
+                className="w-full h-13 rounded-2xl bg-gradient-to-r from-[#be123c] via-[#e11d48] to-[#f59e0b] text-white font-black uppercase tracking-wider text-sm hover:opacity-95 shadow-xl shadow-[#e11d48]/25 flex items-center justify-center gap-2 cursor-pointer"
+              >
+                Continuar: Formato del Evento <ArrowRight className="w-4 h-4" />
+              </Button>
+            </div>
+          )}
+
+          {/* PASO 2: MOTIVO, AFORO Y DURACIÓN */}
+          {step === 2 && (
+            <div className="space-y-5 animate-fadeIn">
+              <div className="space-y-2">
+                <Label className="text-xs font-bold uppercase tracking-wider text-gray-200 flex items-center gap-1.5">
+                  <PartyPopper className="w-3.5 h-3.5 text-[#f59e0b]" /> ¿Qué tipo de evento celebras? *
+                </Label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {MOTIVOS_FESTEJO.map((item) => {
+                    const isSelected = motivo === item
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => setMotivo(item)}
+                        className={`h-11 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center transition-all cursor-pointer ${
+                          isSelected
+                            ? "bg-gradient-to-r from-[#f59e0b] to-[#d97706] text-black border-[#f59e0b] shadow-lg font-black"
+                            : "bg-black/40 border-white/10 text-gray-300 hover:bg-white/5 hover:border-white/25"
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
-            </div>
-          </div>
 
-          {/* Fila 4: Aforo Estimado (Pills Rápidas) */}
-          <div className="space-y-2">
-            <Label className="text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-[#e11d48]" /> Aforo Estimado de Invitados *
-            </Label>
-            <div className="grid grid-cols-3 gap-2">
-              {AFORO_OPCIONES.map((op) => {
-                const isSelected = aforoLabel === op.label
-                return (
+              <div className="space-y-2">
+                <Label className="text-xs font-bold uppercase tracking-wider text-gray-200 flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-[#e11d48]" /> Aforo Estimado *
+                </Label>
+                <div className="grid grid-cols-3 gap-2">
+                  {AFORO_OPCIONES.map((op) => {
+                    const isSelected = aforoLabel === op.label
+                    return (
+                      <button
+                        key={op.label}
+                        type="button"
+                        onClick={() => {
+                          setAforoLabel(op.label)
+                          setAforo(op.value)
+                        }}
+                        className={`h-12 px-2 rounded-xl border text-xs font-bold flex items-center justify-center transition-all cursor-pointer ${
+                          isSelected
+                            ? "bg-gradient-to-r from-[#e11d48] to-[#be123c] text-white border-[#e11d48] shadow-lg"
+                            : "bg-black/40 border-white/10 text-gray-300 hover:bg-white/5"
+                        }`}
+                      >
+                        {op.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-xs font-bold uppercase tracking-wider text-gray-200 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-[#f59e0b]" /> Duración del Show en Vivo *
+                  </Label>
                   <button
-                    key={op.label}
                     type="button"
-                    onClick={() => {
-                      setAforoLabel(op.label)
-                      setAforo(op.value)
-                    }}
-                    className={`h-12 px-3 rounded-xl border text-xs font-bold flex items-center justify-center transition-all cursor-pointer ${
-                      isSelected
-                        ? "bg-gradient-to-r from-[#e11d48] to-[#be123c] text-white border-[#e11d48] shadow-lg shadow-[#e11d48]/25 ring-1 ring-[#e11d48]"
-                        : "bg-black/40 border-white/10 text-gray-300 hover:bg-white/5 hover:border-white/20"
-                    }`}
+                    onClick={() => setShowCustomTime((v) => !v)}
+                    className="text-[11px] font-bold text-[#FF5A5F] hover:underline cursor-pointer"
                   >
-                    {op.label}
+                    {showCustomTime ? "Ocultar hora" : "Indicar hora de inicio (opcional)"}
                   </button>
-                )
-              })}
-            </div>
-            <p className="text-[11px] text-muted-foreground/80 leading-relaxed italic pt-1">
-              El aforo determina los requerimientos técnicos de audio. Tarifas y rider sujetos a disponibilidad de agenda y equipo técnico para tu fecha.
-            </p>
-          </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {DURACION_OPCIONES.map((op) => {
+                    const isSelected = duracionHoras === op.hours
+                    return (
+                      <button
+                        key={op.hours}
+                        type="button"
+                        onClick={() => setDuracionHoras(op.hours)}
+                        className={`h-12 px-2 rounded-xl border text-xs font-bold flex items-center justify-center transition-all cursor-pointer ${
+                          isSelected
+                            ? "bg-white text-black border-white font-black shadow"
+                            : "bg-black/40 border-white/10 text-gray-300 hover:bg-white/5"
+                        }`}
+                      >
+                        {op.label}
+                      </button>
+                    )
+                  })}
+                </div>
 
-          {/* Fila 5: Motivo del Festejo (Pills Rápidas) */}
-          <div className="space-y-2">
-            <Label className="text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
-              <PartyPopper className="w-3.5 h-3.5 text-[#f59e0b]" /> Motivo del Festejo *
-            </Label>
-            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-2">
-              {MOTIVOS_FESTEJO.map((item) => {
-                const isSelected = motivo === item
-                return (
+                {showCustomTime && (
+                  <div className="grid grid-cols-2 gap-3 pt-2">
+                    <div className="space-y-1">
+                      <Label htmlFor="horaInicio" className="text-[11px] text-gray-400">
+                        Hora tentativa de inicio
+                      </Label>
+                      <Input
+                        id="horaInicio"
+                        type="time"
+                        value={horaInicio}
+                        onChange={(e) => setHoraInicio(e.target.value)}
+                        className="bg-black/50 border-white/15 text-white rounded-xl h-11 font-mono text-sm [color-scheme:dark]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <span className="text-[11px] text-gray-400 block">Fin estimado</span>
+                      <div className="h-11 rounded-xl bg-white/5 border border-white/10 px-3 flex items-center font-mono text-sm text-emerald-400 font-bold">
+                        {horaFin} hrs ({duracionHoras}h)
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="lugarReferencia" className="text-xs font-bold uppercase tracking-wider text-gray-300 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-gray-400" /> Hacienda, Salón o Link Google Maps
+                  </Label>
+                  <span className="text-[10px] text-gray-400">Opcional</span>
+                </div>
+                <Input
+                  id="lugarReferencia"
+                  type="text"
+                  placeholder="Ej. Hacienda San Gabriel o link de Maps"
+                  value={lugarReferencia}
+                  onChange={(e) => setLugarReferencia(e.target.value)}
+                  className="bg-black/50 border-white/15 text-white placeholder:text-gray-500 rounded-xl h-11 text-sm"
+                />
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setStep(1)}
+                  className="h-12 px-5 rounded-xl border-white/15 text-gray-300 hover:bg-white/5 font-bold text-xs cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4 mr-1.5" /> Atrás
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleNextStep2}
+                  className="flex-1 h-12 rounded-2xl bg-gradient-to-r from-[#be123c] via-[#e11d48] to-[#f59e0b] text-white font-black uppercase tracking-wider text-sm hover:opacity-95 shadow-xl shadow-[#e11d48]/25 flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  Siguiente: ¿Dónde Enviamos Tu Propuesta? <ArrowRight className="w-4 h-4" />
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* PASO 3: NOMBRE Y WHATSAPP (CIERRE) */}
+          {step === 3 && (
+            <div className="space-y-5 animate-fadeIn">
+              {/* Resumen Visual Compacto */}
+              <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-[#FF5A5F]">
+                    Resumen de Tu Solicitud
+                  </span>
                   <button
-                    key={item}
                     type="button"
-                    onClick={() => setMotivo(item)}
-                    className={`h-11 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center transition-all cursor-pointer ${
-                      isSelected
-                        ? "bg-gradient-to-r from-[#f59e0b] to-[#d97706] text-black border-[#f59e0b] shadow-lg shadow-[#f59e0b]/25 ring-1 ring-[#f59e0b] font-black"
-                        : "bg-black/40 border-white/10 text-gray-300 hover:bg-white/5 hover:border-white/20"
-                    }`}
+                    onClick={() => setStep(2)}
+                    className="text-[11px] font-bold text-gray-400 hover:text-white underline cursor-pointer"
                   >
-                    {item}
+                    Editar
                   </button>
-                )
-              })}
-            </div>
-          </div>
+                </div>
+                <div className="text-white font-bold">
+                  {motivo} · {fecha} · {duracionHoras} hrs en vivo ({aforoLabel})
+                </div>
+                <div className="text-gray-400">
+                  Zona: <strong className="text-gray-200">{finalMunicipioLabel}, {selectedEstado}</strong>
+                  {viaticos ? (
+                    viaticos.amount === 0 ? " • $0 viáticos" : ` • Traslado est. ${MXN(viaticos.amount)}`
+                  ) : ""}
+                </div>
+              </div>
 
-          {/* Botón de Acción Principal: Solicitar Disponibilidad */}
-          <div className="pt-3">
-            <Button
-              type="submit"
-              disabled={isSubmitting}
-              className="w-full h-14 rounded-2xl bg-gradient-to-r from-[#be123c] via-[#e11d48] to-[#f59e0b] text-white font-black uppercase tracking-widest text-sm hover:opacity-95 transition-all shadow-xl shadow-[#e11d48]/25 flex items-center justify-center gap-2 group cursor-pointer disabled:opacity-60 border border-white/20"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  Verificando Disponibilidad...
-                </>
-              ) : (
-                <>
-                  Solicitar Disponibilidad
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                </>
-              )}
-            </Button>
-          </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="nombre" className="text-xs font-bold uppercase tracking-wider text-gray-200 flex items-center gap-1.5">
+                    <User className="w-3.5 h-3.5 text-[#e11d48]" /> Nombre Completo *
+                  </Label>
+                  <Input
+                    id="nombre"
+                    type="text"
+                    autoComplete="name"
+                    required
+                    placeholder="Ej. Mariana González"
+                    value={nombre}
+                    onChange={(e) => setNombre(e.target.value)}
+                    className="bg-black/50 border-white/15 text-white placeholder:text-gray-500 rounded-xl h-12 text-sm"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="telefono" className="text-xs font-bold uppercase tracking-wider text-gray-200 flex items-center gap-1.5">
+                      <Phone className="w-3.5 h-3.5 text-[#e11d48]" /> WhatsApp (10 dígitos) *
+                    </Label>
+                    {isPhoneValid && (
+                      <span className="text-[10px] text-emerald-400 font-bold flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3" /> Válido
+                      </span>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 font-mono text-xs pointer-events-none">
+                      <span className="font-bold text-[#e11d48]">+52</span>
+                    </div>
+                    <Input
+                      id="telefono"
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel-national"
+                      required
+                      maxLength={10}
+                      placeholder="7221234567"
+                      value={telefono}
+                      onChange={(e) => setTelefono(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                      className="bg-black/50 border-white/15 text-white placeholder:text-gray-500 rounded-xl h-12 pl-14 font-mono text-sm"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-start gap-2.5 text-xs text-emerald-200">
+                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <span>
+                  En minutos recibirás tu <strong>propuesta formal con precios y disponibilidad exacta</strong> vía WhatsApp. Cero spam ni compromiso.
+                </span>
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row gap-3 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setStep(2)}
+                  className="h-13 px-5 rounded-xl border-white/15 text-gray-300 hover:bg-white/5 font-bold text-xs cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4 mr-1.5" /> Atrás
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="flex-1 h-14 rounded-2xl bg-gradient-to-r from-[#be123c] via-[#e11d48] to-[#f59e0b] text-white font-black uppercase tracking-wider text-sm hover:opacity-95 transition-all shadow-xl shadow-[#e11d48]/25 flex items-center justify-center gap-2 group cursor-pointer disabled:opacity-60 border border-white/20"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      Generando Folio...
+                    </>
+                  ) : (
+                    <>
+                      Recibir Mi Propuesta por WhatsApp
+                      <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          )}
         </form>
       </div>
 
-      {/* MODAL DE CONFIRMACIÓN ELEGANTE */}
+      {/* MODAL DE CONFIRMACIÓN CON ACCIÓN ACTIVA */}
       <Dialog open={!!submittedData} onOpenChange={() => setSubmittedData(null)}>
         <DialogContent className="bg-zinc-950 border border-white/15 text-white max-w-lg rounded-3xl p-6 sm:p-8 backdrop-blur-2xl shadow-2xl">
           <DialogHeader className="text-center sm:text-center space-y-3">
@@ -800,12 +944,11 @@ export function DirectQuoteForm({
             </DialogTitle>
 
             <DialogDescription className="text-gray-300 text-sm leading-relaxed max-w-sm mx-auto">
-              Un productor de Vendetta revisará la disponibilidad de tu fecha y preparará tu propuesta personalizada. Te contactaremos vía WhatsApp.
+              Un productor de Vendetta está confirmando tu fecha y enviará tu propuesta oficial a tu WhatsApp.
             </DialogDescription>
           </DialogHeader>
 
-          {/* Resumen del evento */}
-          <div className="my-6 p-4 rounded-2xl bg-white/5 border border-white/10 space-y-2.5 text-xs">
+          <div className="my-5 p-4 rounded-2xl bg-white/5 border border-white/10 space-y-2 text-xs">
             <div className="flex justify-between items-center text-gray-400">
               <span>Cliente:</span>
               <span className="text-white font-bold">{submittedData?.nombre}</span>
@@ -820,7 +963,7 @@ export function DirectQuoteForm({
             </div>
             {submittedData?.horario && (
               <div className="flex justify-between items-center text-gray-400">
-                <span>Horario:</span>
+                <span>Horario est.:</span>
                 <span className="text-white font-mono font-bold">{submittedData.horario}</span>
               </div>
             )}
@@ -831,32 +974,32 @@ export function DirectQuoteForm({
           </div>
 
           <div className="space-y-3">
-            <Button
-              type="button"
-              onClick={() => setSubmittedData(null)}
-              className="w-full h-11 rounded-xl bg-white text-black font-black uppercase text-xs tracking-wider hover:bg-gray-200 transition-all cursor-pointer"
-            >
-              Entendido
-            </Button>
-
             {adminWhatsapp && (
               <Button
                 asChild
-                variant="outline"
-                className="w-full h-11 rounded-xl border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10 font-bold text-xs gap-2 cursor-pointer"
+                className="w-full h-12 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black uppercase text-xs tracking-wider gap-2 cursor-pointer shadow-lg shadow-emerald-600/25"
               >
                 <a
                   href={`https://wa.me/${adminWhatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(
-                    `Hola Vendetta 👋 Acabo de enviar mi solicitud con Folio ${submittedData?.shortId} para mi ${submittedData?.motivo}.`
+                    `Hola Vendetta 👋 Acabo de solicitar mi propuesta con Folio ${submittedData?.shortId} para ${submittedData?.motivo} (${submittedData?.fecha} en ${submittedData?.municipio}).`
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  <WhatsAppIcon className="w-4 h-4 fill-emerald-400" />
-                  Escribir a Producción Directamente
+                  <WhatsAppIcon className="w-4 h-4 fill-white" />
+                  Abrir WhatsApp con Mi Folio
                 </a>
               </Button>
             )}
+
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setSubmittedData(null)}
+              className="w-full h-10 rounded-xl text-gray-400 hover:text-white font-bold text-xs cursor-pointer"
+            >
+              Cerrar ventana
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
