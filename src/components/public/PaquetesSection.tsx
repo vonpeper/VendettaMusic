@@ -152,9 +152,10 @@ interface PaquetesSectionProps {
   dbPackages: PackageData[]
   adminWhatsapp?: string | null
   viaticosConfig?: any
+  showFaq?: boolean
 }
 
-export function PaquetesSection({ dbPackages }: PaquetesSectionProps) {
+export function PaquetesSection({ dbPackages, showFaq = true }: PaquetesSectionProps) {
   return (
     <section 
       id="paquetes" 
@@ -356,7 +357,7 @@ export function PaquetesSection({ dbPackages }: PaquetesSectionProps) {
           })}
         </div>
 
-        <PublicFaqSection />
+        {showFaq && <PublicFaqSection />}
       </div>
     </section>
   )

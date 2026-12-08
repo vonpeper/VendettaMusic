@@ -32,9 +32,9 @@ export function PublicFaqSection({ compact = false }: { compact?: boolean }) {
             <div className="inline-flex items-center gap-2 text-[11px] font-black uppercase tracking-widest text-[#FF5A5F] mb-1">
               <HelpCircle className="w-3.5 h-3.5" /> Dudas Frecuentes
             </div>
-            <h3 className="text-xl sm:text-2xl font-heading font-black text-white uppercase tracking-tight">
+            <h2 className="text-xl sm:text-2xl font-heading font-black text-white uppercase tracking-tight">
               Cobertura, Logística y Contratación
-            </h3>
+            </h2>
           </div>
           <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-3 py-1.5 rounded-full shrink-0">
             <ShieldCheck className="w-4 h-4" /> Contrato Digital + CFDI
