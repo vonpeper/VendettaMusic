@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic"
 import { db } from "@/lib/db"
-import { Users, AlertTriangle, CheckCircle, Calendar, Mic } from "lucide-react"
+import Link from "next/link"
+import { Users, AlertTriangle, CheckCircle, Calendar, Mic, ExternalLink } from "lucide-react"
 import { BandaClientView } from "@/components/admin/BandaClientView"
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
@@ -33,9 +34,17 @@ export default async function AdminBandaPage() {
 
   return (
     <div className="p-8 bg-background min-h-full">
-      <div className="mb-8">
-        <h1 className="text-3xl font-heading font-bold text-foreground tracking-tight">Banda y Suplentes</h1>
-        <p className="text-muted-foreground mt-1 text-sm">Dashboard operativo de disponibilidad y cobertura.</p>
+      <div className="mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-heading font-bold text-foreground tracking-tight">Banda y Suplentes</h1>
+          <p className="text-muted-foreground mt-1 text-sm">Dashboard operativo de disponibilidad y cobertura.</p>
+        </div>
+        <Link
+          href="/admin/media#musicos-home"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 text-xs font-bold uppercase tracking-wider transition-colors self-start sm:self-auto"
+        >
+          Editar Tarjetas del Home <ExternalLink className="w-3.5 h-3.5" />
+        </Link>
       </div>
 
       {/* Metrics Dashboard */}

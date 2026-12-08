@@ -18,6 +18,7 @@ import {
   XCircle,
   Menu,
   MessageSquare,
+  Image as ImageIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -142,11 +143,17 @@ export function AdminSidebar({ user, pendingLeads = 0, pendingReviews = 0 }: Adm
       icon: Settings,
       items: [
         {
-          name: "Catálogo & Media",
+          name: "Paquetes & Proveedores",
           href: "/admin/paquetes",
           icon: ShoppingBag,
           adminOnly: true,
-          matchPrefixes: ["/admin/proveedores", "/admin/media"],
+          matchPrefixes: ["/admin/proveedores"],
+        },
+        {
+          name: "Media & Músicos Home",
+          href: "/admin/media",
+          icon: ImageIcon,
+          adminOnly: true,
         },
         {
           name: "Testimoniales",
