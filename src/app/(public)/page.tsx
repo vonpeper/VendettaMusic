@@ -209,15 +209,12 @@ export default async function HomePage() {
 
         <div className="container relative z-20 px-4 md:px-8 lg:px-16 mx-auto flex items-center w-full">
           <div className="w-full lg:max-w-[500px] xl:max-w-[560px] text-left flex flex-col items-start pt-6 lg:pt-0">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-white/15 bg-white/5 backdrop-blur-md text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-[#F2F0EB] mb-4 animate-hero-line-1 max-w-full flex-wrap">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-white/15 bg-white/5 backdrop-blur-md text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-[#F2F0EB] mb-5 animate-hero-line-1 max-w-full">
               <span className="w-2.5 h-2.5 rounded-full amp-jewel-ruby shrink-0" />
-              <span>POP &amp; ROCK 100% EN VIVO · BODAS Y CORPORATIVOS</span>
+              <span>POP &amp; ROCK EN VIVO · INGLÉS Y ESPAÑOL</span>
             </div>
 
             <h1 className="font-sans font-black uppercase text-left tracking-tight leading-[0.98] mb-5 select-none drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)] max-w-full break-words">
-              <span className="block text-[11px] sm:text-xs font-bold tracking-[0.2em] text-[#FF5A5F] mb-2">
-                BANDA DE POP &amp; ROCK EN VIVO · INGLÉS Y ESPAÑOL
-              </span>
               <span className="block text-[clamp(1.75rem,6.8vw,4.1rem)] animate-hero-line-1 sm:whitespace-nowrap">
                 <span className="text-[#F2F0EB]">EL </span>
                 <span className="text-gradient-encore">SOUNDTRACK</span>
@@ -242,9 +239,8 @@ export default async function HomePage() {
             </div>
 
             <div className="animate-hero-cta flex flex-col items-start w-full">
-              <p className="text-sm md:text-base text-[#F2F0EB]/85 max-w-lg mb-6 md:mb-7 font-sans font-normal leading-relaxed text-left">
-                Energía real de festival con metales, voces estelares y producción profesional para{" "}
-                <strong>bodas, eventos corporativos, cumpleaños VIP y fiestas privadas</strong>.
+              <p className="text-sm md:text-base text-[#F2F0EB]/85 max-w-md mb-7 font-sans font-normal leading-relaxed text-left">
+                Producción de festival, metales y voces en vivo para <strong>bodas y corporativos</strong>.
               </p>
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 w-full sm:w-auto">
@@ -258,7 +254,7 @@ export default async function HomePage() {
                     size="lg"
                     className="w-full sm:w-auto font-sans font-bold text-xs md:text-sm px-8 h-12 md:h-14 rounded-xl uppercase tracking-wider bg-gradient-to-r from-[#6F0D2B] via-[#A91D4D] to-[#FF5A5F] hover:from-[#7e1032] hover:to-[#ff6d72] text-[#F2F0EB] shadow-xl shadow-[#FF5A5F]/25 hover:shadow-[#FF5A5F]/40 hover:scale-[1.02] transition-all duration-300 cursor-pointer border border-white/20"
                   >
-                    COTIZAR MI FECHA (30 SEG)
+                    COTIZAR MI FECHA
                   </Button>
                 </TrackedCtaLink>
                 <a href="#reels" className="w-full sm:w-auto">
@@ -273,30 +269,15 @@ export default async function HomePage() {
                 </a>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 mt-4 text-[11px] text-[#F2F0EB]/75 font-medium">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-6 text-[11px] text-[#F2F0EB]/75 font-medium">
                 <span className="inline-flex items-center gap-1 text-amber-300 font-bold">
                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" /> 5.0 (+500 eventos)
                 </span>
                 <span className="text-white/25">•</span>
-                <span className="inline-flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Facturación CFDI 4.0 · Propuesta por WhatsApp
+                <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-[0.14em] text-[#F2F0EB]/80 text-[10px]">
+                  <MapPin className="w-3.5 h-3.5 text-[#FF5A5F] shrink-0" />
+                  CDMX · Metepec · Toluca · Valle de Bravo
                 </span>
-              </div>
-
-              <div className="mt-6 md:mt-8 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2 text-[10px] md:text-xs font-sans font-bold uppercase tracking-[0.18em] text-[#F2F0EB]/85">
-                  <MapPin className="w-4 h-4 text-[#FF5A5F] shrink-0" />
-                  <span>CDMX</span>
-                  <span className="text-[#FF5A5F] font-bold">•</span>
-                  <span>METEPEC</span>
-                  <span className="text-[#FF5A5F] font-bold">•</span>
-                  <span>TOLUCA</span>
-                  <span className="text-[#FF5A5F] font-bold">•</span>
-                  <span>VALLE DE BRAVO</span>
-                </div>
-                <p className="text-[11px] text-[#F2F0EB]/60 max-w-lg leading-snug">
-                  Bodas en haciendas y eventos corporativos también en Avándaro, Cuernavaca, Tepoztlán, Malinalco, Ixtapan de la Sal, Querétaro, San Miguel de Allende y Puebla.
-                </p>
               </div>
             </div>
           </div>
