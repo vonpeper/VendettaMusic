@@ -6,7 +6,7 @@ import { SignaturePad } from "@/components/admin/SignaturePad"
 import { signContractAction } from "@/actions/signatures"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { FileText, ShieldCheck, Clock, CheckCircle2 } from "lucide-react"
+import { FileText, ShieldCheck, Clock, CheckCircle2, ChevronDown } from "lucide-react"
 import { trackGoogleEvent } from "@/components/public/GoogleAnalytics"
 import { toast } from "sonner"
 
@@ -31,6 +31,7 @@ interface ContractSignerProps {
   eventAddress?: string
   downloadContractUrl?: string
   clientProvidesAudio?: boolean
+  embedded?: boolean
 }
 
 export function ContractSigner({ 
@@ -53,6 +54,7 @@ export function ContractSigner({
   eventAddress,
   downloadContractUrl,
   clientProvidesAudio = false,
+  embedded = false,
 }: ContractSignerProps) {
   const [loading, setLoading] = useState(false)
   const [showPad, setShowPad] = useState(false)
@@ -301,6 +303,39 @@ DÉCIMA SÉPTIMA.- LOGÍSTICA EXTENDIDA Y SERVICIOS FORÁNEOS: Se considerarán 
                 </Button>
               </div>
            </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (embedded && !isSigned) {
+    return (
+      <div className="space-y-4 min-w-0">
+        <details className="group rounded-2xl border border-slate-200 bg-slate-50/80 overflow-hidden min-w-0">
+          <summary className="flex items-center justify-between gap-3 px-4 py-3 cursor-pointer list-none select-none text-xs sm:text-sm font-bold text-slate-900 hover:bg-slate-100/80 transition-colors [&::-webkit-details-marker]:hidden">
+            <span className="flex items-center gap-2 min-w-0">
+              <FileText className="w-4 h-4 text-red-600 shrink-0" />
+              <span className="truncate">Ver resumen y cláusulas del contrato</span>
+            </span>
+            <ChevronDown className="w-4 h-4 text-slate-500 shrink-0 motion-safe:transition-transform duration-200 group-open:rotate-180" />
+          </summary>
+          <div className="px-4 pb-4 pt-3 border-t border-slate-200 max-h-56 overflow-y-auto text-xs text-slate-700 font-medium space-y-2.5 leading-relaxed custom-scrollbar-slate">
+            {processedLegalText.split("\n").filter((p) => p.trim()).map((para, idx) => (
+              <p key={idx} className="text-slate-700 leading-relaxed break-words">{para}</p>
+            ))}
+          </div>
+        </details>
+
+        <div className="space-y-2.5 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+            <Label className="text-xs font-black text-slate-900 uppercase tracking-wider">
+              Traza tu firma digital aquí
+            </Label>
+            <span className="text-[11px] text-slate-500 font-medium">
+              Usa tu dedo o puntero
+            </span>
+          </div>
+          <SignaturePad onSave={handleSign} placeholder="Firma del cliente" disabled={loading} />
         </div>
       </div>
     )
