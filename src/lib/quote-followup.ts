@@ -338,6 +338,35 @@ export async function runQuoteFollowUpLifecycle(
         continue
       }
 
+      // -------------------------------------------------------------
+      // BLINDAJE 3: EVENTO CON FECHA YA PASADA (`pastRequestedDate`)
+      // Cierre estrictamente SILENCIOSO en BD — PROHIBIDO enviar WhatsApp al cliente.
+      // -------------------------------------------------------------
+      if (pastRequestedDate) {
+        await dbClient.bookingRequest.update({
+          where: { id: booking.id },
+          data: {
+            status: "no_cerrado",
+            closedAt: now,
+            lastFollowUpAt: now,
+            cancellationReason:
+              "Cierre automático silencioso: fecha del evento vencida sin anticipo ni firma.",
+          },
+        })
+
+        if (booking.sourceInquiryId) {
+          await dbClient.contactInquiry
+            .updateMany({
+              where: { id: booking.sourceInquiryId },
+              data: { status: "no_cerrado" },
+            })
+            .catch(() => {})
+        }
+
+        res.autoClosed++
+        continue
+      }
+
       const anchorSentAt = new Date(booking.quoteSentAt || booking.createdAt)
       const sla = computeQuoteSLA(booking.requestedDate, anchorSentAt)
       const effectiveExpiresAt = booking.expiresAt
@@ -355,9 +384,9 @@ export async function runQuoteFollowUpLifecycle(
       })
 
       // -------------------------------------------------------------
-      // FASE 3: CIERRE AUTOMÁTICO (Vencida o fecha pasada sin anticipo/firma)
+      // FASE 3: CIERRE AUTOMÁTICO (Vigencia vencida con fecha de evento aún futura)
       // -------------------------------------------------------------
-      if (msUntilExpire <= 0 || pastRequestedDate) {
+      if (msUntilExpire <= 0) {
         const alreadyClosedNotif = await dbClient.notification.findFirst({
           where: {
             bookingRequestId: booking.id,
@@ -405,9 +434,7 @@ export async function runQuoteFollowUpLifecycle(
             status: "no_cerrado",
             closedAt: now,
             lastFollowUpAt: now,
-            cancellationReason: pastRequestedDate
-              ? "Cierre automático: fecha del evento vencida sin anticipo ni firma."
-              : "Cierre automático tras vencimiento de vigencia (sin anticipo ni firma).",
+            cancellationReason: "Cierre automático tras vencimiento de vigencia (sin anticipo ni firma).",
           },
         })
 

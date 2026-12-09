@@ -447,3 +447,70 @@ test("fetchQuoteFollowUpCandidates: consulta real contra Prisma schema sin error
   const candidates = await fetchQuoteFollowUpCandidates(db)
   assert.ok(Array.isArray(candidates))
 })
+
+test("Blindaje fecha pasada: cierra silenciosamente sin enviar ningún mensaje de WhatsApp", async () => {
+  const sentCalls: Array<{ to: string; message: string; label?: string }> = []
+  const fakeSender = async (to: string, message: string, label?: string) => {
+    sentCalls.push({ to, message, label })
+    return { messageId: `msg_${sentCalls.length}`, error: null }
+  }
+
+  const now = new Date("2026-12-10T17:00:00Z") // 11:00 AM CDMX
+  const DAY = 24 * 60 * 60 * 1000
+  const pastBooking: any = {
+    id: "bk_past_event",
+    shortId: "VND-PAST",
+    clientName: "Cliente Pasado",
+    clientPhone: "7225559999",
+    status: "propuesta_enviada",
+    paymentStatus: "pending",
+    signedAt: null,
+    clientSignature: null,
+    venueType: "privado",
+    packageName: "Essential",
+    requestedDate: new Date(now.getTime() - 5 * DAY),
+    quoteSentAt: new Date(now.getTime() - 10 * DAY),
+    expiresAt: new Date(now.getTime() - 3 * DAY),
+    followUpCount: 0,
+    lastFollowUpAt: null,
+    sourceInquiryId: null,
+    createdAt: new Date(now.getTime() - 10 * DAY),
+    client: null,
+    event: null,
+  }
+
+  const notificationsLog: any[] = []
+  const mockDb: any = {
+    globalConfig: {
+      findUnique: async () => ({
+        id: "vendetta_config",
+        autoFollowUpEnabled: true,
+        isSandbox: false,
+        adminWhatsapp: "7220009999",
+      }),
+    },
+    bookingRequest: {
+      findMany: async () => [pastBooking],
+      update: async ({ data }: any) => {
+        Object.assign(pastBooking, data)
+        return pastBooking
+      },
+    },
+    notification: {
+      findFirst: async () => null,
+      create: async ({ data }: any) => {
+        notificationsLog.push(data)
+        return data
+      },
+    },
+    contactInquiry: {
+      updateMany: async () => ({ count: 0 }),
+    },
+  }
+
+  const res = await runQuoteFollowUpLifecycle(mockDb, now, fakeSender)
+  assert.equal(res.autoClosed, 1)
+  assert.equal(pastBooking.status, "no_cerrado")
+  assert.equal(sentCalls.length, 0)
+  assert.equal(notificationsLog.length, 0)
+})
