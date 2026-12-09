@@ -37,7 +37,9 @@ export async function autoExpireInactiveLeads(db: any = defaultDb): Promise<Lead
       requestedDate: { lt: startOfTodayMX },
       status: { in: ["pendiente", "requiere_llamada", "pending", "cotizado", "contactado", "llamada_agendada", "new"] },
       eventId: null,
-      paymentStatus: { not: "paid" }
+      paymentStatus: { not: "paid" },
+      signedAt: null,
+      clientSignature: null,
     },
     select: { id: true, sourceInquiryId: true }
   })
@@ -88,7 +90,9 @@ export async function autoExpireInactiveLeads(db: any = defaultDb): Promise<Lead
       status: { in: ["pendiente", "requiere_llamada", "pending"] },
       OR: [{ expiresAt: null }, { expiresAt: { lt: now } }],
       eventId: null,
-      paymentStatus: { not: "paid" }
+      paymentStatus: { not: "paid" },
+      signedAt: null,
+      clientSignature: null,
     },
     select: { id: true, sourceInquiryId: true }
   })

@@ -46,6 +46,8 @@ async function handleCron(request: Request) {
       quoteTouch1Sent: 0,
       quoteTouch2Sent: 0,
       quoteAutoClosed: 0,
+      quoteAdminSignedAlertsSent: 0,
+      quoteSkippedOutsideHours: false,
       expiredPastDateLeads: 0,
       expiredInactivityLeads: 0,
       errors: [] as string[]
@@ -579,12 +581,14 @@ async function handleCron(request: Request) {
       results.errors.push(`Error in autoCompleteConcludedEvents: ${err.message}`)
     }
 
-    // 3.65. Estrategia Automática de Seguimiento, Prórrogas y Cierre de Cotizaciones (48h / Día 5 / Día 7)
+    // 3.65. Estrategia Automática de Seguimiento, Prórrogas dinámicas y Cierre de Cotizaciones
     try {
       const qRes = await runQuoteFollowUpLifecycle(db, now)
       results.quoteTouch1Sent = qRes.touch1Sent
       results.quoteTouch2Sent = qRes.touch2Sent
       results.quoteAutoClosed = qRes.autoClosed
+      results.quoteAdminSignedAlertsSent = qRes.adminSignedAlertsSent
+      results.quoteSkippedOutsideHours = qRes.skippedOutsideHours
       if (qRes.errors.length > 0) {
         results.errors.push(...qRes.errors)
       }

@@ -6,6 +6,7 @@ import { notifyMusicians, dispatchNotification, notifyEventCancellation } from "
 import { formatDateMX } from "@/lib/utils"
 import { computeCanonicalFinancials, revalidateEventRoutes, safeSyncGoogleCalendar, syncBookingLifecycle } from "@/lib/events-sync"
 import { convertQuoteToEvent } from "@/lib/quote-service"
+import { computeQuoteSLA } from "@/lib/quote-followup"
 
 export async function markBookingAsCompleted(bookingId: string) {
   try {
@@ -930,25 +931,44 @@ export async function markLeadContactedAction(bookingId: string) {
     const booking = await db.bookingRequest.findUnique({ where: { id: bookingId } })
     if (!booking) return { success: false, error: "Registro no encontrado" }
 
+    const now = new Date()
+    const currentStatus = (booking.status || "").toLowerCase().trim()
+    const keepCurrentStatus = [
+      "propuesta_enviada",
+      "cotizado",
+      "llamada_agendada",
+      "agendado",
+      "confirmado",
+      "completado",
+    ].includes(currentStatus)
+    const nextStatus = keepCurrentStatus ? booking.status : "contactado"
+    const alreadyHasContactNote = booking.adminNote?.includes("Contactado por WhatsApp")
+    const nextNote = alreadyHasContactNote
+      ? booking.adminNote
+      : booking.adminNote
+        ? `${booking.adminNote} | Contactado por WhatsApp`
+        : "Contactado por WhatsApp"
+
     await db.bookingRequest.update({
       where: { id: bookingId },
       data: {
-        status: "contactado",
-        adminNote: booking.adminNote 
-          ? `${booking.adminNote} | Contactado por WhatsApp` 
-          : "Contactado por WhatsApp"
-      }
+        status: nextStatus,
+        lastContactedAt: now,
+        adminNote: nextNote,
+      },
     })
 
     if (booking.sourceInquiryId) {
       await db.contactInquiry.update({
         where: { id: booking.sourceInquiryId },
-        data: { status: "contactado" }
+        data: { status: keepCurrentStatus ? booking.status : "contactado" }
       }).catch(() => {})
     }
 
     revalidatePath("/admin/ventas")
-    return { success: true }
+    revalidatePath(`/admin/ventas/${bookingId}`)
+    if (booking.shortId) revalidatePath(`/admin/ventas/${booking.shortId}`)
+    return { success: true, lastContactedAt: now.toISOString(), status: nextStatus }
   } catch (error) {
     console.error("Error marking lead as contacted:", error)
     return { success: false, error: "Error al actualizar prospecto" }
@@ -1505,9 +1525,9 @@ export async function approveAndSendProposalAction(params: ApproveProposalInput)
       }
     }
 
-    // 4.5. Registrar ventana comercial de vigencia (7 días default desde primer envío)
+    // 4.5. Registrar ventana comercial dinámica según cercanía a la fecha del evento
     const sentNow = new Date()
-    const defaultExpiresAt = new Date(sentNow.getTime() + 7 * 24 * 60 * 60 * 1000)
+    const dynamicSla = computeQuoteSLA(booking.requestedDate, sentNow)
     await db.bookingRequest.update({
       where: { id: booking.id },
       data: {
@@ -1515,7 +1535,7 @@ export async function approveAndSendProposalAction(params: ApproveProposalInput)
         expiresAt:
           booking.expiresAt && new Date(booking.expiresAt).getTime() > sentNow.getTime()
             ? booking.expiresAt
-            : defaultExpiresAt,
+            : dynamicSla.expiresAt,
         closedAt: null,
         cancellationReason: null,
       },

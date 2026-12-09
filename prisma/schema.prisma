@@ -468,6 +468,7 @@ model BookingRequest {
   quoteSentAt           DateTime?
   expiresAt             DateTime?
   lastFollowUpAt        DateTime?
+  lastContactedAt       DateTime?
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @default(now()) @updatedAt
   bandHours             Int?              @default(0)

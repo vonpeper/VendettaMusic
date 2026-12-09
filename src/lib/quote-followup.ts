@@ -8,11 +8,145 @@ export interface QuoteFollowUpResult {
   touch1Sent: number
   touch2Sent: number
   autoClosed: number
+  adminSignedAlertsSent: number
+  skippedOutsideHours: boolean
   errors: string[]
+}
+
+export type QuoteSLATier =
+  | "ultimo_minuto"
+  | "corto_plazo"
+  | "mediano_plazo"
+  | "planeacion_larga"
+
+export interface QuoteSLA {
+  tier: QuoteSLATier
+  daysToEvent: number | null
+  validityHours: number
+  touch1AfterHours: number
+  touch2AfterHours: number
+  extensionHours: number
+  expiresAt: Date
+  touch1At: Date
+  touch2At: Date
 }
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
+
+function getMexicoDateYMD(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Mexico_City",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date)
+}
+
+/**
+ * Devuelve la hora y minuto local en CDMX (`America/Mexico_City`).
+ */
+export function getMexicoTimeParts(now: Date = new Date()): { hour: number; minute: number } {
+  const fmt = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Mexico_City",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  })
+  const parts = fmt.formatToParts(now)
+  const rawHour = Number(parts.find((p) => p.type === "hour")?.value ?? "12")
+  const rawMinute = Number(parts.find((p) => p.type === "minute")?.value ?? "0")
+  return {
+    hour: Number.isNaN(rawHour) ? 12 : rawHour % 24,
+    minute: Number.isNaN(rawMinute) ? 0 : rawMinute,
+  }
+}
+
+/**
+ * Guardia de Horario Humano CDMX (`America/Mexico_City`):
+ * Solo permite envíos automáticos entre las 09:00 y las 20:00 hrs.
+ */
+export function isWithinMexicoBusinessHours(now: Date = new Date()): boolean {
+  const { hour, minute } = getMexicoTimeParts(now)
+  const totalMinutes = hour * 60 + minute
+  return totalMinutes >= 9 * 60 && totalMinutes <= 20 * 60
+}
+
+/**
+ * Calcula dinámicamente la ventana de vigencia (SLA), toques de seguimiento y prórroga única
+ * en función de la cercanía a la fecha del evento (`America/Mexico_City`).
+ *
+ * - Último Minuto (`<= 14d`): 48h vigencia (o 24h antes del evento si falta menos), Toque 1 a 12h, Toque 2 a 30h (prórroga única 12h).
+ * - Corto Plazo (`15..45d`): 4 días vigencia, Toque 1 a 24h, Toque 2 Día 3 / 72h (prórroga única 24h).
+ * - Mediano Plazo (`46..120d`): 7 días vigencia, Toque 1 a 48h, Toque 2 Día 5 / 120h (prórroga única 48h).
+ * - Planeación Larga / Bodas & XV (`> 120d`): 12 días vigencia, Toque 1 Día 3 / 72h, Toque 2 Día 9 / 216h (prórroga única 72h).
+ */
+export function computeQuoteSLA(
+  eventDate?: Date | string | null,
+  now: Date = new Date()
+): QuoteSLA {
+  const parsedEvent = eventDate ? new Date(eventDate) : null
+  const hasValidEventDate = Boolean(parsedEvent && !Number.isNaN(parsedEvent.getTime()))
+
+  let daysToEvent: number | null = null
+  if (hasValidEventDate && parsedEvent) {
+    const nowDayMs = Date.parse(`${getMexicoDateYMD(now)}T00:00:00Z`)
+    const eventDayMs = Date.parse(`${getMexicoDateYMD(parsedEvent)}T00:00:00Z`)
+    daysToEvent = Math.round((eventDayMs - nowDayMs) / DAY_MS)
+  }
+
+  let tier: QuoteSLATier = "mediano_plazo"
+  let validityHours = 168 // 7 días
+  let touch1AfterHours = 48
+  let touch2AfterHours = 120 // Día 5
+  let extensionHours = 48
+
+  if (daysToEvent !== null && daysToEvent <= 14) {
+    tier = "ultimo_minuto"
+    validityHours = 48
+    touch1AfterHours = 12
+    touch2AfterHours = 30
+    extensionHours = 12
+  } else if (daysToEvent !== null && daysToEvent <= 45) {
+    tier = "corto_plazo"
+    validityHours = 96 // 4 días
+    touch1AfterHours = 24
+    touch2AfterHours = 72 // Día 3
+    extensionHours = 24
+  } else if (daysToEvent !== null && daysToEvent <= 120) {
+    tier = "mediano_plazo"
+    validityHours = 168 // 7 días
+    touch1AfterHours = 48
+    touch2AfterHours = 120 // Día 5
+    extensionHours = 48
+  } else if (daysToEvent !== null && daysToEvent > 120) {
+    tier = "planeacion_larga"
+    validityHours = 288 // 12 días
+    touch1AfterHours = 72 // Día 3
+    touch2AfterHours = 216 // Día 9
+    extensionHours = 72
+  }
+
+  let expiresAt = new Date(now.getTime() + validityHours * HOUR_MS)
+  if (tier === "ultimo_minuto" && hasValidEventDate && parsedEvent) {
+    const beforeEvent24hMs = parsedEvent.getTime() - 24 * HOUR_MS
+    if (beforeEvent24hMs < expiresAt.getTime()) {
+      expiresAt = new Date(Math.max(now.getTime(), beforeEvent24hMs))
+    }
+  }
+
+  return {
+    tier,
+    daysToEvent,
+    validityHours,
+    touch1AfterHours,
+    touch2AfterHours,
+    extensionHours,
+    expiresAt,
+    touch1At: new Date(now.getTime() + touch1AfterHours * HOUR_MS),
+    touch2At: new Date(now.getTime() + touch2AfterHours * HOUR_MS),
+  }
+}
 
 function resolveProposalUrl(shortId?: string | null, id?: string): string {
   return `https://vendetta.mx/propuesta/${shortId || id}`
@@ -41,13 +175,16 @@ async function resolveDeliveryTarget(params: {
 }
 
 /**
- * Motor automático de seguimiento, prórrogas y cierre para cotizaciones enviadas
- * (`cotizado` / `propuesta_enviada`) sin anticipo ni contrato firmado.
+ * Motor automático de seguimiento, prórrogas dinámicas y cierre para cotizaciones enviadas
+ * (`cotizado` / `propuesta_enviada` y `llamada_agendada` vigente).
  *
- * Secuencia:
- *  - Toque 1 (>= 48h post-envío, followUpCount < 1): ¿Pudiste revisar tu propuesta? + resolución de dudas.
- *  - Toque 2 (<= 72h antes de vencer o Día 5+, followUpCount < 2): oferta de prórroga 48h o liberación de fecha.
- *  - Cierre Automático (now >= expiresAt o fecha pasada o >= 7d sin prórroga): mensaje cordial + status = 'no_cerrado'.
+ * Blindajes operativos:
+ *  - Guardia de horario humano CDMX (09:00 a 20:00 hrs `America/Mexico_City`).
+ *  - Protección de contratos ya firmados sin anticipo confirmado: jamás cierra como `no_cerrado`,
+ *    dispara alerta `ADMIN_SIGNED_NO_DEPOSIT` al WhatsApp del administrador.
+ *  - Respeto a negociación activa (`llamada_agendada`): pospone cierre automático mientras la fecha siga vigente.
+ *  - Ventana SLA dinámica (`computeQuoteSLA`) + límite estricto de máximo 1 prórroga/toque 2 automático,
+ *    respetando prórrogas manuales aplicadas desde `/admin/ventas/[id]`.
  */
 export async function runQuoteFollowUpLifecycle(
   dbClient: any = defaultDb,
@@ -59,6 +196,8 @@ export async function runQuoteFollowUpLifecycle(
     touch1Sent: 0,
     touch2Sent: 0,
     autoClosed: 0,
+    adminSignedAlertsSent: 0,
+    skippedOutsideHours: false,
     errors: [],
   }
 
@@ -71,21 +210,20 @@ export async function runQuoteFollowUpLifecycle(
     return res
   }
 
+  // Guardia de Horario CDMX (09:00 - 20:00 hrs)
+  if (!isWithinMexicoBusinessHours(now)) {
+    res.skippedOutsideHours = true
+    return res
+  }
+
   const isSandbox = Boolean(config?.isSandbox)
-  const mxDateStr = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Mexico_City",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now)
+  const mxDateStr = getMexicoDateYMD(now)
   const startOfTodayMX = new Date(`${mxDateStr}T00:00:00-06:00`)
 
   const candidates = await dbClient.bookingRequest.findMany({
     where: {
-      status: { in: ["cotizado", "propuesta_enviada"] },
+      status: { in: ["cotizado", "propuesta_enviada", "llamada_agendada"] },
       paymentStatus: { not: "paid" },
-      signedAt: null,
-      clientSignature: null,
     },
     include: {
       client: { select: { whatsapp: true, name: true } },
@@ -101,14 +239,6 @@ export async function runQuoteFollowUpLifecycle(
 
   for (const booking of candidates) {
     try {
-      // Omitir si ya tiene contrato firmado en Event
-      const hasSignedContract = Boolean(
-        booking.event?.contracts?.some(
-          (c: any) => c.status === "signed" || c.status === "firmado" || Boolean(c.signedAt)
-        )
-      )
-      if (hasSignedContract) continue
-
       // Omitir shows de formato Bar (operación recurrente B2B distinta)
       const isBar = [booking.venueType, booking.packageName].some(
         (v: string | null | undefined) => v && v.toLowerCase().includes("bar")
@@ -117,21 +247,96 @@ export async function runQuoteFollowUpLifecycle(
 
       res.evaluated++
 
-      const anchorSentAt = new Date(booking.quoteSentAt || booking.createdAt)
-      const effectiveExpiresAt = booking.expiresAt
-        ? new Date(booking.expiresAt)
-        : new Date(anchorSentAt.getTime() + 7 * DAY_MS)
-
-      const elapsedMs = now.getTime() - anchorSentAt.getTime()
-      const msUntilExpire = effectiveExpiresAt.getTime() - now.getTime()
-      const pastRequestedDate = booking.requestedDate && new Date(booking.requestedDate) < startOfTodayMX
-
       const clientName = (booking.clientName || booking.client?.name || "Hola").trim()
       const firstName = clientName.split(/\s+/)[0] || clientName
       const proposalUrl = resolveProposalUrl(booking.shortId, booking.id)
       const eventDateLabel = booking.requestedDate
         ? formatDateMX(new Date(booking.requestedDate), "dd 'de' MMMM")
         : "la fecha solicitada"
+      const pastRequestedDate = Boolean(
+        booking.requestedDate && new Date(booking.requestedDate) < startOfTodayMX
+      )
+
+      // -------------------------------------------------------------
+      // BLINDAJE 1: CONTRATO YA FIRMADO SIN ANTICIPO CONFIRMADO
+      // Prohibido marcar como 'no_cerrado'. Alertar al admin por WhatsApp.
+      // -------------------------------------------------------------
+      const hasSignedContract = Boolean(
+        booking.signedAt ||
+          booking.clientSignature ||
+          booking.event?.contracts?.some(
+            (c: any) => c.status === "signed" || c.status === "firmado" || Boolean(c.signedAt)
+          )
+      )
+
+      if (hasSignedContract) {
+        const alreadyAdminAlerted = await dbClient.notification.findFirst({
+          where: {
+            bookingRequestId: booking.id,
+            type: "ADMIN_SIGNED_NO_DEPOSIT",
+            status: "sent",
+          },
+        })
+
+        const adminPhone = getValidWhatsappPhone(config?.adminWhatsapp || "")
+        if (!alreadyAdminAlerted && adminPhone) {
+          const depositExpected = Number(booking.depositAmount || 0)
+          const adminMsg =
+            `⚠️ *CONTRATO FIRMADO SIN ANTICIPO — VENDETTA*\n\n` +
+            `El cliente *${clientName}* ya estampó su firma digital, pero aún no refleja el SPEI del 50%.\n\n` +
+            `📋 *Folio:* ${booking.shortId || booking.id}\n` +
+            `📅 *Fecha del evento:* ${eventDateLabel}\n` +
+            (depositExpected > 0
+              ? `💰 *Anticipo esperado:* $${depositExpected.toLocaleString("es-MX")} MXN\n`
+              : "") +
+            `⛔ *Protección activa:* El folio NO se cerrará automáticamente.\n\n` +
+            `👉 Verificar pago en: https://vendetta.mx/admin/ventas/${booking.id}`
+
+          const sent = await sender(
+            adminPhone,
+            adminMsg,
+            `Alerta Contrato Firmado Sin Anticipo [${booking.shortId || booking.id}] - ${clientName}`
+          )
+
+          await dbClient.notification
+            .create({
+              data: {
+                bookingRequestId: booking.id,
+                type: "ADMIN_SIGNED_NO_DEPOSIT",
+                channel: "whatsapp",
+                recipient: adminPhone,
+                status: sent.messageId ? "sent" : "failed",
+                message: adminMsg,
+                messageId: sent.messageId || undefined,
+                errorDetails: sent.error || null,
+                category: "admin_alert",
+              },
+            })
+            .catch(() => {})
+
+          if (sent.messageId) res.adminSignedAlertsSent++
+          else if (sent.error) res.errors.push(`ADMIN_SIGNED_NO_DEPOSIT ${booking.shortId}: ${sent.error}`)
+        }
+        continue
+      }
+
+      // -------------------------------------------------------------
+      // BLINDAJE 2: RESPETO A NEGOCIACIÓN ACTIVA (`llamada_agendada`)
+      // Pospone cierre automático mientras la fecha del evento siga vigente.
+      // -------------------------------------------------------------
+      const statusLower = (booking.status || "").toLowerCase().trim()
+      if (statusLower === "llamada_agendada" && !pastRequestedDate) {
+        continue
+      }
+
+      const anchorSentAt = new Date(booking.quoteSentAt || booking.createdAt)
+      const sla = computeQuoteSLA(booking.requestedDate, anchorSentAt)
+      const effectiveExpiresAt = booking.expiresAt
+        ? new Date(booking.expiresAt)
+        : sla.expiresAt
+
+      const elapsedMs = now.getTime() - anchorSentAt.getTime()
+      const msUntilExpire = effectiveExpiresAt.getTime() - now.getTime()
 
       const delivery = await resolveDeliveryTarget({
         rawPhone: booking.clientPhone || booking.client?.whatsapp,
@@ -168,19 +373,21 @@ export async function runQuoteFollowUpLifecycle(
           sentMessageId = sent.messageId
           sentError = sent.error
 
-          await dbClient.notification.create({
-            data: {
-              bookingRequestId: booking.id,
-              type: "quote_auto_closed",
-              channel: "whatsapp",
-              recipient: delivery.recipient,
-              status: sent.messageId ? "sent" : "failed",
-              message: closeMsg,
-              messageId: sent.messageId || undefined,
-              errorDetails: sent.error || null,
-              category: "quote_auto_closed",
-            },
-          }).catch(() => {})
+          await dbClient.notification
+            .create({
+              data: {
+                bookingRequestId: booking.id,
+                type: "quote_auto_closed",
+                channel: "whatsapp",
+                recipient: delivery.recipient,
+                status: sent.messageId ? "sent" : "failed",
+                message: closeMsg,
+                messageId: sent.messageId || undefined,
+                errorDetails: sent.error || null,
+                category: "quote_auto_closed",
+              },
+            })
+            .catch(() => {})
         }
 
         await dbClient.bookingRequest.update({
@@ -196,10 +403,12 @@ export async function runQuoteFollowUpLifecycle(
         })
 
         if (booking.sourceInquiryId) {
-          await dbClient.contactInquiry.updateMany({
-            where: { id: booking.sourceInquiryId },
-            data: { status: "no_cerrado" },
-          }).catch(() => {})
+          await dbClient.contactInquiry
+            .updateMany({
+              where: { id: booking.sourceInquiryId },
+              data: { status: "no_cerrado" },
+            })
+            .catch(() => {})
         }
 
         res.autoClosed++
@@ -209,19 +418,40 @@ export async function runQuoteFollowUpLifecycle(
         continue
       }
 
-      // Evitar doble disparo en la misma ventana de 20h
+      // Evitar doble disparo en la misma ventana (12h en Último Minuto, 20h en los demás)
+      const minCooldownMs = sla.tier === "ultimo_minuto" ? 12 * HOUR_MS : 20 * HOUR_MS
       if (booking.lastFollowUpAt) {
         const sinceLastTouchMs = now.getTime() - new Date(booking.lastFollowUpAt).getTime()
-        if (sinceLastTouchMs < 20 * HOUR_MS) {
+        if (sinceLastTouchMs < minCooldownMs) {
           continue
         }
       }
 
       // -------------------------------------------------------------
-      // FASE 2: TOQUE 2 (Día 5 o <= 72h antes de vencimiento)
+      // FASE 2: TOQUE 2 (Prórroga única según SLA dinámico vs liberación)
+      // Máximo 1 vez por folio aunque el admin otorgue prórrogas manuales.
       // -------------------------------------------------------------
-      const isWithinTouch2Window = msUntilExpire <= 72 * HOUR_MS || elapsedMs >= 5 * DAY_MS
+      const touch2RemainingMs = Math.max(0, sla.validityHours - sla.touch2AfterHours) * HOUR_MS
+      const isManuallyExtended = Boolean(
+        booking.expiresAt && new Date(booking.expiresAt).getTime() > sla.expiresAt.getTime() + HOUR_MS
+      )
+      const isWithinTouch2Window = isManuallyExtended
+        ? msUntilExpire <= touch2RemainingMs
+        : msUntilExpire <= touch2RemainingMs || elapsedMs >= sla.touch2AfterHours * HOUR_MS
+
       if (isWithinTouch2Window && (booking.followUpCount || 0) < 2) {
+        const alreadySentTouch2 = await dbClient.notification.findFirst({
+          where: {
+            bookingRequestId: booking.id,
+            type: "quote_followup_2",
+            status: "sent",
+          },
+        })
+
+        if (alreadySentTouch2) {
+          continue
+        }
+
         if (!delivery.recipient) {
           await dbClient.bookingRequest.update({
             where: { id: booking.id },
@@ -232,7 +462,7 @@ export async function runQuoteFollowUpLifecycle(
 
         const touch2Msg =
           `${delivery.prefix}Hola ${firstName} 👋 Tu cotización para el *${eventDateLabel}* sigue vigente hasta el *${formatDateMX(effectiveExpiresAt, "dd 'de' MMMM")}*.\n\n` +
-          `¿Necesitas una *prórroga de 48 horas* para confirmar el apartado con el 50%, o liberamos la fecha por ahora?\n\n` +
+          `¿Necesitas una *prórroga de ${sla.extensionHours} horas* (única ocasión) para confirmar el apartado con el 50%, o liberamos la fecha por ahora?\n\n` +
           `👉 ${proposalUrl}`
 
         const sent = await sender(
@@ -241,19 +471,21 @@ export async function runQuoteFollowUpLifecycle(
           `Toque 2 Prórroga [${booking.shortId || booking.id}] - ${clientName}`
         )
 
-        await dbClient.notification.create({
-          data: {
-            bookingRequestId: booking.id,
-            type: "quote_followup_2",
-            channel: "whatsapp",
-            recipient: delivery.recipient,
-            status: sent.messageId ? "sent" : "failed",
-            message: touch2Msg,
-            messageId: sent.messageId || undefined,
-            errorDetails: sent.error || null,
-            category: "client_followup",
-          },
-        }).catch(() => {})
+        await dbClient.notification
+          .create({
+            data: {
+              bookingRequestId: booking.id,
+              type: "quote_followup_2",
+              channel: "whatsapp",
+              recipient: delivery.recipient,
+              status: sent.messageId ? "sent" : "failed",
+              message: touch2Msg,
+              messageId: sent.messageId || undefined,
+              errorDetails: sent.error || null,
+              category: "client_followup",
+            },
+          })
+          .catch(() => {})
 
         await dbClient.bookingRequest.update({
           where: { id: booking.id },
@@ -269,9 +501,9 @@ export async function runQuoteFollowUpLifecycle(
       }
 
       // -------------------------------------------------------------
-      // FASE 1: TOQUE 1 (>= 48h post-envío de propuesta)
+      // FASE 1: TOQUE 1 (Validación de recepción según SLA dinámico)
       // -------------------------------------------------------------
-      if (elapsedMs >= 48 * HOUR_MS && (booking.followUpCount || 0) < 1) {
+      if (elapsedMs >= sla.touch1AfterHours * HOUR_MS && (booking.followUpCount || 0) < 1) {
         if (!delivery.recipient) {
           await dbClient.bookingRequest.update({
             where: { id: booking.id },
@@ -292,19 +524,21 @@ export async function runQuoteFollowUpLifecycle(
           `Toque 1 Seguimiento [${booking.shortId || booking.id}] - ${clientName}`
         )
 
-        await dbClient.notification.create({
-          data: {
-            bookingRequestId: booking.id,
-            type: "quote_followup_1",
-            channel: "whatsapp",
-            recipient: delivery.recipient,
-            status: sent.messageId ? "sent" : "failed",
-            message: touch1Msg,
-            messageId: sent.messageId || undefined,
-            errorDetails: sent.error || null,
-            category: "client_followup",
-          },
-        }).catch(() => {})
+        await dbClient.notification
+          .create({
+            data: {
+              bookingRequestId: booking.id,
+              type: "quote_followup_1",
+              channel: "whatsapp",
+              recipient: delivery.recipient,
+              status: sent.messageId ? "sent" : "failed",
+              message: touch1Msg,
+              messageId: sent.messageId || undefined,
+              errorDetails: sent.error || null,
+              category: "client_followup",
+            },
+          })
+          .catch(() => {})
 
         await dbClient.bookingRequest.update({
           where: { id: booking.id },

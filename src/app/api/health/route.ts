@@ -8,16 +8,25 @@ export async function GET() {
   try {
     await db.$queryRaw`SELECT 1`
     const config = await db.globalConfig.findUnique({
-      where: { id: "global" },
-      select: { id: true, evolutionInstance: true },
+      where: { id: "vendetta_config" },
+      select: {
+        id: true,
+        evolutionInstance: true,
+        evolutionUrl: true,
+        evolutionApiKey: true,
+      },
     })
+
+    const hasEvolutionUrl = Boolean(config?.evolutionUrl || process.env.EVOLUTION_BASE_URL)
+    const hasEvolutionKey = Boolean(config?.evolutionApiKey || process.env.EVOLUTION_API_KEY)
+    const hasEvolutionInstance = Boolean(config?.evolutionInstance || process.env.EVOLUTION_INSTANCE_NAME)
 
     return NextResponse.json(
       {
         status: "ok",
         database: "connected",
         configReady: Boolean(config),
-        evolutionConfigured: Boolean(config?.evolutionInstance || process.env.EVOLUTION_INSTANCE_NAME),
+        evolutionConfigured: hasEvolutionInstance && hasEvolutionUrl && hasEvolutionKey,
         latencyMs: Date.now() - startedAt,
         timestamp: new Date().toISOString(),
       },

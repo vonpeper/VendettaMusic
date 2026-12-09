@@ -27,6 +27,7 @@ const REQUIRED_COLUMNS: ColumnMigration[] = [
   { table: "BookingRequest", column: "quoteSentAt", definition: "DATETIME" },
   { table: "BookingRequest", column: "expiresAt", definition: "DATETIME" },
   { table: "BookingRequest", column: "lastFollowUpAt", definition: "DATETIME" },
+  { table: "BookingRequest", column: "lastContactedAt", definition: "DATETIME" },
   { table: "BookingRequest", column: "clientProvidesContract", definition: "BOOLEAN NOT NULL DEFAULT false" },
   { table: "Event", column: "customMusicianPay", definition: "REAL" },
   { table: "Event", column: "customStaffPay", definition: "REAL" },

@@ -108,6 +108,12 @@ export interface Booking {
   paymentStatus?: string
   clientPhone: string
   followUpCount: number
+  lastFollowUpAt?: Date | string | null
+  lastContactedAt?: Date | string | null
+  quoteSentAt?: Date | string | null
+  expiresAt?: Date | string | null
+  signedAt?: Date | string | null
+  clientSignature?: string | null
   clientEmail?: string | null
   mapsLink?: string | null
   city?: string | null
@@ -152,6 +158,96 @@ export function getFunnelStage(status?: string | null): FunnelTab {
   if (CONFIRMADOS_STATUSES.includes(s)) return "confirmados"
   if (ARCHIVO_STATUSES.includes(s)) return "archivo"
   return "nuevos"
+}
+
+export interface UncontactedInfo {
+  reason: "pending_no_contact" | "quoted_24h_no_followup"
+  ageLabel: string
+  elapsedHours: number
+}
+
+const EXCLUDED_UNCONTACTED_STATUSES = [
+  "confirmado",
+  "confirmed",
+  "agendado",
+  "completado",
+  "completed",
+  "no_cerrado",
+  "cancelado",
+  "expired",
+  "expirado",
+  "no_interesado",
+]
+
+function formatUncontactedAge(elapsedMs: number): string {
+  const totalHours = Math.max(0, Math.floor(elapsedMs / (1000 * 60 * 60)))
+  if (totalHours < 24) {
+    return `hace ${Math.max(1, totalHours)}h`
+  }
+  const days = Math.floor(totalHours / 24)
+  return `hace ${days}d`
+}
+
+export function getUncontactedInfo(
+  b: Pick<
+    Booking,
+    | "status"
+    | "lastContactedAt"
+    | "followUpCount"
+    | "createdAt"
+    | "quoteSentAt"
+    | "signedAt"
+    | "clientSignature"
+    | "paymentStatus"
+    | "event"
+  >,
+  now: Date = new Date()
+): UncontactedInfo | null {
+  const s = (b.status || "").toLowerCase().trim()
+  if (EXCLUDED_UNCONTACTED_STATUSES.includes(s)) return null
+  if (b.lastContactedAt) return null
+  if ((b.followUpCount || 0) > 0) return null
+
+  // 1) Siguen en pendiente o pendiente_aprobacion sin haber sido marcados como contactados
+  if (s === "pendiente" || s === "pendiente_aprobacion" || s === "pending") {
+    const anchor = b.createdAt ? new Date(b.createdAt) : now
+    const elapsedMs = Number.isNaN(anchor.getTime()) ? 0 : Math.max(0, now.getTime() - anchor.getTime())
+    return {
+      reason: "pending_no_contact",
+      ageLabel: formatUncontactedAge(elapsedMs),
+      elapsedHours: Math.floor(elapsedMs / (1000 * 60 * 60)),
+    }
+  }
+
+  // 2) Tienen propuesta enviada (propuesta_enviada / cotizado) > 24h sin seguimiento y sin respuesta/firma
+  if (s === "propuesta_enviada" || s === "cotizado") {
+    const hasSignedContract = Boolean(
+      b.signedAt ||
+        b.clientSignature ||
+        b.event?.contracts?.some(
+          (c: any) => c.status === "signed" || c.status === "firmado" || Boolean(c.signedAt)
+        )
+    )
+    const payStatus = (b.paymentStatus || "").toLowerCase().trim()
+    const hasPaymentResponse = payStatus === "paid" || payStatus === "review"
+    if (hasSignedContract || hasPaymentResponse) return null
+
+    const anchorRaw = b.quoteSentAt || b.createdAt
+    if (!anchorRaw) return null
+    const anchor = new Date(anchorRaw)
+    if (Number.isNaN(anchor.getTime())) return null
+
+    const elapsedMs = now.getTime() - anchor.getTime()
+    if (elapsedMs > 24 * 60 * 60 * 1000) {
+      return {
+        reason: "quoted_24h_no_followup",
+        ageLabel: formatUncontactedAge(elapsedMs),
+        elapsedHours: Math.floor(elapsedMs / (1000 * 60 * 60)),
+      }
+    }
+  }
+
+  return null
 }
 
 export const calculateBookingFinancials = (r: Booking) => {
@@ -295,6 +391,7 @@ export function VentasTableClient({
   const [search, setSearch] = useState("")
   const [sourceFilter, setSourceFilter] = useState<"all" | "web" | "manual">("all")
   const [onlyMissingMaps, setOnlyMissingMaps] = useState(false)
+  const [onlyUncontacted, setOnlyUncontacted] = useState(false)
   const [tabFilter, setTabFilter] = useState<FunnelTab>(initialTab)
   const [discardTargetLead, setDiscardTargetLead] = useState<Booking | null>(null)
   const [selectedDiscardReason, setSelectedDiscardReason] = useState<string>("Fuera de presupuesto")
@@ -369,17 +466,26 @@ export function VentasTableClient({
     }
     for (const item of searchAndSourceMatched) {
       if (onlyMissingMaps && getMapsStatus(resolveBookingMaps(item)).status === "verified") continue
+      if (onlyUncontacted && !getUncontactedInfo(item)) continue
       counts[getFunnelStage(item.status)]++
     }
     return counts
+  }, [searchAndSourceMatched, onlyMissingMaps, onlyUncontacted])
+
+  const uncontactedCount = useMemo(() => {
+    return searchAndSourceMatched.filter(item => {
+      if (onlyMissingMaps && getMapsStatus(resolveBookingMaps(item)).status === "verified") return false
+      return getUncontactedInfo(item) !== null
+    }).length
   }, [searchAndSourceMatched, onlyMissingMaps])
 
   const missingMapsCount = useMemo(() => {
     return searchAndSourceMatched.filter(item => {
       if (getFunnelStage(item.status) === "archivo") return false
+      if (onlyUncontacted && !getUncontactedInfo(item)) return false
       return getMapsStatus(resolveBookingMaps(item)).status !== "verified"
     }).length
-  }, [searchAndSourceMatched])
+  }, [searchAndSourceMatched, onlyUncontacted])
 
   const matchedInquiries = useMemo(() => {
     if (sourceFilter === "manual") return []
@@ -438,7 +544,13 @@ export function VentasTableClient({
 
   const filtered = useMemo(() => {
     return searchAndSourceMatched
-      .filter(b => getFunnelStage(b.status) === tabFilter)
+      .filter(b => {
+        if (onlyUncontacted) {
+          const stage = getFunnelStage(b.status)
+          return (stage === "nuevos" || stage === "cotizados") && getUncontactedInfo(b) !== null
+        }
+        return getFunnelStage(b.status) === tabFilter
+      })
       .filter(b => !onlyMissingMaps || getMapsStatus(resolveBookingMaps(b)).status !== "verified")
       .sort((a, b) => {
         let cmp = 0
@@ -448,7 +560,7 @@ export function VentasTableClient({
         else if (sortKey === "estado") cmp = a.status.localeCompare(b.status)
         return sortDir === "asc" ? cmp : -cmp
       })
-  }, [searchAndSourceMatched, tabFilter, onlyMissingMaps, sortKey, sortDir])
+  }, [searchAndSourceMatched, tabFilter, onlyMissingMaps, onlyUncontacted, sortKey, sortDir])
 
   const SortIcon = ({ col }: { col: SortKey }) => {
     if (sortKey !== col) return <ChevronsUpDown className="w-3 h-3 ml-1 opacity-40" />
@@ -552,6 +664,17 @@ export function VentasTableClient({
       const res = await markLeadContactedAction(leadId)
       if (res.success) {
         toast.success("Lead marcado como contactado")
+        setLocalItems(prev =>
+          prev.map(b =>
+            b.id === leadId
+              ? {
+                  ...b,
+                  lastContactedAt: res.lastContactedAt || new Date().toISOString(),
+                  status: res.status || b.status,
+                }
+              : b
+          )
+        )
         router.refresh()
       } else {
         toast.error(res.error || "No se pudo actualizar")
@@ -651,6 +774,25 @@ export function VentasTableClient({
           <button
             type="button"
             onClick={() => {
+              setOnlyUncontacted(v => !v)
+              setSelectedIds(new Set())
+            }}
+            className={cn(
+              "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors",
+              onlyUncontacted
+                ? "bg-rose-600 text-white border-rose-600 shadow-sm shadow-rose-600/20"
+                : uncontactedCount > 0
+                  ? "bg-amber-50 border-amber-400/70 text-amber-800 hover:bg-amber-100/80"
+                  : "bg-card border-border/40 text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <AlertTriangle className={cn("w-3.5 h-3.5", !onlyUncontacted && uncontactedCount > 0 && "text-rose-600")} />
+            <span>Sin Contactar</span>
+            <span className="font-mono text-[10px] opacity-90">({uncontactedCount})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
               setOnlyMissingMaps(v => !v)
               setSelectedIds(new Set())
             }}
@@ -707,6 +849,7 @@ export function VentasTableClient({
               aria-selected={active}
               onClick={() => {
                 setTabFilter(tab.id)
+                setOnlyUncontacted(false)
                 setSelectedIds(new Set())
               }}
               className={cn(
@@ -829,10 +972,14 @@ export function VentasTableClient({
       )}
 
       {/* Empty State */}
-      {filtered.length === 0 && (tabFilter !== "nuevos" || matchedInquiries.length === 0) ? (
+      {filtered.length === 0 && (onlyUncontacted || tabFilter !== "nuevos" || matchedInquiries.length === 0) ? (
         <div className="py-16 px-4 text-center border-2 border-dashed border-border/40 rounded-3xl bg-card/30">
           <p className="text-sm font-semibold text-muted-foreground">
-            {search ? `Sin coincidencias para "${search}" en esta etapa.` : "No hay registros en esta etapa del embudo."}
+            {onlyUncontacted
+              ? "Excelente: no hay clientes sin contactar pendientes."
+              : search
+                ? `Sin coincidencias para "${search}" en esta etapa.`
+                : "No hay registros en esta etapa del embudo."}
           </p>
         </div>
       ) : filtered.length === 0 ? null : (
@@ -847,6 +994,7 @@ export function VentasTableClient({
               const waUrl = cleanPhone ? getWhatsAppDirectUrl(cleanPhone, reserva.clientName || "Cliente", reserva.shortId) : null
               const locationLabel = reserva.event?.location?.name || reserva.city || reserva.address || "Lugar por definir"
               const stage = getFunnelStage(reserva.status)
+              const uncontacted = getUncontactedInfo(reserva)
               const isActionLoading = actionLoadingId === reserva.id
 
               return (
@@ -912,6 +1060,14 @@ export function VentasTableClient({
                       </span>
                       <MapsStatusBadge mapsLink={resolveBookingMaps(reserva)} compact />
                     </div>
+                    {uncontacted && (
+                      <div className="pt-1 flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-50 text-rose-700 border border-rose-300">
+                          <Clock className="w-3 h-3 text-amber-600 shrink-0" />
+                          Sin contactar · {uncontacted.ageLabel}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Fecha, Paquete y Totales */}
@@ -983,11 +1139,16 @@ export function VentasTableClient({
                         size="sm"
                         variant="outline"
                         asChild
-                        className="h-9 text-xs font-bold rounded-xl border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/10 w-full"
+                        className={cn(
+                          "h-9 text-xs font-bold rounded-xl w-full",
+                          uncontacted
+                            ? "border-amber-500/50 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                            : "border-emerald-500/30 text-emerald-600 hover:bg-emerald-500/10"
+                        )}
                       >
                         <a href={waUrl} target="_blank" rel="noopener noreferrer">
                           <MessageSquare className="w-3.5 h-3.5 mr-1.5 shrink-0" />
-                          WhatsApp
+                          {uncontacted ? "Contactar (WhatsApp)" : "WhatsApp"}
                         </a>
                       </Button>
                     ) : (
@@ -998,6 +1159,23 @@ export function VentasTableClient({
                         className="h-9 text-xs font-bold rounded-xl opacity-50 w-full"
                       >
                         Sin WhatsApp
+                      </Button>
+                    )}
+
+                    {uncontacted && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={isActionLoading}
+                        onClick={() => handleMarkContacted(reserva.id)}
+                        className="col-span-2 h-9 text-xs font-bold rounded-xl border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 w-full"
+                      >
+                        {isActionLoading ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
+                        ) : (
+                          <Check className="w-3.5 h-3.5 mr-1.5 shrink-0" />
+                        )}
+                        Marcar Contactado
                       </Button>
                     )}
 
@@ -1119,6 +1297,7 @@ export function VentasTableClient({
                   const waUrl = cleanPhone ? getWhatsAppDirectUrl(cleanPhone, reserva.clientName || "Cliente", reserva.shortId) : null
                   const locationLabel = reserva.event?.location?.name || reserva.city || reserva.address || "Por definir"
                   const stage = getFunnelStage(reserva.status)
+                  const uncontacted = getUncontactedInfo(reserva)
                   const isActionLoading = actionLoadingId === reserva.id
 
                   return (
@@ -1160,6 +1339,12 @@ export function VentasTableClient({
                             <span>•</span>
                             <span className="truncate">{cleanPhone || "Sin teléfono"}</span>
                           </div>
+                          {uncontacted && (
+                            <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-50 text-rose-700 border border-rose-300">
+                              <Clock className="w-3 h-3 text-amber-600 shrink-0" />
+                              Sin contactar · {uncontacted.ageLabel}
+                            </span>
+                          )}
                           {reserva.adminNote?.includes("POR REVISAR") && (
                             <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[9px] font-black bg-amber-500/20 border border-amber-500/40 text-amber-400">
                               Por Revisar
@@ -1235,7 +1420,7 @@ export function VentasTableClient({
                         </div>
                       </td>
                       <td className="px-4 py-3.5 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
                           <Button
                             size="sm"
                             variant={stage === "nuevos" ? "default" : "outline"}
@@ -1255,12 +1440,34 @@ export function VentasTableClient({
                               size="sm"
                               variant="outline"
                               asChild
-                              className="h-8 px-2.5 text-xs font-bold rounded-lg border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/10"
+                              className={cn(
+                                "h-8 px-2.5 text-xs font-bold rounded-lg",
+                                uncontacted
+                                  ? "border-amber-500/50 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                  : "border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/10"
+                              )}
                             >
                               <a href={waUrl} target="_blank" rel="noopener noreferrer">
                                 <MessageSquare className="w-3.5 h-3.5 mr-1" />
-                                WhatsApp
+                                {uncontacted ? "Contactar (WhatsApp)" : "WhatsApp"}
                               </a>
+                            </Button>
+                          )}
+
+                          {uncontacted && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={isActionLoading}
+                              onClick={() => handleMarkContacted(reserva.id)}
+                              className="h-8 px-2.5 text-xs font-bold rounded-lg border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                            >
+                              {isActionLoading ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                              ) : (
+                                <Check className="w-3.5 h-3.5 mr-1" />
+                              )}
+                              Marcar Contactado
                             </Button>
                           )}
 
@@ -1294,14 +1501,14 @@ export function VentasTableClient({
                                   </DropdownMenuItem>
                                 </Link>
 
-                                {stage === "nuevos" && (
+                                {(stage === "nuevos" || stage === "cotizados") && (
                                   <>
                                     <DropdownMenuItem
                                       className="gap-2.5 cursor-pointer rounded-lg py-2"
                                       onClick={() => handleMarkContacted(reserva.id)}
                                     >
                                       <Check className="w-4 h-4 text-cyan-500" />
-                                      <span className="text-xs font-semibold">Contactado</span>
+                                      <span className="text-xs font-semibold">Marcar Contactado</span>
                                     </DropdownMenuItem>
                                     <DropdownMenuItem
                                       className="gap-2.5 cursor-pointer rounded-lg py-2"
