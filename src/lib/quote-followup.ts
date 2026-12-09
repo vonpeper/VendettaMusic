@@ -174,6 +174,25 @@ async function resolveDeliveryTarget(params: {
   return { recipient: validClientPhone, prefix: "" }
 }
 
+export async function fetchQuoteFollowUpCandidates(dbClient: typeof defaultDb) {
+  return dbClient.bookingRequest.findMany({
+    where: {
+      status: { in: ["cotizado", "propuesta_enviada", "llamada_agendada"] },
+      paymentStatus: { not: "paid" },
+    },
+    include: {
+      client: { select: { whatsapp: true, user: { select: { name: true } } } },
+      event: {
+        select: {
+          id: true,
+          contracts: { select: { status: true, signedAt: true } },
+        },
+      },
+    },
+    orderBy: { createdAt: "asc" },
+  })
+}
+
 /**
  * Motor automático de seguimiento, prórrogas dinámicas y cierre para cotizaciones enviadas
  * (`cotizado` / `propuesta_enviada` y `llamada_agendada` vigente).
@@ -220,22 +239,7 @@ export async function runQuoteFollowUpLifecycle(
   const mxDateStr = getMexicoDateYMD(now)
   const startOfTodayMX = new Date(`${mxDateStr}T00:00:00-06:00`)
 
-  const candidates = await dbClient.bookingRequest.findMany({
-    where: {
-      status: { in: ["cotizado", "propuesta_enviada", "llamada_agendada"] },
-      paymentStatus: { not: "paid" },
-    },
-    include: {
-      client: { select: { whatsapp: true, name: true } },
-      event: {
-        select: {
-          id: true,
-          contracts: { select: { status: true, signedAt: true } },
-        },
-      },
-    },
-    orderBy: { createdAt: "asc" },
-  })
+  const candidates = await fetchQuoteFollowUpCandidates(dbClient)
 
   for (const booking of candidates) {
     try {
@@ -247,7 +251,12 @@ export async function runQuoteFollowUpLifecycle(
 
       res.evaluated++
 
-      const clientName = (booking.clientName || booking.client?.name || "Hola").trim()
+      const clientName = (
+        booking.clientName ||
+        booking.client?.user?.name ||
+        (booking.client as { name?: string | null } | null)?.name ||
+        "Hola"
+      ).trim()
       const firstName = clientName.split(/\s+/)[0] || clientName
       const proposalUrl = resolveProposalUrl(booking.shortId, booking.id)
       const eventDateLabel = booking.requestedDate

@@ -3,9 +3,11 @@ import assert from "node:assert/strict"
 import { getMapsStatus, getPinRequestWhatsAppUrl } from "./viaticos/googleMaps"
 import {
   computeQuoteSLA,
+  fetchQuoteFollowUpCandidates,
   isWithinMexicoBusinessHours,
   runQuoteFollowUpLifecycle,
 } from "./quote-followup"
+import { db } from "./db"
 import { getUncontactedInfo } from "@/components/admin/VentasTableClient"
 
 test("Semáforo de Google Maps: clasifica missing, unverified y verified (Local <=25km vs Foráneo)", () => {
@@ -439,4 +441,9 @@ test("Radar Sin Contactar: detecta pendientes sin contacto y cotizados >24h, lim
       null
     )
   }
+})
+
+test("fetchQuoteFollowUpCandidates: consulta real contra Prisma schema sin errores de campos", async () => {
+  const candidates = await fetchQuoteFollowUpCandidates(db)
+  assert.ok(Array.isArray(candidates))
 })
