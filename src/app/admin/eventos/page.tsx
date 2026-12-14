@@ -3,6 +3,7 @@ import { db } from "@/lib/db"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { NuevoEventoButton } from "@/components/admin/EventActions"
+import { PastShowButton } from "@/components/admin/PastShowModal"
 import { MasterEventsTable } from "@/components/admin/MasterEventsTable"
 import { autoCompleteConcludedEvents } from "@/lib/events-automation"
 import { Info, Bell } from "lucide-react"
@@ -92,14 +93,20 @@ export default async function AdminEventosPage() {
             Shows confirmados — sincronizados automáticamente con Eventualidades e Ingresos.
           </p>
         </div>
-        <NuevoEventoButton
-          variant="compact"
-          clients={clientsMapped}
-          locations={locations}
-          packages={packages}
-          staff={staffMapped}
-          allMusicians={allMusiciansMapped}
-        />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <PastShowButton
+            musicians={allMusiciansMapped}
+            className="border-border/50 bg-card hover:bg-muted/80 text-foreground gap-2 h-10 px-4 rounded-full font-bold text-xs shadow-sm transition-all cursor-pointer"
+          />
+          <NuevoEventoButton
+            variant="compact"
+            clients={clientsMapped}
+            locations={locations}
+            packages={packages}
+            staff={staffMapped}
+            allMusicians={allMusiciansMapped}
+          />
+        </div>
       </div>
 
       <MasterEventsTable 

@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic"
 import { db } from "@/lib/db"
 import { BandEventsClient } from "@/components/admin/BandEventsClient"
+import { PastShowButton } from "@/components/admin/PastShowModal"
 import { Button } from "@/components/ui/button"
 import { autoCompleteConcludedEvents } from "@/lib/events-automation"
 import {
@@ -16,7 +17,7 @@ export default async function EventualidadesPage() {
   await autoCompleteConcludedEvents()
 
   // Fetch de eventos maestros + solicitudes con anticipo pagado que aún no tengan Event vinculado
-  const [newEvents, paidUnlinkedBookings, legacyEvents] = await Promise.all([
+  const [newEvents, paidUnlinkedBookings, legacyEvents, musicianProfiles] = await Promise.all([
     db.event.findMany({
       orderBy: { date: "desc" },
       include: { 
@@ -49,8 +50,25 @@ export default async function EventualidadesPage() {
     }),
     db.bandEvent.findMany({
       orderBy: [{ eventYear: "desc" }, { eventDate: "desc" }]
-    })
+    }),
+    db.musicianProfile.findMany({
+      where: { status: "active" },
+      select: {
+        id: true,
+        instrument: true,
+        isTitular: true,
+        user: { select: { name: true } },
+      },
+      orderBy: { user: { name: "asc" } },
+    }),
   ])
+
+  const allMusiciansMapped = musicianProfiles.map(m => ({
+    id: m.id,
+    name: m.user?.name ?? "Sin nombre",
+    instrument: m.instrument || "Músico",
+    isTitular: m.isTitular,
+  }))
 
   const mappedNew = newEvents.map(e => {
     const fin = resolveEventFinancialSummary(e)
@@ -181,15 +199,18 @@ export default async function EventualidadesPage() {
             Control unificado de shows, eventualidades e ingresos de Vendetta.
           </p>
         </div>
-        <Button 
-          variant="outline" 
-          asChild
-          className="border-border/40 hover:bg-muted gap-2 h-11 px-6 rounded-xl font-bold transition-all shadow-sm"
-        >
-          <a href="/api/admin/export?type=events" download>
-            <Download className="w-5 h-5" /> Exportar a Excel
-          </a>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <PastShowButton musicians={allMusiciansMapped} />
+          <Button
+            variant="outline"
+            asChild
+            className="border-border/40 hover:bg-muted gap-2 h-11 px-6 rounded-xl font-bold transition-all shadow-sm"
+          >
+            <a href="/api/admin/export?type=events" download>
+              <Download className="w-5 h-5" /> Exportar a Excel
+            </a>
+          </Button>
+        </div>
       </div>
 
       <BandEventsClient 

@@ -244,7 +244,10 @@ export function resolveEventFinancialSummary(event: FinancialEventLike): Resolve
 
     const normStatus = (event.status || "").toLowerCase()
     const isCompleted = normStatus === "completado" || normStatus === "completed"
-    const balance = isCompleted ? 0 : Math.max(0, round2(totalIncome - deposit))
+    const hasExplicitPendingBalance =
+      (br.paymentStatus || "").toLowerCase() === "pending" && Number(event.balance || 0) > 0
+    const balance =
+      isCompleted && !hasExplicitPendingBalance ? 0 : Math.max(0, round2(totalIncome - deposit))
     const baseIncome = Math.max(0, round2(subtotal - viaticos))
 
     return {

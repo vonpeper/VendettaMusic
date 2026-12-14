@@ -413,7 +413,7 @@ export function VentasTableClient({
     return localItems.filter(b => {
       if (sourceFilter !== "all") {
         const s = (b.source || "").toLowerCase()
-        const isManual = s === "manual" || s === "eventualidad"
+        const isManual = s === "manual" || s === "eventualidad" || s === "post_show"
         if (sourceFilter === "manual" && !isManual) return false
         if (sourceFilter === "web" && isManual) return false
       }
@@ -1059,6 +1059,11 @@ export function VentasTableClient({
                         <span className="truncate">{locationLabel}</span>
                       </span>
                       <MapsStatusBadge mapsLink={resolveBookingMaps(reserva)} compact />
+                      {reserva.source === "post_show" && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                          🕒 Registro Histórico
+                        </span>
+                      )}
                     </div>
                     {uncontacted && (
                       <div className="pt-1 flex flex-wrap items-center gap-1.5">
@@ -1339,6 +1344,11 @@ export function VentasTableClient({
                             <span>•</span>
                             <span className="truncate">{cleanPhone || "Sin teléfono"}</span>
                           </div>
+                          {reserva.source === "post_show" && (
+                            <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                              🕒 Registro Histórico
+                            </span>
+                          )}
                           {uncontacted && (
                             <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-50 text-rose-700 border border-rose-300">
                               <Clock className="w-3 h-3 text-amber-600 shrink-0" />

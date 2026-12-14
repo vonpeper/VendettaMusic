@@ -334,9 +334,15 @@ export function BandEventsClient({ events = [], currentAnticipos = 0, anticiposL
                 </td>
                 <td className="px-4 py-3 capitalize text-muted-foreground text-xs">{ev.eventType}</td>
                 <td className="px-4 py-3">
-                  <Badge variant="outline" className={`text-[10px] ${ev.source==="excel_import" ? "border-blue-500/40 text-blue-800 dark:text-blue-300" : "border-border/40 text-muted-foreground"}`}>
-                    {ev.source === "excel_import" ? "Excel" : "Manual"}
-                  </Badge>
+                  {ev.source === "post_show" ? (
+                    <Badge variant="outline" className="text-[10px] border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-bold whitespace-nowrap">
+                      🕒 Registro Histórico
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className={`text-[10px] ${ev.source==="excel_import" ? "border-blue-500/40 text-blue-800 dark:text-blue-300" : "border-border/40 text-muted-foreground"}`}>
+                      {ev.source === "excel_import" ? "Excel" : "Manual"}
+                    </Badge>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-right">
                   {ev.isUnlinkedBooking && ev.bookingId ? (
@@ -421,9 +427,15 @@ export function BandEventsClient({ events = [], currentAnticipos = 0, anticiposL
                 <div className="space-y-1">
                   <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-widest">Detalles</span>
                   <div className="text-xs text-foreground capitalize">{ev.eventType}</div>
-                  <Badge variant="outline" className={`mt-1 text-[9px] ${ev.source==="excel_import" ? "border-blue-500/40 text-blue-800 dark:text-blue-300" : "border-border/40 text-muted-foreground"}`}>
-                    {ev.source === "excel_import" ? "Excel" : "Manual"}
-                  </Badge>
+                  {ev.source === "post_show" ? (
+                    <Badge variant="outline" className="mt-1 text-[9px] border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-bold">
+                      🕒 Registro Histórico
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className={`mt-1 text-[9px] ${ev.source==="excel_import" ? "border-blue-500/40 text-blue-800 dark:text-blue-300" : "border-border/40 text-muted-foreground"}`}>
+                      {ev.source === "excel_import" ? "Excel" : "Manual"}
+                    </Badge>
+                  )}
                 </div>
               </div>
 

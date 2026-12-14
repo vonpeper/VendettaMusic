@@ -107,7 +107,7 @@ export async function GET(req: NextRequest) {
           "Método Pago": e.paymentMethod || e.depositMethod || "N/A",
           "Factura": fin.invoice ? "Sí" : "No",
           "Notas": e.musicianNotes || "",
-          "Fuente": e.source || "Manual"
+          "Fuente": e.source === "post_show" ? "Registro Histórico (Post-Show)" : (e.source || "Manual")
         }
       })
 

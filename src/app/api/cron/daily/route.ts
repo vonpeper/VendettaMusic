@@ -454,6 +454,7 @@ async function handleCron(request: Request) {
         const candidateBookings = await db.bookingRequest.findMany({
           where: {
             status: { in: ["agendado", "completado"] },
+            source: { notIn: ["post_show", "historical", "past_show"] },
             requestedDate: {
               gte: windowStartMX,
               lte: windowEndMX

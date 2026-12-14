@@ -219,6 +219,11 @@ export function MasterEventsTable({ events, clients, locations, packages, staff,
                                   🌐 Show Público
                                 </div>
                               )}
+                              {(evt.source === "post_show" || evt.bookingRequest?.source === "post_show") && (
+                                <div className="text-[10px] font-bold tracking-wider text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded-full inline-flex items-center gap-1 w-fit mt-1">
+                                  🕒 Registro Histórico · Post-Show
+                                </div>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -256,10 +261,12 @@ export function MasterEventsTable({ events, clients, locations, packages, staff,
 
                         {/* Acciones */}
                         <div className="p-4 flex justify-end gap-2 bg-muted/5">
-                          <NotifyEventButton 
-                            eventId={evt.id} 
-                            alreadySent={evt.notifications?.some((n: any) => n.type === "OFFICIAL" && n.status === "SENT")} 
-                          />
+                          {evt.source !== "post_show" && evt.bookingRequest?.source !== "post_show" && (
+                            <NotifyEventButton
+                              eventId={evt.id}
+                              alreadySent={evt.notifications?.some((n: any) => n.type === "OFFICIAL" && n.status === "SENT")}
+                            />
+                          )}
                           <EditEventoButton 
                             eventId={evt.id}
                             initialData={evt}
@@ -322,6 +329,11 @@ export function MasterEventsTable({ events, clients, locations, packages, staff,
                         {evt.isPublic && (
                           <div className="text-[10px] font-black uppercase tracking-wider text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded border inline-flex items-center gap-1">
                             🌐 Show Público
+                          </div>
+                        )}
+                        {(evt.source === "post_show" || evt.bookingRequest?.source === "post_show") && (
+                          <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded inline-flex items-center gap-1">
+                            🕒 Registro Histórico
                           </div>
                         )}
                       </div>
@@ -455,10 +467,12 @@ export function MasterEventsTable({ events, clients, locations, packages, staff,
                     {/* Acciones */}
                     <TableCell className="hidden lg:table-cell lg:py-6 text-right lg:pr-8 lg:bg-transparent">
                       <div className="flex items-center justify-end gap-1.5">
-                        <NotifyEventButton
-                          eventId={evt.id}
-                          alreadySent={evt.notificationSent}
-                        />
+                        {evt.source !== "post_show" && evt.bookingRequest?.source !== "post_show" && (
+                          <NotifyEventButton
+                            eventId={evt.id}
+                            alreadySent={evt.notificationSent}
+                          />
+                        )}
                         <EditEventoButton
                           eventId={evt.id}
                           initialData={evt}

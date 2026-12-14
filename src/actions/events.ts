@@ -6,6 +6,8 @@ import { notifyMusicians, notifyEventCancellation } from "@/lib/notifications"
 import { assignDefaultMusicians } from "@/lib/musicians"
 import crypto from "crypto"
 import { computeCanonicalFinancials, revalidateEventRoutes, safeSyncGoogleCalendar, syncBookingLifecycle } from "@/lib/events-sync"
+import { isAdminOrAgent } from "@/lib/auth-guards"
+import { executeCreatePastShow } from "@/lib/past-show"
 
 export async function updateEventAction(id: string, _prev: unknown, formData: FormData) {
   try {
@@ -1534,5 +1536,27 @@ export async function getEventFormCatalogsAction() {
     staff: staffMapped,
     allMusicians: allMusiciansMapped,
   }
+}
+
+/**
+ * Registra un Show Pasado (Post-Evento) en estado completado bajo regla Zero-Contact:
+ * - Crea atómicamente BookingRequest + Event + Payment (+ EventMusician / BookingLineItem opcionales).
+ * - Nunca dispara notificaciones WhatsApp/Email ni sincroniza Google Calendar.
+ */
+export async function createPastShowAction(rawPayload: unknown) {
+  return executeCreatePastShow(rawPayload, {
+    prisma: db,
+    isAuthorized: async () => {
+      try {
+        return await isAdminOrAgent()
+      } catch {
+        return false
+      }
+    },
+    revalidate: ({ bookingId, shortId, eventId }) => {
+      revalidateEventRoutes({ bookingId, shortId, eventId })
+      revalidatePath("/admin/clientes")
+    },
+  })
 }
 
