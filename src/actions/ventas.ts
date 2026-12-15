@@ -1155,7 +1155,8 @@ export async function reportDepositAction(bookingId: string, paymentRef: string)
 export async function updateEventOperationalCostsAction(
   bookingId: string,
   customMusicianPay: number | null,
-  customStaffPay: number | null
+  customStaffPay: number | null,
+  customMusiciansCount?: number | null
 ) {
   try {
     const trimmedId = bookingId?.trim()
@@ -1168,6 +1169,12 @@ export async function updateEventOperationalCostsAction(
     const cleanStaffPay = customStaffPay !== null && customStaffPay !== undefined && !isNaN(customStaffPay)
       ? Math.max(0, customStaffPay)
       : null
+
+    const hasCustomCountParam = customMusiciansCount !== undefined
+    const cleanMusiciansCount =
+      customMusiciansCount !== null && customMusiciansCount !== undefined && !isNaN(customMusiciansCount)
+        ? Math.max(1, Math.round(customMusiciansCount))
+        : null
 
     // 1. Buscar BookingRequest
     const booking = await db.bookingRequest.findFirst({
@@ -1186,7 +1193,8 @@ export async function updateEventOperationalCostsAction(
           where: { id: booking.id },
           data: {
             customMusicianPay: cleanMusicianPay,
-            customStaffPay: cleanStaffPay
+            customStaffPay: cleanStaffPay,
+            ...(hasCustomCountParam ? { customMusiciansCount: cleanMusiciansCount } : {}),
           }
         })
 
@@ -1195,7 +1203,8 @@ export async function updateEventOperationalCostsAction(
             where: { id: booking.eventId },
             data: {
               customMusicianPay: cleanMusicianPay,
-              customStaffPay: cleanStaffPay
+              customStaffPay: cleanStaffPay,
+              ...(hasCustomCountParam ? { customMusiciansCount: cleanMusiciansCount } : {}),
             }
           })
         }
@@ -1222,7 +1231,8 @@ export async function updateEventOperationalCostsAction(
         where: { id: quote.event.id },
         data: {
           customMusicianPay: cleanMusicianPay,
-          customStaffPay: cleanStaffPay
+          customStaffPay: cleanStaffPay,
+          ...(hasCustomCountParam ? { customMusiciansCount: cleanMusiciansCount } : {}),
         }
       })
 

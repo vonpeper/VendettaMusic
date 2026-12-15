@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useTransition, useMemo } from "react"
+import { useRouter } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -47,6 +48,7 @@ interface EventCostBreakdownCardProps {
   listPrice?: number
   discountAmount?: number
   musiciansCount?: number
+  hasCustomMusiciansCount?: boolean
   productionAddons?: ProductionAddonItem[]
   productionOfficeMargin?: number
   isForaneo?: boolean
@@ -62,9 +64,11 @@ export function EventCostBreakdownCard({
   initialMusicianPay = null,
   initialStaffPay = null,
   musiciansCount = 4,
+  hasCustomMusiciansCount = false,
   productionAddons = [],
   productionOfficeMargin,
 }: EventCostBreakdownCardProps) {
+  const router = useRouter()
   const [isEditing, setIsEditing] = useState(false)
   const [isPending, startTransition] = useTransition()
 
@@ -106,6 +110,9 @@ export function EventCostBreakdownCard({
     )
   }, [hours, isBar, poolSummary.netShowPrice, poolSummary.effectiveProductionMargin, initialMusicianPay, initialStaffPay, activeMusiciansCount])
 
+  const [musiciansCountInput, setMusiciansCountInput] = useState<string>(
+    activeMusiciansCount.toString()
+  )
   const [musicianEachInput, setMusicianEachInput] = useState<string>(
     initialMusicianPay !== null && initialMusicianPay !== undefined
       ? initialMusicianPay.toString()
@@ -122,6 +129,11 @@ export function EventCostBreakdownCard({
       : breakdown.staffPay.toString()
   )
 
+  function getActiveEditCount(): number {
+    const parsed = parseInt(musiciansCountInput, 10)
+    return !isNaN(parsed) && parsed >= 1 ? parsed : activeMusiciansCount
+  }
+
   function startEditing() {
     const curEach = initialMusicianPay !== null && initialMusicianPay !== undefined
       ? initialMusicianPay
@@ -130,6 +142,7 @@ export function EventCostBreakdownCard({
       ? initialStaffPay
       : breakdown.staffPay
 
+    setMusiciansCountInput(activeMusiciansCount.toString())
     setMusicianEachInput(curEach.toString())
     setMusiciansTotalInput((curEach * activeMusiciansCount).toString())
     setStaffPayInput(curStaff.toString())
@@ -140,11 +153,23 @@ export function EventCostBreakdownCard({
     setIsEditing(false)
   }
 
+  function handleMusiciansCountChange(val: string) {
+    setMusiciansCountInput(val)
+    const countNum = parseInt(val, 10)
+    const eachNum = parseFloat(musicianEachInput)
+    if (!isNaN(countNum) && countNum >= 1 && !isNaN(eachNum) && eachNum >= 0) {
+      setMusiciansTotalInput(Math.round(countNum * eachNum).toString())
+    } else {
+      setMusiciansTotalInput("")
+    }
+  }
+
   function handleMusicianEachChange(val: string) {
     setMusicianEachInput(val)
     const num = parseFloat(val)
+    const countNum = getActiveEditCount()
     if (!isNaN(num) && num >= 0) {
-      setMusiciansTotalInput(Math.round(num * activeMusiciansCount).toString())
+      setMusiciansTotalInput(Math.round(num * countNum).toString())
     } else {
       setMusiciansTotalInput("")
     }
@@ -153,8 +178,9 @@ export function EventCostBreakdownCard({
   function handleMusiciansTotalChange(val: string) {
     setMusiciansTotalInput(val)
     const num = parseFloat(val)
+    const countNum = getActiveEditCount()
     if (!isNaN(num) && num >= 0) {
-      setMusicianEachInput(Math.round(num / activeMusiciansCount).toString())
+      setMusicianEachInput(Math.round(num / countNum).toString())
     } else {
       setMusicianEachInput("")
     }
@@ -162,8 +188,10 @@ export function EventCostBreakdownCard({
 
   const liveBreakdown = useMemo(() => {
     if (!isEditing) return breakdown
+    const parsedCount = parseInt(musiciansCountInput, 10)
     const parsedEach = parseFloat(musicianEachInput)
     const parsedStaff = parseFloat(staffPayInput)
+    const cleanCount = !isNaN(parsedCount) && parsedCount >= 1 ? parsedCount : activeMusiciansCount
     const cleanEach = !isNaN(parsedEach) && parsedEach >= 0 ? parsedEach : breakdown.musicianPayEach
     const cleanStaff = !isNaN(parsedStaff) && parsedStaff >= 0 ? parsedStaff : breakdown.staffPay
 
@@ -174,14 +202,19 @@ export function EventCostBreakdownCard({
       cleanEach,
       cleanStaff,
       poolSummary.effectiveProductionMargin,
-      activeMusiciansCount
+      cleanCount
     )
-  }, [isEditing, hours, isBar, poolSummary.netShowPrice, poolSummary.effectiveProductionMargin, musicianEachInput, staffPayInput, activeMusiciansCount, breakdown])
+  }, [isEditing, hours, isBar, poolSummary.netShowPrice, poolSummary.effectiveProductionMargin, musiciansCountInput, musicianEachInput, staffPayInput, activeMusiciansCount, breakdown])
 
   async function handleSave() {
+    const parsedCount = parseInt(musiciansCountInput, 10)
     const parsedMusician = parseFloat(musicianEachInput)
     const parsedStaff = parseFloat(staffPayInput)
 
+    if (isNaN(parsedCount) || parsedCount < 1 || parsedCount > 30) {
+      toast.error("Ingresa una cantidad válida de músicos (1 a 30)")
+      return
+    }
     if (isNaN(parsedMusician) || parsedMusician < 0) {
       toast.error("Ingresa un sueldo de músico válido")
       return
@@ -191,12 +224,18 @@ export function EventCostBreakdownCard({
       return
     }
 
+    const countToSave =
+      hasCustomMusiciansCount || parsedCount !== activeMusiciansCount
+        ? parsedCount
+        : undefined
+
     startTransition(async () => {
       try {
-        const res = await updateEventOperationalCostsAction(bookingId, parsedMusician, parsedStaff)
+        const res = await updateEventOperationalCostsAction(bookingId, parsedMusician, parsedStaff, countToSave)
         if (res.success) {
           toast.success("✅ Guardado y sincronizado en BD")
           setIsEditing(false)
+          router.refresh()
         } else {
           toast.error(res.error || "Fallo al actualizar ganancias")
         }
@@ -209,10 +248,11 @@ export function EventCostBreakdownCard({
   async function handleResetToDefaults() {
     startTransition(async () => {
       try {
-        const res = await updateEventOperationalCostsAction(bookingId, null, null)
+        const res = await updateEventOperationalCostsAction(bookingId, null, null, null)
         if (res.success) {
           toast.success("✅ Guardado y sincronizado en BD")
           setIsEditing(false)
+          router.refresh()
         } else {
           toast.error(res.error || "Fallo al restablecer montos")
         }
@@ -222,7 +262,7 @@ export function EventCostBreakdownCard({
     })
   }
 
-  const isCustom = Boolean(breakdown.isCustomMusicianPay || breakdown.isCustomStaffPay)
+  const isCustom = Boolean(breakdown.isCustomMusicianPay || breakdown.isCustomStaffPay || hasCustomMusiciansCount)
   const bolsaRealTotal = poolSummary.bandAndOfficePool
 
   return (
@@ -296,34 +336,52 @@ export function EventCostBreakdownCard({
           <div className="p-3.5 rounded-xl bg-muted/20 border border-border/60 space-y-2 min-w-0">
             <div className="text-[11px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
               <Users className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span>Músicos ({activeMusiciansCount} activos)</span>
+              <span>Músicos ({liveBreakdown.musiciansCount} activos)</span>
             </div>
 
             {isEditing ? (
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <Label className="text-[10px] font-bold text-muted-foreground">c/u ($)</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    step="50"
-                    value={musicianEachInput}
-                    disabled={isPending}
-                    onChange={(e) => handleMusicianEachChange(e.target.value)}
-                    className="h-8 text-xs font-mono"
-                  />
+              <div className="space-y-2">
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <Label className="text-[10px] font-bold text-muted-foreground"># Músicos</Label>
+                    <Input
+                      type="number"
+                      min="1"
+                      max="30"
+                      step="1"
+                      value={musiciansCountInput}
+                      disabled={isPending}
+                      onChange={(e) => handleMusiciansCountChange(e.target.value)}
+                      className="h-8 text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[10px] font-bold text-muted-foreground">c/u ($)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="50"
+                      value={musicianEachInput}
+                      disabled={isPending}
+                      onChange={(e) => handleMusicianEachChange(e.target.value)}
+                      className="h-8 text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[10px] font-bold text-muted-foreground">Total Banda ($)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="100"
+                      value={musiciansTotalInput}
+                      disabled={isPending}
+                      onChange={(e) => handleMusiciansTotalChange(e.target.value)}
+                      className="h-8 text-xs font-mono"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <Label className="text-[10px] font-bold text-muted-foreground">Total Banda ($)</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    step="100"
-                    value={musiciansTotalInput}
-                    disabled={isPending}
-                    onChange={(e) => handleMusiciansTotalChange(e.target.value)}
-                    className="h-8 text-xs font-mono"
-                  />
+                <div className="text-[11px] text-muted-foreground font-mono">
+                  {liveBreakdown.musiciansCount} {liveBreakdown.musiciansCount === 1 ? "músico" : "músicos"} × {MXN(liveBreakdown.musicianPayEach)} = {MXN(liveBreakdown.musiciansTotal)}
                 </div>
               </div>
             ) : (

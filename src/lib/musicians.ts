@@ -4,6 +4,58 @@
 
 const STAFF_INSTRUMENTS = ["Proveedor"]
 
+const NON_BAND_ROLE_KEYWORDS = [
+  "ingeniero",
+  "staff",
+  "tecnico",
+  "técnico",
+  "audio",
+  "proveedor",
+]
+
+/**
+ * Determina si un perfil corresponde a personal técnico/staff/proveedor externo
+ * (quienes se cotizan aparte en "Staff Audio" o proveedores) en lugar de un músico ejecutante.
+ */
+export function isStaffOrProviderRole(
+  instrument?: string | null,
+  role?: string | null
+): boolean {
+  const combined = `${instrument || ""} ${role || ""}`.toLowerCase()
+  return NON_BAND_ROLE_KEYWORDS.some((kw) => combined.includes(kw))
+}
+
+export interface EventMusicianLike {
+  status?: string | null
+  musician?: {
+    instrument?: string | null
+    role?: string | null
+  } | null
+}
+
+/**
+ * Cuenta únicamente los músicos ejecutantes activos (excluye rechazados y personal técnico/staff/proveedores
+ * para evitar cobrar al ingeniero de audio dos veces como músico y como Staff Audio).
+ * Si no hay músicos asignados o ninguno califica, devuelve 4 (formato base Vendetta).
+ */
+export function countActiveBandMusicians(
+  eventMusicians?: EventMusicianLike[] | null,
+  fallbackCount: number = 4
+): number {
+  if (!eventMusicians || eventMusicians.length === 0) {
+    return fallbackCount
+  }
+
+  const bandMusicians = eventMusicians.filter((em) => {
+    const status = String(em.status || "").trim().toLowerCase()
+    if (status === "rejected" || status === "rechazado") return false
+    if (isStaffOrProviderRole(em.musician?.instrument, em.musician?.role)) return false
+    return true
+  })
+
+  return bandMusicians.length > 0 ? bandMusicians.length : fallbackCount
+}
+
 /**
  * Asigna automáticamente todos los músicos titulares activos al evento indicado.
  * Se considera "titular" cualquier músico activo que NO sea un Proveedor externo.

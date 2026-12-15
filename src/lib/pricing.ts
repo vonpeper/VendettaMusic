@@ -653,7 +653,7 @@ export function calculateEventCostBreakdown(
   const count = Math.max(1, musiciansCount || 4)
   const safeProdMargin = Math.max(0, Number(productionOfficeMargin) || 0)
 
-  const isCustomMusician = customMusicianPay !== undefined && customMusicianPay !== null && !isNaN(customMusicianPay) && customMusicianPay > 0
+  const isCustomMusician = customMusicianPay !== undefined && customMusicianPay !== null && !isNaN(customMusicianPay) && customMusicianPay >= 0
   const isCustomStaff = customStaffPay !== undefined && customStaffPay !== null && !isNaN(customStaffPay) && customStaffPay >= 0
 
   if (eventType === "bar") {

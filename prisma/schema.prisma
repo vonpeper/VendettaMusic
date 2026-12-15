@@ -335,8 +335,9 @@ model Event {
   updatedAt           DateTime        @default(now()) @updatedAt
   bitacora            String?
   audioEngineer       String?
-  customMusicianPay   Float?
-  customStaffPay      Float?
+  customMusicianPay    Float?
+  customStaffPay       Float?
+  customMusiciansCount Int?
   bookingRequest      BookingRequest?
   contracts           Contract[]
   package             Package?        @relation(fields: [packageId], references: [id])
@@ -496,6 +497,7 @@ model BookingRequest {
   musicianNotes         String?
   customMusicianPay     Float?
   customStaffPay        Float?
+  customMusiciansCount  Int?
   cancellationReason    String?
   closedAt              DateTime?
   sourceInquiryId       String?           @unique

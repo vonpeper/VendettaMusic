@@ -543,6 +543,13 @@ describe("Motor Centralizado de Precios (pricing.ts)", () => {
     assert.equal(overflow.overflowDiscount, 300)
     assert.equal(overflow.effectiveProductionMargin, 200)
     assert.equal(overflow.bandAndOfficePool, 200)
+
+    // 4. Sueldo personalizado en $0 debe respetarse sin revertir a $1,500
+    const zeroMusicianPay = calculateEventCostBreakdown(2, "privado", 7500, 0, 600, 0, 4)
+    assert.equal(zeroMusicianPay.isCustomMusicianPay, true)
+    assert.equal(zeroMusicianPay.musicianPayEach, 0)
+    assert.equal(zeroMusicianPay.musiciansTotal, 0)
+    assert.equal(zeroMusicianPay.audioAndOfficeProfit, 6900)
   })
 })
 

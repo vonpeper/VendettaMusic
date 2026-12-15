@@ -76,6 +76,7 @@ interface CommercialClosingCardProps {
   initialCustomMusicianPay?: number | null
   initialStaffPay?: number | null
   musiciansCount?: number
+  hasCustomMusiciansCount?: boolean
   initialInvoice?: boolean
   isContractSigned?: boolean
 }
@@ -129,6 +130,7 @@ export function CommercialClosingCard({
   initialCustomMusicianPay,
   initialStaffPay = null,
   musiciansCount = 4,
+  hasCustomMusiciansCount = false,
   initialInvoice = false,
   isContractSigned = false
 }: CommercialClosingCardProps) {
@@ -871,6 +873,7 @@ export function CommercialClosingCard({
         initialMusicianPay={initialCustomMusicianPay}
         initialStaffPay={initialStaffPay}
         musiciansCount={musiciansCount}
+        hasCustomMusiciansCount={hasCustomMusiciansCount}
         productionAddons={PRODUCTION_CATALOG.filter(p => selectedProduction.has(p.id))}
         isForaneo={isForaneo}
       />

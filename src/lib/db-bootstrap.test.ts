@@ -29,10 +29,12 @@ describe("SQLite Schema Bootstrap (db-bootstrap.ts)", () => {
       const eventColNames = eventCols.rows.map((r) => String((r as Record<string, unknown>).name))
       assert.ok(eventColNames.includes("clientProvidesContract"))
       assert.ok(eventColNames.includes("customMusicianPay"))
+      assert.ok(eventColNames.includes("customMusiciansCount"))
 
       const bookingCols = await client.execute(`PRAGMA table_info("BookingRequest");`)
       const bookingColNames = bookingCols.rows.map((r) => String((r as Record<string, unknown>).name))
       assert.ok(bookingColNames.includes("clientProvidesContract"))
+      assert.ok(bookingColNames.includes("customMusiciansCount"))
       assert.ok(bookingColNames.includes("closedAt"))
 
       // Segunda ejecución idempotente (sin error por columnas duplicadas)

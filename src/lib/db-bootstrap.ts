@@ -22,6 +22,7 @@ interface ColumnMigration {
 const REQUIRED_COLUMNS: ColumnMigration[] = [
   { table: "BookingRequest", column: "customMusicianPay", definition: "REAL" },
   { table: "BookingRequest", column: "customStaffPay", definition: "REAL" },
+  { table: "BookingRequest", column: "customMusiciansCount", definition: "INTEGER" },
   { table: "BookingRequest", column: "cancellationReason", definition: "TEXT" },
   { table: "BookingRequest", column: "closedAt", definition: "DATETIME" },
   { table: "BookingRequest", column: "quoteSentAt", definition: "DATETIME" },
@@ -31,6 +32,7 @@ const REQUIRED_COLUMNS: ColumnMigration[] = [
   { table: "BookingRequest", column: "clientProvidesContract", definition: "BOOLEAN NOT NULL DEFAULT false" },
   { table: "Event", column: "customMusicianPay", definition: "REAL" },
   { table: "Event", column: "customStaffPay", definition: "REAL" },
+  { table: "Event", column: "customMusiciansCount", definition: "INTEGER" },
   { table: "Event", column: "clientProvidesContract", definition: "BOOLEAN NOT NULL DEFAULT false" },
   { table: "GlobalConfig", column: "googleAnalyticsPropertyId", definition: "TEXT" },
   { table: "GlobalConfig", column: "googleAnalyticsMeasurementId", definition: "TEXT" },

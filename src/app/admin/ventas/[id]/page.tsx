@@ -24,6 +24,7 @@ import {
 import Link from "next/link"
 import { formatDateMX } from "@/lib/utils"
 import { calculateEventHours } from "@/lib/pricing"
+import { countActiveBandMusicians } from "@/lib/musicians"
 
 export default async function DetalleSolicitudPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -106,6 +107,7 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
         venueType: quote.event?.venueType || quote.ceremonyType || "privado",
         customMusicianPay: quote.event?.customMusicianPay ?? null,
         customStaffPay: quote.event?.customStaffPay ?? null,
+        customMusiciansCount: quote.event?.customMusiciansCount ?? null,
       } as any
     }
   }
@@ -327,7 +329,15 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
               packagesList={packagesMappedForModal}
               initialCustomMusicianPay={booking.customMusicianPay ?? booking.event?.customMusicianPay}
               initialStaffPay={booking.customStaffPay ?? booking.event?.customStaffPay}
-              musiciansCount={booking.event?.musicians?.length || 4}
+              musiciansCount={
+                booking.customMusiciansCount ??
+                booking.event?.customMusiciansCount ??
+                countActiveBandMusicians(booking.event?.musicians)
+              }
+              hasCustomMusiciansCount={
+                booking.customMusiciansCount != null ||
+                booking.event?.customMusiciansCount != null
+              }
               initialInvoice={Boolean(booking.invoice || booking.event?.invoice)}
               isContractSigned={Boolean(
                 booking.signedAt ||
