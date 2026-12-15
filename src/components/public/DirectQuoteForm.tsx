@@ -191,6 +191,8 @@ export function DirectQuoteForm({
   }, [initialMunicipio, selectedEstado])
 
   const [inquiryId, setInquiryId] = useState<string | undefined>(undefined)
+  const inquiryIdRef = useRef<string | undefined>(undefined)
+  const isSubmittingRef = useRef(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submittedData, setSubmittedData] = useState<{
     shortId: string
@@ -284,9 +286,11 @@ export function DirectQuoteForm({
   // Auto-guardado de borrador silencioso al ingresar nombre + teléfono en paso 3
   const draftTimer = useRef<NodeJS.Timeout | null>(null)
   useEffect(() => {
+    if (isSubmittingRef.current || submittedData) return
     if (nombre.trim().length >= 3 && isPhoneValid) {
       if (draftTimer.current) clearTimeout(draftTimer.current)
       draftTimer.current = setTimeout(async () => {
+        if (isSubmittingRef.current) return
         try {
           const finalMuni = isCustomMuni ? customMunicipio.trim() || undefined : selectedMunicipio
           const res = await saveQuoteDraftAction({
@@ -297,9 +301,12 @@ export function DirectQuoteForm({
             estado: selectedEstado,
             invitados: aforo,
             tipoEvento: motivo || "Evento Privado",
-            inquiryId,
+            inquiryId: inquiryIdRef.current,
           })
-          if (res.success && res.inquiryId) setInquiryId(res.inquiryId)
+          if (res.success && res.inquiryId) {
+            inquiryIdRef.current = res.inquiryId
+            setInquiryId(res.inquiryId)
+          }
         } catch {
           // Silencioso
         }
@@ -308,7 +315,7 @@ export function DirectQuoteForm({
     return () => {
       if (draftTimer.current) clearTimeout(draftTimer.current)
     }
-  }, [nombre, cleanPhone, isPhoneValid, fecha, selectedEstado, selectedMunicipio, customMunicipio, isCustomMuni, aforo, motivo, inquiryId])
+  }, [nombre, cleanPhone, isPhoneValid, fecha, selectedEstado, selectedMunicipio, customMunicipio, isCustomMuni, aforo, motivo, submittedData])
 
   const handleNextStep1 = () => {
     markFormStarted()
@@ -338,6 +345,7 @@ export function DirectQuoteForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isSubmittingRef.current) return
 
     if (!nombre.trim()) {
       trackGoogleEvent("quote_field_error", { field: "nombre", step: 3 })
@@ -350,6 +358,11 @@ export function DirectQuoteForm({
       return
     }
 
+    if (draftTimer.current) {
+      clearTimeout(draftTimer.current)
+      draftTimer.current = null
+    }
+    isSubmittingRef.current = true
     setIsSubmitting(true)
     try {
       const finalMunicipio = isCustomMuni ? customMunicipio.trim() : selectedMunicipio
@@ -385,7 +398,7 @@ export function DirectQuoteForm({
         lugarEvento,
         mapsLink,
         paquete: pkgLabel,
-        inquiryId,
+        inquiryId: inquiryIdRef.current || inquiryId,
         viaticos: viaticos
           ? {
               amount: viaticos.amount,
@@ -422,6 +435,7 @@ export function DirectQuoteForm({
     } catch {
       toast.error("Ocurrió un error inesperado al enviar la solicitud.")
     } finally {
+      isSubmittingRef.current = false
       setIsSubmitting(false)
     }
   }

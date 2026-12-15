@@ -5,6 +5,11 @@ import { sendWhatsApp } from "@/lib/notifications/whatsapp"
 import { generateUniqueShortId } from "@/lib/folios"
 import { parseTemplate, TEMPLATE_INQUIRY_RECEIPT } from "@/lib/notifications/templates"
 import { calcularViaticos } from "@/lib/viaticos"
+import {
+  findExistingActiveBookingForPhoneAndDate,
+  findRecentDraftInquiry,
+  normalizePhone10,
+} from "@/lib/quote-dedup"
 
 export interface SubmitPublicQuoteInput {
   nombre: string
@@ -72,11 +77,15 @@ export async function saveQuoteDraftAction(
     const tipoEvento = input.tipoEvento || "Evento Privado"
     const message = `[Borrador Cualificación] Aforo: ${aforo} pax | Ubicación: ${municipio || "Pendiente"}, ${estado}`
 
-    if (input.inquiryId) {
-      const existing = await db.contactInquiry.findUnique({ where: { id: input.inquiryId } })
+    const targetInquiryId =
+      input.inquiryId ||
+      (await findRecentDraftInquiry(db, cleanPhone.slice(-10)))?.id
+
+    if (targetInquiryId) {
+      const existing = await db.contactInquiry.findUnique({ where: { id: targetInquiryId } })
       if (existing) {
         const updated = await db.contactInquiry.update({
-          where: { id: input.inquiryId },
+          where: { id: targetInquiryId },
           data: {
             name: nombre,
             phone: cleanPhone,
@@ -214,15 +223,52 @@ export async function submitPublicQuoteAction(
     }
 
     const horario = `${horaInicio} a ${horaFin}`
+    const fechaFormateada = formatFechaEspanol(input.fecha) || input.fecha
+
+    // 1.5. Deduplicación idempotente por teléfono + fecha para evitar folios repetidos por doble envío o recarga
+    const existingActiveBooking = await findExistingActiveBookingForPhoneAndDate(
+      db,
+      normalizePhone10(cleanPhone),
+      input.fecha
+    )
+
+    if (existingActiveBooking) {
+      if (input.inquiryId && input.inquiryId !== existingActiveBooking.sourceInquiryId) {
+        await db.contactInquiry
+          .updateMany({
+            where: {
+              id: input.inquiryId,
+              convertedBooking: null,
+              status: "prospecto_cotizando",
+            },
+            data: { status: "closed" },
+          })
+          .catch(() => null)
+      }
+
+      return {
+        success: true,
+        mode: "needs_review",
+        shortId: existingActiveBooking.shortId || undefined,
+        bookingId: existingActiveBooking.id,
+        inquiryId: existingActiveBooking.sourceInquiryId || input.inquiryId,
+        clientName: existingActiveBooking.clientName || nombre,
+        fecha: fechaFormateada,
+        municipio,
+        motivo: tipoEvento,
+      }
+    }
 
     // 2. Generar Folio Único Oficial VND-XXXX
     const shortId = await generateUniqueShortId(db)
 
-    // 3. Crear / actualizar ContactInquiry
+    // 3. Crear / actualizar ContactInquiry (reutilizando borrador reciente si aplica)
     const inqMsg = `[Solicitud Cotizador Web] Folio: ${shortId} | Motivo: ${tipoEvento} | Fecha: ${input.fecha} | Horario: ${horario} (${horasShow} Horas Show) | Aforo: ${aforo} pax | Ubicación: ${municipio}, ${estado}${input.lugarEvento?.trim() ? ` (${input.lugarEvento.trim()})` : ""}${input.paquete ? ` | Formato de interés: ${input.paquete}` : ""}${input.notas?.trim() ? ` | Notas: ${input.notas.trim()}` : ""}`
     const fallbackEmail = `cliente_${cleanPhone}@cotizacion.vendetta.mx`
 
-    let inquiryId = input.inquiryId
+    let inquiryId =
+      input.inquiryId ||
+      (await findRecentDraftInquiry(db, cleanPhone))?.id
     if (inquiryId) {
       try {
         const updated = await db.contactInquiry.update({
@@ -315,8 +361,6 @@ export async function submitPublicQuoteAction(
         source: "cotizador_web"
       }
     })
-
-    const fechaFormateada = formatFechaEspanol(input.fecha) || input.fecha
 
     // 5 y 6. Disparos silenciosos y asíncronos a Evolution API (sin bloquear la interfaz)
     const { runAsyncBackground } = await import("@/lib/async-background")

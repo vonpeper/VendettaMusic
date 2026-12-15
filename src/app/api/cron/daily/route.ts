@@ -615,15 +615,32 @@ async function handleCron(request: Request) {
       const orphanInquiries = await db.contactInquiry.findMany({
         where: {
           convertedBooking: null,
-          status: { notIn: ["discarded", "closed"] }
+          status: { notIn: ["discarded", "closed", "prospecto_cotizando"] }
         }
       })
 
       if (orphanInquiries.length > 0) {
         const { generateUniqueShortId } = await import("@/lib/folios")
+        const { findExistingActiveBookingForPhoneAndDate, normalizePhone10 } = await import("@/lib/quote-dedup")
+        const { formatMexicoDateKey } = await import("@/lib/financial-helpers")
         for (const inq of orphanInquiries) {
-          const shortId = await generateUniqueShortId(db)
+          const cleanPhone10 = normalizePhone10(inq.phone)
           const reqDate = inq.requestedDate || new Date()
+          if (cleanPhone10.length >= 10 && inq.requestedDate) {
+            const existingForDate = await findExistingActiveBookingForPhoneAndDate(
+              db,
+              cleanPhone10,
+              formatMexicoDateKey(inq.requestedDate)
+            )
+            if (existingForDate) {
+              await db.contactInquiry.update({
+                where: { id: inq.id },
+                data: { status: "closed" },
+              }).catch(() => null)
+              continue
+            }
+          }
+          const shortId = await generateUniqueShortId(db)
           const guestMatch = inq.message?.match(/Aforo:\s*(\d+)|(\d+)\s*(?:pax|invitados|personas)/i)
           const parsedGuests = guestMatch ? Number(guestMatch[1] || guestMatch[2]) : 0
           await db.bookingRequest.create({
