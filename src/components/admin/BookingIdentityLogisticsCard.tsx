@@ -21,6 +21,7 @@ import {
   MessageCircle,
   FileText,
   User,
+  Users,
   Copy,
   Clock4,
   ArchiveX
@@ -304,6 +305,18 @@ export function BookingIdentityLogisticsCard({
                     {expiryMeta.text}
                   </Badge>
                 )}
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "text-[10px] font-bold shrink-0",
+                    Number(form.guestCount) > 0
+                      ? "bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/30"
+                      : "bg-muted text-muted-foreground border-border/60"
+                  )}
+                >
+                  <Users className="w-3 h-3 mr-1 shrink-0" />
+                  {Number(form.guestCount) > 0 ? `${form.guestCount} invitados` : "Invitados: Por definir"}
+                </Badge>
                 {followUpCount > 0 && stage.label !== "Confirmado" && (
                   <span className="text-[10px] font-mono text-muted-foreground px-1.5 py-0.5 rounded bg-muted border border-border/50">
                     Toque {Math.min(followUpCount, 2)}/2
@@ -499,7 +512,7 @@ export function BookingIdentityLogisticsCard({
               </div>
 
               <div className="space-y-1 sm:col-span-2 lg:col-span-3 min-w-0">
-                <Label className="text-[11px] font-bold text-muted-foreground">Link Google Maps (Las coordenadas GPS definen automáticamente Local ≤25km vs Foráneo)</Label>
+                <Label className="text-[11px] font-bold text-muted-foreground">Link Google Maps (Las coordenadas GPS definen automáticamente Local ≤50km vs Foráneo)</Label>
                 <Input
                   value={form.mapsLink}
                   onChange={(e) => setForm(f => ({ ...f, mapsLink: e.target.value }))}
@@ -549,7 +562,7 @@ export function BookingIdentityLogisticsCard({
 
             <div className="p-3 rounded-xl bg-muted/30 border border-border/50 space-y-1 min-w-0">
               <span className="text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">
-                <Calendar className="w-3 h-3 text-primary shrink-0" /> Fecha &amp; Horario
+                <Calendar className="w-3 h-3 text-primary shrink-0" /> Fecha, Horario &amp; Aforo
               </span>
               <div className="font-bold text-foreground capitalize truncate">
                 {requestedDate ? formatDateMX(requestedDate, "EEE d MMM yyyy") : "Por definir"}
@@ -557,6 +570,14 @@ export function BookingIdentityLogisticsCard({
               <div className="font-mono text-[11px] text-muted-foreground flex items-center gap-1">
                 <Clock className="w-3 h-3 shrink-0" />
                 <span>{form.startTime} — {form.endTime} ({durationHours}h)</span>
+              </div>
+              <div className="text-[11px] font-bold text-foreground flex items-center gap-1 pt-0.5">
+                <Users className="w-3 h-3 text-violet-500 shrink-0" />
+                <span>
+                  {Number(form.guestCount) > 0
+                    ? `${form.guestCount} invitados${form.venueType ? ` · ${form.venueType}` : ""}`
+                    : `Sin aforo definido${form.venueType ? ` · ${form.venueType}` : ""}`}
+                </span>
               </div>
             </div>
 

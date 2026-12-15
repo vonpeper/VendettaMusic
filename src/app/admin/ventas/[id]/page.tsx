@@ -40,6 +40,7 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
       client: { include: { user: true } },
       lineItems: { orderBy: { order: "asc" } },
       payments: { orderBy: { createdAt: "desc" } },
+      sourceInquiry: { select: { message: true } },
       event: {
         include: {
           bookingRequest: true,
@@ -201,11 +202,22 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
   )
   const defaultPkgBase = targetPkg ? (targetPkg.baseCostPerHour * (targetPkg.minDuration || 2)) : 0
 
-  const resolvedBase = Number(booking.baseAmount) > 0
-    ? Number(booking.baseAmount)
-    : (Number(booking.event?.amount) > 0 ? Number(booking.event?.amount) : defaultPkgBase)
   const resolvedViaticos = Number(booking.viaticosAmount) || 0
   const resolvedDiscount = Math.abs(Number(booking.discountAmount) || 0)
+  const resolvedBase = Number(booking.baseAmount) > 0
+    ? Number(booking.baseAmount)
+    : (Number(booking.event?.amount) > 0
+        ? Math.max(0, Number(booking.event?.amount) + resolvedDiscount - resolvedViaticos - lineItemsTotal)
+        : defaultPkgBase)
+
+  const resolvedGuestCount = (() => {
+    if (Number(booking.guestCount) > 0) return Number(booking.guestCount)
+    if (Number(booking.event?.guestCount) > 0) return Number(booking.event?.guestCount)
+    const fallbackText = `${booking.adminNote || ""} ${(booking as any).sourceInquiry?.message || ""}`
+    const match = fallbackText.match(/Aforo:\s*(\d+)|(\d+)\s*(?:pax|invitados|personas)/i)
+    const parsed = match ? Number(match[1] || match[2]) : 0
+    return parsed > 0 ? parsed : 0
+  })()
 
   const effectiveStartTime = booking.event?.performanceStart || (booking.event as any)?.startTime || booking.startTime || "21:00"
   const effectiveEndTime = booking.event?.performanceEnd || (booking.event as any)?.endTime || booking.endTime || "23:00"
@@ -269,7 +281,7 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
           startTime={effectiveStartTime}
           endTime={effectiveEndTime}
           venueType={booking.venueType || booking.ceremonyType || "privado"}
-          guestCount={booking.guestCount}
+          guestCount={resolvedGuestCount}
           address={booking.event?.location?.address || booking.address || ""}
           city={booking.event?.location?.city || booking.city || ""}
           state={booking.event?.location?.state || booking.state || "Estado de México"}
@@ -300,7 +312,7 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
               address={booking.address}
               mapsLink={booking.mapsLink || booking.event?.mapsLink || undefined}
               venueType={booking.venueType || booking.ceremonyType}
-              guestCount={booking.guestCount || undefined}
+              guestCount={resolvedGuestCount > 0 ? resolvedGuestCount : undefined}
               isOutsideZone={booking.isOutsideZone || undefined}
               distanceKm={booking.distanceKm || undefined}
               initialTollCost={booking.tollCost}

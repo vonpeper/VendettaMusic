@@ -17,7 +17,7 @@ import {
   Speaker,
   Crown
 } from "lucide-react"
-import { calculateEventCostBreakdown } from "@/lib/pricing"
+import { calculateEventCostBreakdown, calculateNetPayrollPool } from "@/lib/pricing"
 import { updateEventOperationalCostsAction } from "@/actions/ventas"
 import { toast } from "sonner"
 
@@ -57,6 +57,8 @@ export function EventCostBreakdownCard({
   hours,
   isBar,
   baseShowPrice,
+  listPrice,
+  discountAmount = 0,
   initialMusicianPay = null,
   initialStaffPay = null,
   musiciansCount = 4,
@@ -78,17 +80,31 @@ export function EventCostBreakdownCard({
     return 0
   }, [productionOfficeMargin, productionAddons])
 
+  const poolSummary = useMemo(() => {
+    const safeDiscount = Math.max(0, Number(discountAmount) || 0)
+    const effectiveList =
+      listPrice !== undefined && listPrice !== null
+        ? Math.max(0, Number(listPrice) || 0)
+        : Math.max(0, (Number(baseShowPrice) || 0) + safeDiscount)
+
+    return calculateNetPayrollPool({
+      listPrice: effectiveList,
+      discountAmount: safeDiscount,
+      productionOfficeMargin: computedProductionMargin,
+    })
+  }, [listPrice, baseShowPrice, discountAmount, computedProductionMargin])
+
   const breakdown = useMemo(() => {
     return calculateEventCostBreakdown(
       hours,
       isBar ? "bar" : "privado",
-      baseShowPrice > 0 ? baseShowPrice : undefined,
+      poolSummary.netShowPrice,
       initialMusicianPay,
       initialStaffPay,
-      computedProductionMargin,
+      poolSummary.effectiveProductionMargin,
       activeMusiciansCount
     )
-  }, [hours, isBar, baseShowPrice, initialMusicianPay, initialStaffPay, computedProductionMargin, activeMusiciansCount])
+  }, [hours, isBar, poolSummary.netShowPrice, poolSummary.effectiveProductionMargin, initialMusicianPay, initialStaffPay, activeMusiciansCount])
 
   const [musicianEachInput, setMusicianEachInput] = useState<string>(
     initialMusicianPay !== null && initialMusicianPay !== undefined
@@ -154,13 +170,13 @@ export function EventCostBreakdownCard({
     return calculateEventCostBreakdown(
       hours,
       isBar ? "bar" : "privado",
-      baseShowPrice > 0 ? baseShowPrice : undefined,
+      poolSummary.netShowPrice,
       cleanEach,
       cleanStaff,
-      computedProductionMargin,
+      poolSummary.effectiveProductionMargin,
       activeMusiciansCount
     )
-  }, [isEditing, hours, isBar, baseShowPrice, musicianEachInput, staffPayInput, computedProductionMargin, activeMusiciansCount, breakdown])
+  }, [isEditing, hours, isBar, poolSummary.netShowPrice, poolSummary.effectiveProductionMargin, musicianEachInput, staffPayInput, activeMusiciansCount, breakdown])
 
   async function handleSave() {
     const parsedMusician = parseFloat(musicianEachInput)
@@ -207,7 +223,7 @@ export function EventCostBreakdownCard({
   }
 
   const isCustom = Boolean(breakdown.isCustomMusicianPay || breakdown.isCustomStaffPay)
-  const bolsaRealTotal = liveBreakdown.totalPrice + computedProductionMargin
+  const bolsaRealTotal = poolSummary.bandAndOfficePool
 
   return (
     <Card className="bg-card border border-border rounded-2xl shadow-xs overflow-hidden min-w-0">
@@ -235,7 +251,7 @@ export function EventCostBreakdownCard({
 
       <CardContent className="p-4 sm:p-5 space-y-4 min-w-0">
         {/* 1. Bolsa Real del Show */}
-        <div className="p-4 rounded-xl bg-muted/30 border border-border/60 space-y-1.5 min-w-0">
+        <div className="p-4 rounded-xl bg-muted/30 border border-border/60 space-y-2 min-w-0">
           <div className="flex items-baseline justify-between gap-3">
             <span className="text-xs font-black uppercase tracking-wider text-muted-foreground">
               Bolsa Real del Show
@@ -244,15 +260,32 @@ export function EventCostBreakdownCard({
               {MXN(bolsaRealTotal)}
             </span>
           </div>
-          <div className="text-xs text-muted-foreground font-mono flex flex-wrap gap-x-2">
-            <span>Show Final: {MXN(liveBreakdown.totalPrice)}</span>
-            {computedProductionMargin > 0 && (
+          <div className="text-xs text-muted-foreground font-mono flex flex-wrap items-center gap-x-2 gap-y-1">
+            {poolSummary.discountAmount > 0 ? (
+              <>
+                <span>Show Lista: {MXN(poolSummary.listPrice)}</span>
+                <span className="text-rose-600 dark:text-rose-400 font-bold">
+                  - Descuento: {MXN(poolSummary.discountAmount)}
+                </span>
+                <span className="text-foreground font-bold">
+                  = Neto: {MXN(poolSummary.netShowPrice)}
+                </span>
+              </>
+            ) : (
+              <span>Show Base: {MXN(poolSummary.netShowPrice)}</span>
+            )}
+            {poolSummary.effectiveProductionMargin > 0 && (
               <span className="text-emerald-600 font-bold">
-                + Margen Oficina: {MXN(computedProductionMargin)}
+                + Margen Oficina: {MXN(poolSummary.effectiveProductionMargin)}
+              </span>
+            )}
+            {poolSummary.overflowDiscount > 0 && (
+              <span className="text-amber-600 dark:text-amber-400 font-bold">
+                (Descuento excede show base por {MXN(poolSummary.overflowDiscount)})
               </span>
             )}
           </div>
-          <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 pt-1">
+          <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 pt-0.5">
             <Info className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
             <span>Costos de proveedores externos, viáticos e IVA ya están descontados de esta bolsa.</span>
           </p>
@@ -393,9 +426,14 @@ export function EventCostBreakdownCard({
             }`}>
               {MXN(liveBreakdown.audioAndOfficeProfit)}
             </span>
-            <span className="text-[11px] text-muted-foreground">
-              Remanente audio + margen extra
+            <span className="text-[11px] text-muted-foreground font-mono block">
+              {MXN(bolsaRealTotal)} − {MXN(liveBreakdown.musiciansTotal)} − {MXN(liveBreakdown.staffPay)}
             </span>
+            {liveBreakdown.audioAndOfficeProfit < 0 && (
+              <span className="text-[11px] font-bold text-red-500 block mt-0.5">
+                ⚠️ El descuento supera el margen: utilidad negativa
+              </span>
+            )}
           </div>
 
           <div className="sm:text-right min-w-0">

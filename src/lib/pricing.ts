@@ -10,7 +10,7 @@
  *   clientTotal = clientSubtotal + ivaAmount
  *   depositAmount = depositOverride ?? Math.round(clientTotal * 0.50)
  *   balanceDue = max(0, clientTotal - depositAmount)
- *   bandAndOfficePool = showFinalPrice + sum(lineItems.officeMargin)
+ *   bandAndOfficePool = max(0, showFinalPrice - discountAmount) + max(0, lineItems.officeMargin - max(0, discountAmount - showFinalPrice))
  */
 
 export interface ProductionItemDef {
@@ -152,6 +152,41 @@ export function resolveLineItemFinancials(item: EventFinancialLineItemInput): {
 }
 
 /**
+ * Calcula la bolsa neta disponible para nómina y oficina descontando cortesías/descuentos
+ * de manera determinista (primero reduce el show neto; si el descuento excede el show, reduce el margen extra de producción).
+ */
+export function calculateNetPayrollPool(params: {
+  listPrice: number
+  discountAmount?: number | null
+  productionOfficeMargin?: number | null
+}): {
+  listPrice: number
+  discountAmount: number
+  netShowPrice: number
+  overflowDiscount: number
+  effectiveProductionMargin: number
+  bandAndOfficePool: number
+} {
+  const listPrice = Math.max(0, roundCurrency(params.listPrice))
+  const discountAmount = Math.max(0, roundCurrency(params.discountAmount))
+  const rawProdMargin = Math.max(0, roundCurrency(params.productionOfficeMargin))
+
+  const netShowPrice = Math.max(0, roundCurrency(listPrice - discountAmount))
+  const overflowDiscount = Math.max(0, roundCurrency(discountAmount - listPrice))
+  const effectiveProductionMargin = Math.max(0, roundCurrency(rawProdMargin - overflowDiscount))
+  const bandAndOfficePool = roundCurrency(netShowPrice + effectiveProductionMargin)
+
+  return {
+    listPrice,
+    discountAmount,
+    netShowPrice,
+    overflowDiscount,
+    effectiveProductionMargin,
+    bandAndOfficePool,
+  }
+}
+
+/**
  * Función pura ÚNICA de verdad financiera para frontend, backend y generación de PDFs.
  */
 export function computeEventFinancials(input: ComputeEventFinancialsInput): EventFinancialsResult {
@@ -214,8 +249,12 @@ export function computeEventFinancials(input: ComputeEventFinancialsInput): Even
   const balanceDue = Math.max(0, roundCurrency(clientTotal - depositAmount))
   const isFullyPaid = clientTotal > 0 && depositAmount >= clientTotal
 
-  // Pool exclusivo para banda y oficina (aisla por completo providerCost, viaticosAmount e ivaAmount)
-  const bandAndOfficePool = roundCurrency(showFinalPrice + lineItemsOfficeMargin)
+  // Pool exclusivo para banda y oficina (aisla providerCost, viaticosAmount e ivaAmount y descuenta cortesías/descuentos)
+  const { bandAndOfficePool } = calculateNetPayrollPool({
+    listPrice: showFinalPrice,
+    discountAmount,
+    productionOfficeMargin: lineItemsOfficeMargin,
+  })
 
   return {
     showFinalPrice,

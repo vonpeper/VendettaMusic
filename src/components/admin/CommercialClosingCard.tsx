@@ -19,7 +19,8 @@ import {
   Plus,
   Trash2,
   Layers,
-  Save
+  Save,
+  Users
 } from "lucide-react"
 import { approveAndSendProposalAction, ApproveProposalLineItemInput } from "@/actions/ventas"
 import { calculateEventHours, computeEventFinancials, PRODUCTION_CATALOG, type ProductionItemDef } from "@/lib/pricing"
@@ -452,9 +453,16 @@ export function CommercialClosingCard({
               Cotizador Comercial
             </h2>
           </div>
-          <span className="text-xs font-mono font-bold text-muted-foreground shrink-0">
-            {durationHours}h show
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            {guestCount && guestCount > 0 ? (
+              <span className="text-[11px] font-bold text-violet-700 dark:text-violet-300 bg-violet-500/10 border border-violet-500/20 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1">
+                <Users className="w-3 h-3" /> {guestCount} pax
+              </span>
+            ) : null}
+            <span className="text-xs font-mono font-bold text-muted-foreground shrink-0">
+              {durationHours}h show
+            </span>
+          </div>
         </div>
 
         {/* 1. Paquete Base (Essential | Full Band | Personalizado) */}
@@ -580,8 +588,12 @@ export function CommercialClosingCard({
             <span className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
               <Speaker className="w-3.5 h-3.5 text-[#6F0D2B] dark:text-rose-400 shrink-0" />
               <span>Adicionales de Producción</span>
-              {guestCount && guestCount > 100 ? (
-                <span className="text-[10px] font-bold text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">
+              {guestCount && guestCount > 0 ? (
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                  guestCount > 100
+                    ? "text-amber-600 bg-amber-500/10"
+                    : "text-violet-600 bg-violet-500/10"
+                }`}>
                   {guestCount} pax
                 </span>
               ) : null}
@@ -706,7 +718,7 @@ export function CommercialClosingCard({
               </span>
             ) : (
               <span className="text-[10px] text-muted-foreground block">
-                {viaticosAmount === 0 ? "$0 en zona local (≤25 km)" : "Excluido de utilidad"}
+                {viaticosAmount === 0 ? "$0 en zona local (≤50 km)" : "Excluido de utilidad"}
               </span>
             )}
           </div>
@@ -746,6 +758,24 @@ export function CommercialClosingCard({
 
         {/* 5. Cierre Financiero (Total, Anticipo 50% y Saldo) */}
         <div className="p-4 rounded-xl bg-muted/35 border border-border space-y-3 min-w-0">
+          <div className="text-[11px] font-mono text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-1 pb-2 border-b border-border/40">
+            <span>Show: {MXN(financials.showFinalPrice)}</span>
+            {financials.lineItemsClientTotal > 0 && (
+              <span>+ Adicionales: {MXN(financials.lineItemsClientTotal)}</span>
+            )}
+            {financials.viaticosAmount > 0 && (
+              <span>+ Viáticos: {MXN(financials.viaticosAmount)}</span>
+            )}
+            {financials.discountAmount > 0 && (
+              <span className="text-rose-600 dark:text-rose-400 font-bold">
+                − Descuento: {MXN(financials.discountAmount)}
+              </span>
+            )}
+            {financials.ivaAmount > 0 && (
+              <span>+ IVA (16%): {MXN(financials.ivaAmount)}</span>
+            )}
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-border/50">
             <div className="text-xs font-bold text-muted-foreground">
               Total Final al Cliente

@@ -134,6 +134,7 @@ export interface Booking {
     musicians?: any[]
     contracts?: any[]
     invoice?: boolean | null
+    guestCount?: number | null
   } | null
   notifications?: {
     admin: string
@@ -1086,6 +1087,12 @@ export function VentasTableClient({
                         {reserva.packageName}
                       </span>
                     </div>
+                    {Number(reserva.guestCount || reserva.event?.guestCount || 0) > 0 && (
+                      <div className="text-[11px] font-bold text-violet-700 dark:text-violet-300 flex items-center gap-1">
+                        <Users className="w-3 h-3 shrink-0" />
+                        <span>{reserva.guestCount || reserva.event?.guestCount} invitados</span>
+                      </div>
+                    )}
 
                     <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/15 min-w-0">
                       <div className="min-w-0">
@@ -1377,8 +1384,14 @@ export function VentasTableClient({
                           <MapPin className="w-3 h-3 text-amber-500 shrink-0" />
                           <span className="truncate">{locationLabel}</span>
                         </div>
-                        <div className="mt-1">
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
                           <MapsStatusBadge mapsLink={resolveBookingMaps(reserva)} compact />
+                          {Number(reserva.guestCount || reserva.event?.guestCount || 0) > 0 && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/20">
+                              <Users className="w-2.5 h-2.5 shrink-0" />
+                              {reserva.guestCount || reserva.event?.guestCount} pax
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="px-4 py-3.5 font-mono">

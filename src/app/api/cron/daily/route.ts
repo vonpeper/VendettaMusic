@@ -624,6 +624,8 @@ async function handleCron(request: Request) {
         for (const inq of orphanInquiries) {
           const shortId = await generateUniqueShortId(db)
           const reqDate = inq.requestedDate || new Date()
+          const guestMatch = inq.message?.match(/Aforo:\s*(\d+)|(\d+)\s*(?:pax|invitados|personas)/i)
+          const parsedGuests = guestMatch ? Number(guestMatch[1] || guestMatch[2]) : 0
           await db.bookingRequest.create({
             data: {
               shortId,
@@ -632,7 +634,7 @@ async function handleCron(request: Request) {
               clientPhone: inq.phone || "Sin teléfono",
               clientEmail: inq.email || `lead_${inq.id.slice(0, 8)}@vendetta.mx`,
               packageName: inq.message?.includes(">100") ? "Producción Especial (>100 pax)" : "Cotización Web",
-              guestCount: 0,
+              guestCount: parsedGuests > 0 ? parsedGuests : 0,
               venueType: inq.eventType || "evento",
               requestedDate: reqDate,
               startTime: "21:00",

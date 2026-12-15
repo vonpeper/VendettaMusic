@@ -467,8 +467,8 @@ describe("Motor Centralizado de Precios (pricing.ts)", () => {
     assert.equal(foraneo.clientTotal, 12296)
     assert.equal(foraneo.depositAmount, 6148)
     assert.equal(foraneo.balanceDue, 6148)
-    // bandAndOfficePool aísla viáticos e IVA
-    assert.equal(foraneo.bandAndOfficePool, 10200)
+    // bandAndOfficePool aísla viáticos e IVA y descuenta cortesía/descuento ($10,200 - $1,000 = $9,200)
+    assert.equal(foraneo.bandAndOfficePool, 9200)
 
     // 3. Adicionales con providerCost/officeMargin y depositOverride=$0 explícito
     const withProduction = computeEventFinancials({
@@ -499,6 +499,50 @@ describe("Motor Centralizado de Precios (pricing.ts)", () => {
     assert.equal(withProduction.balanceDue, 25520)
     // Aísla providerCost (3500), viáticos (2000) e IVA (3520): solo show (15500) + officeMargin (1000)
     assert.equal(withProduction.bandAndOfficePool, 16500)
+  })
+
+  it("calculateNetPayrollPool y calculateEventCostBreakdown deben reducir la bolsa ante descuentos sin revertir a $8,500 en $0", async () => {
+    const { calculateNetPayrollPool, calculateEventCostBreakdown } = await import("./pricing")
+
+    // 1. Descuento parcial ($2,000 sobre show $15,500 + margen producción $500 = bolsa $14,000)
+    const partial = calculateNetPayrollPool({
+      listPrice: 15500,
+      discountAmount: 2000,
+      productionOfficeMargin: 500,
+    })
+    assert.equal(partial.netShowPrice, 13500)
+    assert.equal(partial.overflowDiscount, 0)
+    assert.equal(partial.effectiveProductionMargin, 500)
+    assert.equal(partial.bandAndOfficePool, 14000)
+
+    const bdPartial = calculateEventCostBreakdown(2, "privado", partial.netShowPrice, null, null, partial.effectiveProductionMargin, 4)
+    assert.equal(bdPartial.totalPrice, 13500)
+    // Nómina 4 * 1,500 = 6,000; Staff = 600; Remanente Show = 13,500 - 6,600 = 6,900; + 500 prod = 7,400
+    assert.equal(bdPartial.audioAndOfficeProfit, 7400)
+
+    // 2. Descuento 100% ($8,500 sobre show $8,500 -> netShowPrice = $0, NO debe caer a default $8,500)
+    const fullDiscount = calculateNetPayrollPool({
+      listPrice: 8500,
+      discountAmount: 8500,
+      productionOfficeMargin: 0,
+    })
+    assert.equal(fullDiscount.netShowPrice, 0)
+    assert.equal(fullDiscount.bandAndOfficePool, 0)
+
+    const bdZero = calculateEventCostBreakdown(2, "privado", fullDiscount.netShowPrice, null, null, fullDiscount.effectiveProductionMargin, 4)
+    assert.equal(bdZero.totalPrice, 0)
+    assert.equal(bdZero.audioAndOfficeProfit, -6600)
+
+    // 3. Descuento excede show base ($8,500 show + $500 Templete - $8,800 descuento -> $300 excedente reduce margen a $200)
+    const overflow = calculateNetPayrollPool({
+      listPrice: 8500,
+      discountAmount: 8800,
+      productionOfficeMargin: 500,
+    })
+    assert.equal(overflow.netShowPrice, 0)
+    assert.equal(overflow.overflowDiscount, 300)
+    assert.equal(overflow.effectiveProductionMargin, 200)
+    assert.equal(overflow.bandAndOfficePool, 200)
   })
 })
 

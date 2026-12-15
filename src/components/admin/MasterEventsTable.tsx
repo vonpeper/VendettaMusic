@@ -214,6 +214,11 @@ export function MasterEventsTable({ events, clients, locations, packages, staff,
                                   <span className="truncate">{evt.package.name}</span>
                                 </div>
                               )}
+                              {evt.guestCount > 0 && (
+                                <div className="text-[11px] font-bold text-violet-700 dark:text-violet-300 bg-violet-500/10 border border-violet-500/20 px-2 py-0.5 rounded-full inline-flex items-center gap-1 w-fit mt-1 mr-1">
+                                  <Users className="w-3 h-3 shrink-0" /> {evt.guestCount} invitados
+                                </div>
+                              )}
                               {evt.isPublic && (
                                 <div className="text-[10px] font-black uppercase tracking-wider text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full inline-flex items-center gap-1 w-fit mt-1">
                                   🌐 Show Público
