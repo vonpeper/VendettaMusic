@@ -602,6 +602,44 @@ export function calculateShowPackageBasePrice(packageName?: string | null, hours
   return 8500 + Math.round((h - 2) * 5000)
 }
 
+export type CanonicalPackageKind = "essential" | "full_band" | "festival" | "custom"
+
+/**
+ * Clasifica un nombre de paquete en su categoría oficial de tabulador Vendetta,
+ * reconociendo nombres genéricos ("Show Vendetta", "Paquete Personalizado")
+ * cuando la tarifa local base coincide con Essential ($8,500 2h) o Full Band ($15,500 2h).
+ */
+export function detectCanonicalPackageKind(
+  packageName?: string | null,
+  localBaseAmount?: number | null
+): CanonicalPackageKind {
+  const n = (packageName || "").toLowerCase().trim()
+  if (n.includes("festival")) return "festival"
+  if (n.includes("full") || n.includes("experience")) return "full_band"
+  if (n.includes("essential") || n.includes("pop rock")) return "essential"
+
+  const amt = localBaseAmount !== null && localBaseAmount !== undefined ? Math.round(Number(localBaseAmount)) : 0
+  if (
+    !n ||
+    n.includes("vendetta") ||
+    n.includes("por definir") ||
+    n.includes("personalizado") ||
+    n.includes("show")
+  ) {
+    if (amt === 8500 || amt === 13500 || amt === 18500 || amt === 23500) return "essential"
+    if (amt === 15500 || amt === 23250 || amt === 31000) return "full_band"
+    if (amt === 25500 || amt === 38250 || amt === 51000) return "festival"
+  }
+
+  return "custom"
+}
+
+export function getCanonicalCatalogName(kind: CanonicalPackageKind): string {
+  if (kind === "full_band") return "Full Band"
+  if (kind === "festival") return "Festival Premium"
+  return "Essential"
+}
+
 /**
  * Recalcula de manera determinista la tarifa del show cuando cambian las horas
  * (startTime/endTime) o la zona (Local <-> Foráneo +20%), sin duplicar el +20%
@@ -625,16 +663,14 @@ export function recalculateBasePriceForScheduleOrZoneChange(params: {
   const safeNewHours = Math.max(1, params.newHours || 2)
   const currentShow = Math.max(0, roundCurrency(params.currentShowBasePrice))
 
-  const nameLower = (params.packageName || "").toLowerCase()
-  const isCatalogPackage =
-    nameLower.includes("essential") ||
-    nameLower.includes("pop rock") ||
-    nameLower.includes("experience") ||
-    nameLower.includes("full") ||
-    nameLower.includes("festival")
+  const rawLocalBase = params.oldIsForaneo ? Math.round(currentShow / 1.2) : currentShow
+  const kind = detectCanonicalPackageKind(params.packageName, rawLocalBase)
+  const isCatalogPackage = kind !== "custom"
 
   if (currentShow <= 0) {
-    const fallbackLocal = isCatalogPackage ? calculateShowPackageBasePrice(params.packageName, safeNewHours) : 0
+    const fallbackLocal = isCatalogPackage
+      ? calculateShowPackageBasePrice(getCanonicalCatalogName(kind), safeNewHours)
+      : 0
     const newShowBasePrice = params.newIsForaneo ? Math.round(fallbackLocal * 1.2) : fallbackLocal
     return {
       oldLocalBase: 0,
@@ -645,13 +681,14 @@ export function recalculateBasePriceForScheduleOrZoneChange(params: {
     }
   }
 
-  const oldLocalBase = params.oldIsForaneo ? Math.round(currentShow / 1.2) : currentShow
+  const oldLocalBase = rawLocalBase
   let newLocalBase = oldLocalBase
 
   if (safeNewHours !== safeOldHours) {
     if (isCatalogPackage) {
-      const oldCatalog = calculateShowPackageBasePrice(params.packageName, safeOldHours)
-      const newCatalog = calculateShowPackageBasePrice(params.packageName, safeNewHours)
+      const catalogName = getCanonicalCatalogName(kind)
+      const oldCatalog = calculateShowPackageBasePrice(catalogName, safeOldHours)
+      const newCatalog = calculateShowPackageBasePrice(catalogName, safeNewHours)
       newLocalBase = Math.max(0, Math.round(oldLocalBase + (newCatalog - oldCatalog)))
     } else {
       const hourlyRate = Math.round(oldLocalBase / safeOldHours)

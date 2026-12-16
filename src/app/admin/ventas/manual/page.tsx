@@ -9,7 +9,7 @@ import { redirect } from "next/navigation"
 import { parseInquiryDetails } from "@/lib/inquiry-parser"
 import { isLocalCity } from "@/lib/viaticos"
 import { calculateViaticos } from "@/lib/viaticos/googleMaps"
-import { calculateShowBasePrice, calculateEventHours } from "@/lib/pricing"
+import { calculateShowBasePrice, calculateShowPackageBasePrice, calculateEventHours } from "@/lib/pricing"
 
 interface ManualBookingPageProps {
   searchParams?: Promise<{
@@ -185,7 +185,11 @@ export default async function ManualBookingPage({ searchParams }: ManualBookingP
       if (targetPkg) {
         matchedPackageId = targetPkg.id
         matchedPackageName = targetPkg.name
-        const localBase = targetPkg.baseCostPerHour * durationHours
+        const pkgLower = targetPkg.name.toLowerCase()
+        const localBase =
+          pkgLower.includes("essential") || pkgLower.includes("experience") || pkgLower.includes("full") || pkgLower.includes("festival")
+            ? calculateShowPackageBasePrice(targetPkg.name, durationHours)
+            : targetPkg.baseCostPerHour * durationHours
         initialBasePrice = calculateShowBasePrice(localBase, isOutside)
       }
 

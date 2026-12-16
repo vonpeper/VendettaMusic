@@ -1585,35 +1585,56 @@ export async function updateBookingIdentityAction(params: {
 
     const {
       calculateEventHours,
+      calculateShowPackageBasePrice,
       computeEventFinancials,
+      detectCanonicalPackageKind,
+      getCanonicalCatalogName,
       recalculateBasePriceForScheduleOrZoneChange,
     } = await import("@/lib/pricing")
 
     const effectiveOldStart = booking.event?.performanceStart || booking.startTime || "21:00"
     const effectiveOldEnd = booking.event?.performanceEnd || booking.endTime || "23:00"
-    const oldHours =
+    const scheduleHoursBefore =
       effectiveOldStart && effectiveOldEnd
         ? calculateEventHours(effectiveOldStart, effectiveOldEnd)
         : booking.bandHours || 2
+    const storedHours = Number(booking.bandHours || 0) > 0 ? Number(booking.bandHours) : scheduleHoursBefore
 
     const effectiveNewStart = params.startTime !== undefined ? params.startTime : effectiveOldStart
     const effectiveNewEnd = params.endTime !== undefined ? params.endTime : effectiveOldEnd
     const newHours =
       effectiveNewStart && effectiveNewEnd
         ? calculateEventHours(effectiveNewStart, effectiveNewEnd)
-        : oldHours
+        : scheduleHoursBefore
 
     const oldIsForaneo = Boolean(booking.isOutsideZone)
-    const scheduleOrZoneChanged = newHours !== oldHours || nextIsOutsideZone !== oldIsForaneo
+    const currentBaseNum = Number(booking.baseAmount || 0)
+    const currentLocalBase = oldIsForaneo ? Math.round(currentBaseNum / 1.2) : currentBaseNum
+    const detectedKind = detectCanonicalPackageKind(booking.packageName, currentLocalBase)
+
+    // Detectar tarifa rezagada de 2h si el horario ya tenía >= 3h guardado antes de este fix o si bandHours quedó desfasado
+    let effectiveOldHours = scheduleHoursBefore
+    if (newHours === scheduleHoursBefore) {
+      if (storedHours !== newHours) {
+        effectiveOldHours = storedHours
+      } else if (newHours > 2 && detectedKind !== "custom") {
+        const twoHourBase = calculateShowPackageBasePrice(getCanonicalCatalogName(detectedKind), 2)
+        if (Math.abs(currentLocalBase - twoHourBase) <= 5) {
+          effectiveOldHours = 2
+        }
+      }
+    }
+
+    const scheduleOrZoneChanged = newHours !== effectiveOldHours || nextIsOutsideZone !== oldIsForaneo
 
     let nextBaseAmount: number | undefined = undefined
     let tariffUpdated = false
 
-    if (scheduleOrZoneChanged && Number(booking.baseAmount || 0) > 0) {
+    if (scheduleOrZoneChanged && currentBaseNum > 0) {
       const recalc = recalculateBasePriceForScheduleOrZoneChange({
         packageName: booking.packageName,
-        currentShowBasePrice: Number(booking.baseAmount),
-        oldHours,
+        currentShowBasePrice: currentBaseNum,
+        oldHours: effectiveOldHours,
         newHours,
         oldIsForaneo,
         newIsForaneo: nextIsOutsideZone,

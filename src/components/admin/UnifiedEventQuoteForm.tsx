@@ -11,7 +11,7 @@ import { ClientCombobox, ClientData } from "@/components/admin/crm/ClientCombobo
 import { VenueCombobox, VenueData } from "@/components/admin/crm/VenueCombobox"
 import { QuoteLineItems } from "@/components/admin/crm/QuoteLineItems"
 import { FinancialSummary } from "@/components/admin/crm/FinancialSummary"
-import { computeEventFinancials, calculateQuoteTotals, calculateShowBasePrice, formatCurrencyMXN, calculateEventHours, AdditionalLineItem } from "@/lib/pricing"
+import { computeEventFinancials, calculateQuoteTotals, calculateShowBasePrice, calculateShowPackageBasePrice, formatCurrencyMXN, calculateEventHours, AdditionalLineItem } from "@/lib/pricing"
 import { isLocalCity, calcularViatcos } from "@/lib/viaticos"
 import { ESTADOS_MUNICIPIOS } from "@/lib/municipios"
 import { saveUnifiedEventQuoteAction } from "@/actions/events"
@@ -428,7 +428,11 @@ export function UnifiedEventQuoteForm({
   const defaultPackagePrice = useMemo(() => {
     if (!selectedPackage) return 0
     const hours = (showDuration && showDuration > 0) ? showDuration : (selectedPackage.minDuration || 2)
-    const local = selectedPackage.baseCostPerHour * hours
+    const pkgLower = selectedPackage.name.toLowerCase()
+    const local =
+      pkgLower.includes("essential") || pkgLower.includes("experience") || pkgLower.includes("full") || pkgLower.includes("festival")
+        ? calculateShowPackageBasePrice(selectedPackage.name, hours)
+        : selectedPackage.baseCostPerHour * hours
     return calculateShowBasePrice(local, isOutsideZone)
   }, [selectedPackage, isOutsideZone, showDuration])
 
@@ -463,7 +467,11 @@ export function UnifiedEventQuoteForm({
       const state = initialData?.venueState || initialData?.state || "Estado de México"
       const outside = city ? !isLocalCity(city, state) : false
       const hours = (initialNormStart && initialNormEnd ? calculateEventHours(initialNormStart, initialNormEnd) : null) || targetPkg.minDuration || 2
-      const local = targetPkg.baseCostPerHour * hours
+      const pkgLower = targetPkg.name.toLowerCase()
+      const local =
+        pkgLower.includes("essential") || pkgLower.includes("experience") || pkgLower.includes("full") || pkgLower.includes("festival")
+          ? calculateShowPackageBasePrice(targetPkg.name, hours)
+          : targetPkg.baseCostPerHour * hours
       return calculateShowBasePrice(local, outside)
     }
     return null
@@ -765,7 +773,11 @@ export function UnifiedEventQuoteForm({
     if (pkg) {
       setPreservedPackageName(pkg.name)
       const hours = (showDuration && showDuration > 0) ? showDuration : (pkg.minDuration || 2)
-      const localBase = pkg.baseCostPerHour * hours
+      const pkgLower = pkg.name.toLowerCase()
+      const localBase =
+        pkgLower.includes("essential") || pkgLower.includes("experience") || pkgLower.includes("full") || pkgLower.includes("festival")
+          ? calculateShowPackageBasePrice(pkg.name, hours)
+          : pkg.baseCostPerHour * hours
       const price = calculateShowBasePrice(localBase, isOutsideZone)
       setBasePrice(price)
     }

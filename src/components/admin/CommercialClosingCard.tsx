@@ -23,7 +23,16 @@ import {
   Users
 } from "lucide-react"
 import { approveAndSendProposalAction, ApproveProposalLineItemInput } from "@/actions/ventas"
-import { calculateEventHours, calculateShowPackageBasePrice, computeEventFinancials, PRODUCTION_CATALOG, type ProductionItemDef } from "@/lib/pricing"
+import {
+  calculateEventHours,
+  calculateShowPackageBasePrice,
+  computeEventFinancials,
+  detectCanonicalPackageKind,
+  getCanonicalCatalogName,
+  PRODUCTION_CATALOG,
+  type CanonicalPackageKind,
+  type ProductionItemDef,
+} from "@/lib/pricing"
 import { isLocalCity } from "@/lib/viaticos"
 import { toast } from "sonner"
 import { EventCostBreakdownCard } from "@/components/admin/EventCostBreakdownCard"
@@ -95,14 +104,7 @@ const MXN = (v: number) =>
     maximumFractionDigits: 0,
   }).format(v)
 
-type BasePackageKind = "essential" | "full_band" | "custom"
-
-function detectPackageKind(name?: string | null): BasePackageKind {
-  const n = (name || "").toLowerCase()
-  if (n.includes("essential")) return "essential"
-  if (n.includes("full") || n.includes("experience")) return "full_band"
-  return "custom"
-}
+type BasePackageKind = CanonicalPackageKind
 
 export function CommercialClosingCard({
   bookingId,
@@ -141,28 +143,29 @@ export function CommercialClosingCard({
 
   // Resolver precio de catálogo local escalado a la duración real del show (2h, 3h, 4h...)
   const getCatalogPrice = (kind: BasePackageKind, hours: number = durationHours): number => {
-    if (kind === "essential") {
-      return calculateShowPackageBasePrice("Essential", hours)
-    }
-    if (kind === "full_band") {
-      return calculateShowPackageBasePrice("Full Band", hours)
+    if (kind === "essential" || kind === "full_band" || kind === "festival") {
+      return calculateShowPackageBasePrice(getCanonicalCatalogName(kind), hours)
     }
     return initialBase > 0 ? initialBase : calculateShowPackageBasePrice("Full Band", hours)
   }
-
-  // Inicialización directa desde BD (sin useEffects que reseteen a Essential)
-  const initialKind = detectPackageKind(initialPackage)
-  const [packageKind, setPackageKind] = useState<BasePackageKind>(initialKind)
-  const [packageName, setPackageName] = useState<string>(initialPackage || "Show Vendetta - Full Band")
 
   const isCityLocal = city ? isLocalCity(city, state || undefined) : false
   const initialForaneo = Boolean(isOutsideZone || (!isCityLocal && distanceKm !== undefined && distanceKm > 25))
   const [isForaneo, setIsForaneo] = useState<boolean>(initialForaneo)
 
+  const initialLocalComputed = initialBase > 0
+    ? (initialForaneo ? Math.round(initialBase / 1.20) : initialBase)
+    : 0
+
+  // Inicialización directa desde BD (sin useEffects que reseteen a Essential)
+  const initialKind = detectCanonicalPackageKind(initialPackage, initialLocalComputed)
+  const [packageKind, setPackageKind] = useState<BasePackageKind>(initialKind)
+  const [packageName, setPackageName] = useState<string>(initialPackage || "Show Vendetta - Full Band")
+
   // Separación explícita entre tarifa local base (`catalogBasePrice`) y recargo foráneo único (+20%)
   const [catalogBasePrice, setCatalogBasePrice] = useState<number>(() => {
     if (initialBase > 0) {
-      return initialForaneo ? Math.round(initialBase / 1.20) : initialBase
+      return initialLocalComputed
     }
     return getCatalogPrice(initialKind)
   })
@@ -179,8 +182,11 @@ export function CommercialClosingCard({
     } else if (kind === "full_band") {
       setPackageName("Show Vendetta - Full Band")
       setCatalogBasePrice(getCatalogPrice("full_band"))
+    } else if (kind === "festival") {
+      setPackageName("Show Vendetta - Festival Premium")
+      setCatalogBasePrice(getCatalogPrice("festival"))
     } else {
-      if (packageName.toLowerCase().includes("essential") || packageName.toLowerCase().includes("full")) {
+      if (packageName.toLowerCase().includes("essential") || packageName.toLowerCase().includes("full") || packageName.toLowerCase().includes("festival")) {
         setPackageName("Show Personalizado")
       }
     }
@@ -385,17 +391,37 @@ export function CommercialClosingCard({
   }), [showFinalPrice, catalogBasePrice, isForaneo, viaticosAmount, discountAmount, combinedLineItems, hasInvoice, manualDeposit, customDepositAmount])
 
   const isApproved = currentStatus === "propuesta_enviada"
+  const activeKindForDuration =
+    packageKind !== "custom"
+      ? packageKind
+      : detectCanonicalPackageKind(packageName, catalogBasePrice)
   const expectedCatalogLocalForDuration =
-    packageKind !== "custom" ? getCatalogPrice(packageKind, durationHours) : null
+    activeKindForDuration !== "custom" ? getCatalogPrice(activeKindForDuration, durationHours) : null
   const showsDurationMismatch =
     expectedCatalogLocalForDuration !== null &&
     Math.abs(catalogBasePrice - expectedCatalogLocalForDuration) > 10
 
-  const handleSaveOrSend = async (saveOnly: boolean) => {
-    if (showFinalPrice <= 0) {
+  const handleSaveOrSend = async (saveOnly: boolean, overrideLocalBase?: number) => {
+    const effectiveLocalBase = overrideLocalBase !== undefined ? overrideLocalBase : catalogBasePrice
+    const effectiveShowFinal = isForaneo ? Math.round(effectiveLocalBase * 1.20) : effectiveLocalBase
+    if (effectiveShowFinal <= 0) {
       toast.error("El precio base del show debe ser mayor a $0.")
       return
     }
+
+    const effectiveFinancials =
+      overrideLocalBase !== undefined
+        ? computeEventFinancials({
+            baseShowPrice: effectiveShowFinal,
+            catalogBasePrice: effectiveLocalBase,
+            isForaneo,
+            viaticosAmount,
+            discountAmount,
+            lineItems: combinedLineItems,
+            applyIva: hasInvoice,
+            depositOverride: manualDeposit ? customDepositAmount : undefined,
+          })
+        : financials
 
     setLoading(true)
     try {
@@ -418,10 +444,10 @@ export function CommercialClosingCard({
 
       const res = await approveAndSendProposalAction({
         bookingId,
-        baseAmount: showFinalPrice,
+        baseAmount: effectiveShowFinal,
         viaticosAmount,
         discountAmount,
-        depositAmount: financials.depositAmount,
+        depositAmount: effectiveFinancials.depositAmount,
         invoice: hasInvoice,
         packageName: packageName.trim() || "Show Vendetta",
         lineItems: lineItemsToSave,
@@ -466,6 +492,32 @@ export function CommercialClosingCard({
             </span>
           </div>
         </div>
+
+        {/* Alerta visible si la tarifa guardada sigue en base 2h aunque el show dura >= 3h */}
+        {showsDurationMismatch && expectedCatalogLocalForDuration !== null && (
+          <div className="p-3.5 rounded-xl bg-amber-500/12 border-2 border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-xs space-y-0.5">
+              <div className="font-black text-amber-800 dark:text-amber-300">
+                ⚠️ Tarifa desfasada con duración ({durationHours}h show)
+              </div>
+              <div className="text-foreground/85">
+                La tarifa local actual es <strong>{MXN(catalogBasePrice)}</strong>, pero el tabulador para <strong>{durationHours} horas</strong> ({getCanonicalCatalogName(activeKindForDuration)}) es <strong>{MXN(expectedCatalogLocalForDuration)}</strong>{isForaneo ? ` (${MXN(Math.round(expectedCatalogLocalForDuration * 1.2))} foráneo +20%)` : ""}.
+              </div>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              disabled={loading}
+              onClick={() => {
+                setCatalogBasePrice(expectedCatalogLocalForDuration)
+                handleSaveOrSend(true, expectedCatalogLocalForDuration)
+              }}
+              className="h-9 px-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shrink-0 cursor-pointer"
+            >
+              Aplicar {MXN(expectedCatalogLocalForDuration)} y Guardar
+            </Button>
+          </div>
+        )}
 
         {/* 1. Paquete Base (Essential | Full Band | Personalizado) */}
         <div className="space-y-2.5">
@@ -726,6 +778,10 @@ export function CommercialClosingCard({
             {viaticosInfo?.distanceKm ? (
               <span className="text-[10px] font-mono text-muted-foreground block">
                 {viaticosInfo.distanceKm} km {viaticosInfo.tollCost ? `· casetas ${MXN(viaticosInfo.tollCost)}` : ""}
+              </span>
+            ) : !isCityLocal && city && viaticosAmount === 0 ? (
+              <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 block">
+                Sede en {city}: pulsa Calcular Ruta
               </span>
             ) : (
               <span className="text-[10px] text-muted-foreground block">

@@ -616,6 +616,20 @@ describe("Motor Centralizado de Precios (pricing.ts)", () => {
       newIsForaneo: false,
     })
     assert.equal(negotiated.newShowBasePrice, 13000)
+
+    // 6. Nombre genérico ("Show Vendetta", "Paquete Personalizado") con tarifa $8,500 (2h) + 1h -> $13,500
+    const { detectCanonicalPackageKind } = await import("./pricing")
+    assert.equal(detectCanonicalPackageKind("Show Vendetta", 8500), "essential")
+    assert.equal(detectCanonicalPackageKind("Paquete Personalizado", 15500), "full_band")
+    const genericEssential3h = recalculateBasePriceForScheduleOrZoneChange({
+      packageName: "Show Vendetta",
+      currentShowBasePrice: 8500,
+      oldHours: 2,
+      newHours: 3,
+      oldIsForaneo: false,
+      newIsForaneo: false,
+    })
+    assert.equal(genericEssential3h.newShowBasePrice, 13500)
   })
 })
 
