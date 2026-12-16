@@ -165,6 +165,12 @@ export async function resendNotificationAction(bookingId: string, type: "admin" 
         forceResend: true
       })
     } else if (type === "musician" && booking.eventId && booking.event) {
+      const { sanitizeMusicianNotes, deriveOperationalScheduleTimes } = await import("@/lib/notifications/musician-gig-payload")
+      const { arrivalTime, setupTime } = deriveOperationalScheduleTimes({
+        startTime: booking.event.performanceStart || booking.startTime,
+        arrivalTime: (booking.event as any).arrivalTime || (booking as any).arrivalTime,
+        setupTime: (booking.event as any).setupTime || (booking as any).setupTime,
+      })
       const gigDetails = {
         clientName: booking.clientName,
         date: booking.event.date,
@@ -173,13 +179,13 @@ export async function resendNotificationAction(bookingId: string, type: "admin" 
         mapsLink: getValidMapsLink(booking.event.location?.mapsLink || booking.event.mapsLink || (booking as any).mapsLink, booking.event.location?.address || booking.address),
         address: booking.event.location?.address || booking.address || "No especificada",
         locationAddress: booking.event.location?.address || booking.address || "No especificada",
-        performanceStart: booking.event.performanceStart,
-        performanceEnd: booking.event.performanceEnd,
+        performanceStart: booking.event.performanceStart || booking.startTime,
+        performanceEnd: booking.event.performanceEnd || booking.endTime,
         packageName: booking.event.package?.name || booking.packageName,
-        dressCode: (booking.event as any).dressCode || "",
-        arrivalTime: (booking.event as any).arrivalTime || "",
-        setupTime: (booking.event as any).setupTime || "",
-        musicianNotes: (booking.event as any).musicianNotes || (booking as any).adminNote || "",
+        dressCode: (booking.event as any).dressCode || (booking as any).dressCode || "",
+        arrivalTime,
+        setupTime,
+        musicianNotes: sanitizeMusicianNotes((booking.event as any).musicianNotes, (booking as any).musicianNotes),
         bookingRequestId: bookingId
       }
       const result = await notifyMusicians(booking.eventId, gigDetails, db, undefined, true)
@@ -255,7 +261,13 @@ export async function resendIndividualMusicianNotificationAction(musicianId: str
     }
 
     const { notifyMusicians } = await import("@/lib/notifications")
-    
+    const { sanitizeMusicianNotes, deriveOperationalScheduleTimes } = await import("@/lib/notifications/musician-gig-payload")
+    const { arrivalTime, setupTime } = deriveOperationalScheduleTimes({
+      startTime: booking.event.performanceStart || (booking as any).startTime,
+      arrivalTime: (booking.event as any).arrivalTime || (booking as any).arrivalTime,
+      setupTime: (booking.event as any).setupTime || (booking as any).setupTime,
+    })
+
     const gigDetails = {
       clientName: booking.clientName,
       date: booking.event.date,
@@ -264,13 +276,13 @@ export async function resendIndividualMusicianNotificationAction(musicianId: str
       mapsLink: getValidMapsLink(booking.event.location?.mapsLink || booking.event.mapsLink || (booking as any).mapsLink, booking.event.location?.address || booking.address),
       address: booking.event.location?.address || booking.address || "No especificada",
       locationAddress: booking.event.location?.address || booking.address || "No especificada",
-      performanceStart: booking.event.performanceStart,
-      performanceEnd: booking.event.performanceEnd,
+      performanceStart: booking.event.performanceStart || (booking as any).startTime,
+      performanceEnd: booking.event.performanceEnd || (booking as any).endTime,
       packageName: booking.event.package?.name || booking.packageName,
-      dressCode: (booking.event as any).dressCode || "",
-      arrivalTime: (booking.event as any).arrivalTime || "",
-      setupTime: (booking.event as any).setupTime || "",
-      musicianNotes: (booking.event as any).musicianNotes || (booking as any).adminNote || "",
+      dressCode: (booking.event as any).dressCode || (booking as any).dressCode || "",
+      arrivalTime,
+      setupTime,
+      musicianNotes: sanitizeMusicianNotes((booking.event as any).musicianNotes, (booking as any).musicianNotes),
       bookingRequestId: bookingId
     }
 

@@ -35,6 +35,13 @@ import {
 } from "@/actions/ventas"
 import { MapsStatusBadge } from "./MapsStatusBadge"
 import { getMapsStatus, getPinRequestWhatsAppUrl } from "@/lib/viaticos/maps-status"
+import {
+  DRESS_CODE_LABELS_MAP,
+  MUSICIAN_GIG_DEFAULT_TEMPLATE,
+  deriveOperationalScheduleTimes,
+  formatDressCodeLabel,
+  resolveMusicianGigTemplateData,
+} from "@/lib/notifications/musician-gig-payload"
 import { toast } from "sonner"
 import Link from "next/link"
 
@@ -48,6 +55,10 @@ interface BookingIdentityLogisticsCardProps {
   requestedDate: Date | string
   startTime: string
   endTime: string
+  arrivalTime?: string | null
+  setupTime?: string | null
+  dressCode?: string | null
+  musicianNotes?: string | null
   venueType: string
   guestCount?: number | null
   address: string
@@ -151,6 +162,10 @@ export function BookingIdentityLogisticsCard({
   requestedDate,
   startTime,
   endTime,
+  arrivalTime = "",
+  setupTime = "",
+  dressCode = "",
+  musicianNotes = "",
   venueType,
   guestCount,
   address,
@@ -171,6 +186,13 @@ export function BookingIdentityLogisticsCard({
   const [lifecycleLoading, setLifecycleLoading] = useState<"extend" | "close" | null>(null)
   const [confirmNotClosed, setConfirmNotClosed] = useState(false)
   const [copiedLink, setCopiedLink] = useState(false)
+  const [showMusicianPreview, setShowMusicianPreview] = useState(false)
+
+  const initialTimes = deriveOperationalScheduleTimes({
+    startTime: startTime || "21:00",
+    arrivalTime,
+    setupTime,
+  })
 
   const [form, setForm] = useState({
     clientName: clientName || "",
@@ -179,6 +201,10 @@ export function BookingIdentityLogisticsCard({
     requestedDate: toDateInputValue(requestedDate),
     startTime: startTime || "21:00",
     endTime: endTime || "23:00",
+    arrivalTime: initialTimes.arrivalTime || "",
+    setupTime: initialTimes.setupTime || "",
+    dressCode: dressCode || "",
+    musicianNotes: musicianNotes || "",
     address: address || "",
     city: city || "",
     state: state || "Estado de México",
@@ -186,6 +212,21 @@ export function BookingIdentityLogisticsCard({
     guestCount: guestCount ? String(guestCount) : "",
     venueType: venueType || "privado",
   })
+
+  const handleStartTimeChange = (newStart: string) => {
+    setForm((f) => {
+      const prevAuto = deriveOperationalScheduleTimes({ startTime: f.startTime })
+      const nextAuto = deriveOperationalScheduleTimes({ startTime: newStart })
+      const keepAutoArrival = !f.arrivalTime || f.arrivalTime === prevAuto.arrivalTime
+      const keepAutoSetup = !f.setupTime || f.setupTime === prevAuto.setupTime
+      return {
+        ...f,
+        startTime: newStart,
+        arrivalTime: keepAutoArrival ? nextAuto.arrivalTime : f.arrivalTime,
+        setupTime: keepAutoSetup ? nextAuto.setupTime : f.setupTime,
+      }
+    })
+  }
 
   const stage = getStageMeta(status)
   const validPhone = getValidWhatsappPhone(form.clientPhone) || form.clientPhone
@@ -258,6 +299,10 @@ export function BookingIdentityLogisticsCard({
         requestedDate: form.requestedDate,
         startTime: form.startTime,
         endTime: form.endTime,
+        arrivalTime: form.arrivalTime.trim() || null,
+        setupTime: form.setupTime.trim() || null,
+        dressCode: form.dressCode.trim() || null,
+        musicianNotes: form.musicianNotes.trim() || null,
         address: form.address.trim() || form.city.trim() || "Por definir",
         city: form.city.trim() || "Toluca",
         state: form.state.trim() || "Estado de México",
@@ -440,16 +485,16 @@ export function BookingIdentityLogisticsCard({
 
               <div className="grid grid-cols-2 gap-2 min-w-0">
                 <div className="space-y-1">
-                  <Label className="text-[11px] font-bold text-muted-foreground">Inicio</Label>
+                  <Label className="text-[11px] font-bold text-muted-foreground">Inicio Show</Label>
                   <Input
                     type="time"
                     value={form.startTime}
-                    onChange={(e) => setForm(f => ({ ...f, startTime: e.target.value }))}
+                    onChange={(e) => handleStartTimeChange(e.target.value)}
                     className="h-9 text-xs font-mono rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-[11px] font-bold text-muted-foreground">Fin</Label>
+                  <Label className="text-[11px] font-bold text-muted-foreground">Fin Show</Label>
                   <Input
                     type="time"
                     value={form.endTime}
@@ -457,6 +502,51 @@ export function BookingIdentityLogisticsCard({
                     className="h-9 text-xs font-mono rounded-xl"
                   />
                 </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 min-w-0">
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-bold text-muted-foreground">Llegada Músicos</Label>
+                  <Input
+                    type="time"
+                    value={form.arrivalTime}
+                    onChange={(e) => setForm(f => ({ ...f, arrivalTime: e.target.value }))}
+                    className="h-9 text-xs font-mono rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-bold text-muted-foreground">Hora Montaje</Label>
+                  <Input
+                    type="time"
+                    value={form.setupTime}
+                    onChange={(e) => setForm(f => ({ ...f, setupTime: e.target.value }))}
+                    className="h-9 text-xs font-mono rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1 min-w-0">
+                <Label className="text-[11px] font-bold text-muted-foreground">Vestimenta (Músicos)</Label>
+                <select
+                  value={form.dressCode}
+                  onChange={(e) => setForm(f => ({ ...f, dressCode: e.target.value }))}
+                  className="flex h-9 w-full rounded-xl border border-input bg-background px-3 py-1 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  <option value="">Por definir</option>
+                  {Object.entries(DRESS_CODE_LABELS_MAP).map(([val, label]) => (
+                    <option key={val} value={val}>{label}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1 sm:col-span-2 min-w-0">
+                <Label className="text-[11px] font-bold text-muted-foreground">Notas para Músicos (se envían por WhatsApp)</Label>
+                <Input
+                  value={form.musicianNotes}
+                  onChange={(e) => setForm(f => ({ ...f, musicianNotes: e.target.value }))}
+                  placeholder="Ej. Acceso por puerta de servicio, código de vestimenta negro..."
+                  className="h-9 text-xs rounded-xl"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-2 min-w-0">
@@ -569,7 +659,10 @@ export function BookingIdentityLogisticsCard({
               </div>
               <div className="font-mono text-[11px] text-muted-foreground flex items-center gap-1">
                 <Clock className="w-3 h-3 shrink-0" />
-                <span>{form.startTime} — {form.endTime} ({durationHours}h)</span>
+                <span>Show: {form.startTime} — {form.endTime} ({durationHours}h)</span>
+              </div>
+              <div className="font-mono text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
+                Llegada: {form.arrivalTime || "Por definir"} · Montaje: {form.setupTime || "Por definir"}
               </div>
               <div className="text-[11px] font-bold text-foreground flex items-center gap-1 pt-0.5">
                 <Users className="w-3 h-3 text-violet-500 shrink-0" />
@@ -578,6 +671,9 @@ export function BookingIdentityLogisticsCard({
                     ? `${form.guestCount} invitados${form.venueType ? ` · ${form.venueType}` : ""}`
                     : `Sin aforo definido${form.venueType ? ` · ${form.venueType}` : ""}`}
                 </span>
+              </div>
+              <div className="text-[11px] text-muted-foreground">
+                Vestimenta: <span className="font-semibold text-foreground">{formatDressCodeLabel(form.dressCode)}</span>
               </div>
             </div>
 
@@ -609,19 +705,73 @@ export function BookingIdentityLogisticsCard({
                   {form.guestCount ? ` · ${form.guestCount} pax` : ""}
                   {form.venueType ? ` · ${form.venueType}` : ""}
                 </div>
-                {mapsStatus.status !== "verified" && pinRequestWaUrl && (
-                  <a
-                    href={pinRequestWaUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-bold hover:bg-amber-500/25 transition-colors shrink-0"
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowMusicianPreview((v) => !v)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold hover:bg-emerald-500/20 transition-colors cursor-pointer"
                   >
                     <MessageCircle className="w-3 h-3 shrink-0" />
-                    Pedir Pin por WhatsApp
-                  </a>
-                )}
+                    {showMusicianPreview ? "Ocultar WhatsApp Banda" : "Ver WhatsApp Banda"}
+                  </button>
+                  {mapsStatus.status !== "verified" && pinRequestWaUrl && (
+                    <a
+                      href={pinRequestWaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-bold hover:bg-amber-500/25 transition-colors shrink-0"
+                    >
+                      <MessageCircle className="w-3 h-3 shrink-0" />
+                      Pedir Pin por WhatsApp
+                    </a>
+                  )}
+                </div>
               </div>
+              {form.musicianNotes && (
+                <div className="text-[11px] text-foreground/85 bg-amber-500/5 border border-amber-500/20 rounded-lg px-2.5 py-1.5">
+                  <span className="font-bold text-amber-700 dark:text-amber-300">Notas Banda:</span> {form.musicianNotes}
+                </div>
+              )}
             </div>
+          </div>
+        )}
+
+        {!isEditing && showMusicianPreview && (
+          <div className="p-3.5 rounded-xl bg-emerald-500/5 border border-emerald-500/25 space-y-1.5">
+            <div className="text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+              Vista previa del WhatsApp que reciben los músicos convocados
+            </div>
+            <pre className="text-xs font-sans whitespace-pre-wrap break-words text-foreground/90 leading-relaxed">
+              {(() => {
+                const vars = resolveMusicianGigTemplateData({
+                  musicianName: "[Nombre Músico]",
+                  confirmLink: "https://vendetta.mx/confirmar/[id-musico]/[id-evento]",
+                  formattedDate: form.requestedDate
+                    ? formatDateMX(`${form.requestedDate}T12:00:00`, "d 'de' MMMM")
+                    : "Por confirmar",
+                  booking: {
+                    shortId,
+                    clientName: form.clientName,
+                    venueType: form.venueType,
+                    startTime: form.startTime,
+                    endTime: form.endTime,
+                    arrivalTime: form.arrivalTime,
+                    setupTime: form.setupTime,
+                    dressCode: form.dressCode,
+                    musicianNotes: form.musicianNotes,
+                    address: form.address,
+                    city: form.city,
+                    state: form.state,
+                    mapsLink: form.mapsLink || null,
+                  },
+                })
+                let rendered = MUSICIAN_GIG_DEFAULT_TEMPLATE
+                for (const [k, v] of Object.entries(vars)) {
+                  rendered = rendered.replace(new RegExp(`{{\\s*${k}\\s*}}`, "g"), v ?? "")
+                }
+                return rendered
+              })()}
+            </pre>
           </div>
         )}
 

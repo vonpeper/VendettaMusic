@@ -154,10 +154,16 @@ Visita *vendetta.mx* y consulta nuestro aviso de privacidad en: _vendetta.mx/pri
 Tienes una fecha programada en *3 días* y aún no has confirmado tu asistencia:
 
 📅 *Fecha:* {{date}}
+👤 *Cliente:* {{clientName}}
 🎉 *Tipo:* {{ceremony}}
 📍 *Lugar:* {{location}}
-⏱️ *Montaje:* {{setupTime}}
+🏠 *Dirección:* {{address}}
+🗺️ *Google Maps:* {{mapsLink}}
 🚗 *Llegada Músicos:* {{arrivalTime}}
+⏱️ *Montaje:* {{setupTime}}
+🎤 *Horario Show:* {{performanceStart}} - {{performanceEnd}}
+👔 *Vestimenta:* {{dressCode}}
+📝 *Notas:* {{notes}}
 
 👉 *Por favor confirma o rechaza tu asistencia hoy mismo aquí:*
 {{confirmLink}}
@@ -182,16 +188,22 @@ Fue un honor ser parte de tu evento. Nos encantaría que nos regales una reseña
       return isOldTemplate ? `¡Hola {{musicianName}}! 🎸 Te escribimos de *Vendetta Live Music* para convocarte al show:
 
 📅 *Fecha:* {{date}}
+👤 *Cliente:* {{clientName}}
 🎉 *Tipo:* {{ceremony}}
-📍 *Lugar:* {{location}}
-🗺️ *Maps:* {{mapsLink}}
-⏱️ *Montaje:* {{setupTime}}
-🚗 *Llegada músicos:* {{arrivalTime}}
+🏠 *Dirección:* {{address}}
+📍 *Lugar:* {{location}} ({{mapsLink}})
+🚗 *Hora de Llegada:* {{arrivalTime}}
+⚙️ *Hora de Montaje:* {{setupTime}}
+🎤 *Hora de Inicio:* {{performanceStart}}
+🎵 *Hora de Finalización:* {{performanceEnd}}
 👔 *Vestimenta:* {{dressCode}}
+
 📝 *Notas:* {{notes}}
 
 🔗 *Por favor confirma tu asistencia aquí:*
-{{confirmLink}}` : dbTemplate
+{{confirmLink}}
+
+¡Gracias! 🤘` : dbTemplate
 
     case "MUSICIAN_REHEARSAL":
       return `🥁 *NUEVO ENSAYO — VENDETTA* 🥁

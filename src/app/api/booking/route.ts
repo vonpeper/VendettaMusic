@@ -359,14 +359,25 @@ export async function PATCH(req: NextRequest) {
           depositAmount: booking.depositAmount ?? 0,
         })
 
-        // 4. Crear Event automáticamente
+        // 4. Crear Event automáticamente con horarios operativos derivados si faltan
+        const { deriveOperationalScheduleTimes, sanitizeMusicianNotes } = await import("@/lib/notifications/musician-gig-payload")
+        const derivedTimes = deriveOperationalScheduleTimes({
+          startTime: booking.startTime,
+          arrivalTime: booking.arrivalTime,
+          setupTime: booking.setupTime,
+        })
+        const cleanNotesForMusicians = sanitizeMusicianNotes(adminNote, booking.musicianNotes)
         const event = await db.event.create({
           data: {
             quoteId:          quoteCreated ? quoteId : null,
             date:             booking.requestedDate,
             guestCount:       booking.guestCount,
+            startTime:        booking.startTime,
             performanceStart: booking.startTime,
             performanceEnd:   booking.endTime,
+            arrivalTime:      derivedTimes.arrivalTime || null,
+            setupTime:        derivedTimes.setupTime || null,
+            dressCode:        booking.dressCode || "",
             amount:           financials.subtotal,
             deposit:          financials.deposit,
             balance:          financials.balance,
@@ -374,13 +385,13 @@ export async function PATCH(req: NextRequest) {
             status:           "agendado",
             venueType:        booking.venueType,
             mapsLink:         booking.mapsLink,
-            ceremonyType:     booking.venueType,
+            ceremonyType:     booking.ceremonyType || booking.venueType,
             clientId:         finalClientId,
             locationId:       locationId,
             isPublic:         booking.isPublic,
             clientProvidesAudio: booking.clientProvidesAudio,
             clientProvidesContract: booking.clientProvidesContract,
-            musicianNotes:    adminNote || booking.adminNote || null,
+            musicianNotes:    cleanNotesForMusicians !== "Ninguna" ? cleanNotesForMusicians : null,
             invoice:          financials.invoice,
             ivaAmount:        financials.ivaAmount,
             totalWithTax:     financials.totalWithTax,
@@ -452,14 +463,42 @@ export async function PATCH(req: NextRequest) {
 
       // 6. Notificar a los músicos (template + confirmLink por músico) — solo si es la primera vez que se agenda
       if (isNewEvent) {
+        const { resolveVenueLocationFields } = await import("@/lib/locations")
+        const { deriveOperationalScheduleTimes, sanitizeMusicianNotes } = await import("@/lib/notifications/musician-gig-payload")
+        const resolvedLoc = resolveVenueLocationFields({
+          address: booking.address,
+          calle: booking.calle,
+          numero: booking.numero,
+          colonia: booking.colonia,
+          municipio: booking.municipio,
+          city: booking.city,
+          state: booking.state,
+          zipCode: booking.zipCode,
+          clientName: booking.clientName,
+          shortId: booking.shortId,
+          inquiryMessage: booking.sourceInquiry?.message,
+        })
+        const derivedTimes = deriveOperationalScheduleTimes({
+          startTime: booking.startTime,
+          arrivalTime: booking.arrivalTime,
+          setupTime: booking.setupTime,
+        })
+        const cleanNotesForMusicians = sanitizeMusicianNotes(adminNote, booking.musicianNotes)
         const gig = {
           clientName:       booking.clientName,
           date:             booking.requestedDate,
           guestCount:       booking.guestCount,
-          locationName:     booking.municipio || booking.city,
-          locationAddress:  booking.address,
+          ceremonyType:     booking.ceremonyType || booking.venueType,
+          locationName:     resolvedLoc.locationName,
+          address:          resolvedLoc.locationAddress,
+          locationAddress:  resolvedLoc.locationAddress,
+          mapsLink:         booking.mapsLink,
+          arrivalTime:      derivedTimes.arrivalTime,
+          setupTime:        derivedTimes.setupTime,
           performanceStart: booking.startTime,
           performanceEnd:   booking.endTime,
+          dressCode:        booking.dressCode || "",
+          musicianNotes:    cleanNotesForMusicians !== "Ninguna" ? cleanNotesForMusicians : "",
           packageName:      booking.packageName,
           isPublic:         booking.isPublic,
         }

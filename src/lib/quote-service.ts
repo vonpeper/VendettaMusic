@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client"
 import { calculateQuoteTotals, AdditionalLineItem } from "./pricing"
 import { findOrCreateClient } from "./clients"
 import { findOrCreateLocation, resolveVenueLocationFields } from "./locations"
+import { deriveOperationalScheduleTimes, sanitizeMusicianNotes } from "./notifications/musician-gig-payload"
 import { generateUniqueShortId } from "./folios"
 
 export interface CreateQuoteInput {
@@ -357,11 +358,14 @@ export async function convertQuoteToEvent(
       startTime: booking.startTime || "",
       performanceStart: booking.startTime || "",
       performanceEnd: booking.endTime || "",
-      arrivalTime: booking.arrivalTime || null,
-      setupTime: booking.setupTime || null,
+      arrivalTime: booking.arrivalTime || deriveOperationalScheduleTimes({ startTime: booking.startTime }).arrivalTime || null,
+      setupTime: booking.setupTime || deriveOperationalScheduleTimes({ startTime: booking.startTime }).setupTime || null,
       guestCount: booking.guestCount || 0,
       dressCode: booking.dressCode || "",
-      musicianNotes: booking.musicianNotes || booking.adminNote || null,
+      musicianNotes: (() => {
+        const clean = sanitizeMusicianNotes(booking.musicianNotes)
+        return clean !== "Ninguna" ? clean : null
+      })(),
       package: booking.packageId ? { connect: { id: booking.packageId } } : undefined,
       location: finalLocationId ? { connect: { id: finalLocationId } } : undefined,
       client: finalClientId ? { connect: { id: finalClientId } } : undefined,

@@ -3,6 +3,10 @@ import { getAppUrl } from "../url"
 import { parseTemplate } from "./templates"
 import { dispatchNotification } from "./dispatcher"
 import { toWhatsAppJid } from "../phone"
+import {
+  MUSICIAN_GIG_DEFAULT_TEMPLATE,
+  resolveMusicianGigTemplateData,
+} from "./musician-gig-payload"
 
 /**
  * Notificador de Músicos optimizado (Bucle centralizado)
@@ -11,7 +15,12 @@ export async function notifyMusicians(eventId: string, gigDetails: any, db: any,
   const event = await db.event.findUnique({ 
     where: { id: eventId },
     include: { 
-      bookingRequest: true, 
+      bookingRequest: {
+        include: {
+          sourceInquiry: { select: { message: true } }
+        }
+      },
+      location: true,
       musicians: true,
       client: {
         include: { user: true }
@@ -154,9 +163,6 @@ export async function notifyMusicians(eventId: string, gigDetails: any, db: any,
       continue
     }
 
-    const realClientName = event?.client?.user?.name || event?.bookingRequest?.clientName || gigDetails.clientName || "Sin Nombre"
-    const eventName = event?.customName || gigDetails.eventName || "Evento Vendetta"
-    const finalDressCode = dressCodeMap[gigDetails.dressCode] || gigDetails.dressCode || "Por definir"
     const confirmLink = `${baseUrl}/confirmar/${r.id}/${eventId}`
 
     // Determinar destinatario real (respetando sandbox)
@@ -189,49 +195,17 @@ export async function notifyMusicians(eventId: string, gigDetails: any, db: any,
     // Obtener template de la DB o usar el default
     const dbTemplate = config?.msgTemplateGig
     const isOldTemplate = !dbTemplate || dbTemplate.includes("NUEVO GIG") || !dbTemplate.includes("Hola")
-    const template = isOldTemplate
-      ? `¡Hola {{musicianName}}! 🎸 Te escribimos de *Vendetta Live Music* para convocarte al show:
+    const template = isOldTemplate ? MUSICIAN_GIG_DEFAULT_TEMPLATE : dbTemplate
 
-📅 *Fecha:* {{date}}
-👤 *Cliente:* {{clientName}}
-🎉 *Tipo:* {{ceremony}}
-🏠 *Dirección:* {{address}}
-📍 *Lugar:* {{location}} ({{mapsLink}})
-🚗 *Hora de Llegada:* {{arrivalTime}}
-⚙️ *Hora de Montaje:* {{setupTime}}
-🎤 *Hora de Inicio:* {{performanceStart}}
-🎵 *Hora de Finalización:* {{performanceEnd}}
-👔 *Vestimenta:* {{dressCode}}
-
-📝 *Notas:* {{notes}}
-
-🔗 *Por favor confirma tu asistencia aquí:*
-{{confirmLink}}
-
-¡Gracias! 🤘`
-      : dbTemplate
-
-    // Sustituir variables usando el parser centralizado
-    const templateData = {
-      eventName,
-      date: eventDate,
-      ceremony: ceremonyLabel[gigDetails.ceremonyType || gigDetails.venueType || ""] || gigDetails.ceremonyType || "Show",
-      location: gigDetails.locationName || gigDetails.address || "Por confirmar",
-      address: gigDetails.address || "No especificada",
-      mapsLink: gigDetails.mapsLink || "No registrado",
-      setupTime: gigDetails.setupTime || "Por definir",
-      arrivalTime: gigDetails.arrivalTime || "Por definir",
-      performanceStart: gigDetails.performanceStart || "Por definir",
-      performanceEnd: gigDetails.performanceEnd || "Por definir",
-      dressCode: finalDressCode,
-      notes: gigDetails.musicianNotes || "Ninguna",
-      clientName: realClientName,
+    // Sustituir variables usando el resolvedor centralizado (incluye fallback de Evento/Booking + horarios derivados)
+    const templateData = resolveMusicianGigTemplateData({
+      musicianName: r.name,
       confirmLink,
-      // Añadimos variables adicionales solicitadas por el usuario en plantillas personalizadas
-      fullName: realClientName,
-      time: gigDetails.performanceStart || gigDetails.setupTime || "Por definir",
-      musicianName: r.name
-    }
+      formattedDate: eventDate,
+      gigDetails,
+      event,
+      booking: event?.bookingRequest || null,
+    })
     
     const message = parseTemplate(template, templateData)
 

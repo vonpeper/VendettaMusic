@@ -247,6 +247,10 @@ async function handleCron(request: Request) {
         },
         include: {
           location: true,
+          client: { include: { user: true } },
+          bookingRequest: {
+            include: { sourceInquiry: { select: { message: true } } }
+          },
           musicians: {
             where: {
               status: "pending" // Solo los que no han confirmado ni rechazado
@@ -261,6 +265,7 @@ async function handleCron(request: Request) {
       })
 
       const baseUrl = getAppUrl()
+      const { resolveMusicianGigTemplateData } = await import("@/lib/notifications/musician-gig-payload")
 
       for (const event of eventsIn3Days) {
         for (const em of event.musicians) {
@@ -270,20 +275,19 @@ async function handleCron(request: Request) {
           try {
             const dateStr = formatDateMX(event.date, "EEEE, d 'de' MMMM")
             const confirmLink = `${baseUrl}/confirmar/${musician.id}/${event.id}`
+            const reminderPayload = resolveMusicianGigTemplateData({
+              musicianName: musician.user?.name || "Músico",
+              confirmLink,
+              formattedDate: dateStr,
+              event,
+              booking: event.bookingRequest || null,
+            })
 
             await dispatchNotification({
               type: "MUSICIAN_REMINDER_3DAYS",
               to: musician.whatsapp,
               eventId: event.id,
-              customData: {
-                musicianName: musician.user?.name || "Músico",
-                date: dateStr,
-                ceremony: event.ceremonyType || "Show Musical",
-                location: event.location?.name || "Lugar confirmado",
-                setupTime: event.setupTime || "Por definir",
-                arrivalTime: event.arrivalTime || "Por definir",
-                confirmLink
-              }
+              customData: reminderPayload,
             })
             results.musicianReminders3Days++
           } catch (m3Err: any) {

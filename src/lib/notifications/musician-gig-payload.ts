@@ -1,0 +1,283 @@
+import { addMinutesToTime, normalizeTimeTo24h } from "../inquiry-parser"
+import { getValidMapsLink, resolveVenueLocationFields } from "../locations-shared"
+
+export const CEREMONY_LABELS_MAP: Record<string, string> = {
+  boda: "💒 Boda",
+  xv_anos: "👸 XV Años",
+  cumpleanos: "🎂 Cumpleaños",
+  corporativo: "🏢 Evento Corp",
+  festival: "🎪 Festival",
+  happening: "🎵 Happening",
+  privado: "🏠 Privado",
+  bar: "🍺 Bar / Venue",
+  otro: "📋 Otro",
+}
+
+export const DRESS_CODE_LABELS_MAP: Record<string, string> = {
+  formal: "🎩 Formal",
+  formal_casual: "👔 Formal Casual",
+  rock: "🎸 Rock / Casual",
+  nocturno: "🌙 Concierto Nocturno",
+}
+
+export const MUSICIAN_GIG_DEFAULT_TEMPLATE = `¡Hola {{musicianName}}! 🎸 Te escribimos de *Vendetta Live Music* para convocarte al show:
+
+📅 *Fecha:* {{date}}
+👤 *Cliente:* {{clientName}}
+🎉 *Tipo:* {{ceremony}}
+🏠 *Dirección:* {{address}}
+📍 *Lugar:* {{location}} ({{mapsLink}})
+🚗 *Hora de Llegada:* {{arrivalTime}}
+⚙️ *Hora de Montaje:* {{setupTime}}
+🎤 *Hora de Inicio:* {{performanceStart}}
+🎵 *Hora de Finalización:* {{performanceEnd}}
+👔 *Vestimenta:* {{dressCode}}
+
+📝 *Notas:* {{notes}}
+
+🔗 *Por favor confirma tu asistencia aquí:*
+{{confirmLink}}
+
+¡Gracias! 🤘`
+
+/**
+ * Deriva automáticamente hora de llegada (-60 min) y fin de montaje (-10 min)
+ * respecto a `startTime` cuando no existen horarios capturados manualmente.
+ */
+export function deriveOperationalScheduleTimes(input: {
+  startTime?: string | null
+  arrivalTime?: string | null
+  setupTime?: string | null
+}): { arrivalTime: string; setupTime: string } {
+  const rawArrival = (input.arrivalTime || "").trim()
+  const rawSetup = (input.setupTime || "").trim()
+  const cleanStart = normalizeTimeTo24h(input.startTime || "")
+
+  const arrivalTime =
+    rawArrival && rawArrival.toLowerCase() !== "por definir"
+      ? rawArrival
+      : cleanStart
+        ? addMinutesToTime(cleanStart, -60)
+        : ""
+
+  const setupTime =
+    rawSetup && rawSetup.toLowerCase() !== "por definir"
+      ? rawSetup
+      : cleanStart
+        ? addMinutesToTime(cleanStart, -10)
+        : ""
+
+  return { arrivalTime, setupTime }
+}
+
+/**
+ * Filtra notas internas automáticas del CRM ("🚨 Nueva solicitud de cotización...")
+ * para no exponer texto administrativo de cotización a los músicos.
+ */
+export function sanitizeMusicianNotes(...candidates: Array<string | null | undefined>): string {
+  for (const raw of candidates) {
+    const trimmed = (raw || "").trim()
+    if (!trimmed) continue
+    if (
+      trimmed.startsWith("🚨 Nueva solicitud de cotización") ||
+      trimmed.includes("Pendiente de aprobación técnica y definición de precio")
+    ) {
+      // Si el texto interno trae "Notas: ..." al final, rescatar solo esa parte
+      const extraMatch = trimmed.match(/Notas:\s*([^\n]+)$/i)
+      if (extraMatch?.[1]?.trim()) {
+        return extraMatch[1].trim()
+      }
+      continue
+    }
+    return trimmed
+  }
+  return "Ninguna"
+}
+
+export function formatDressCodeLabel(raw?: string | null): string {
+  const clean = (raw || "").trim()
+  if (!clean) return "Por definir"
+  return DRESS_CODE_LABELS_MAP[clean] || clean
+}
+
+export function formatCeremonyLabel(raw?: string | null): string {
+  const clean = (raw || "").trim()
+  if (!clean) return "Show"
+  const key = clean.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "_")
+  return CEREMONY_LABELS_MAP[key] || CEREMONY_LABELS_MAP[clean.toLowerCase()] || clean
+}
+
+export interface ResolveMusicianGigInput {
+  musicianName?: string | null
+  confirmLink?: string | null
+  formattedDate?: string | null
+  gigDetails?: Record<string, any> | null
+  event?: {
+    customName?: string | null
+    ceremonyType?: string | null
+    venueType?: string | null
+    performanceStart?: string | null
+    startTime?: string | null
+    performanceEnd?: string | null
+    arrivalTime?: string | null
+    setupTime?: string | null
+    dressCode?: string | null
+    musicianNotes?: string | null
+    mapsLink?: string | null
+    location?: {
+      name?: string | null
+      address?: string | null
+      city?: string | null
+      state?: string | null
+      mapsLink?: string | null
+    } | null
+    client?: {
+      user?: { name?: string | null } | null
+      city?: string | null
+    } | null
+  } | null
+  booking?: {
+    shortId?: string | null
+    clientName?: string | null
+    venueType?: string | null
+    ceremonyType?: string | null
+    startTime?: string | null
+    endTime?: string | null
+    arrivalTime?: string | null
+    setupTime?: string | null
+    dressCode?: string | null
+    musicianNotes?: string | null
+    address?: string | null
+    calle?: string | null
+    numero?: string | null
+    colonia?: string | null
+    municipio?: string | null
+    city?: string | null
+    state?: string | null
+    zipCode?: string | null
+    mapsLink?: string | null
+    sourceInquiry?: { message?: string | null } | null
+  } | null
+}
+
+/**
+ * Construye el payload completo para las plantillas de WhatsApp enviadas a músicos
+ * (convocatoria inicial, recordatorio 3 días y recordatorio del día del show),
+ * resolviendo recinto, dirección, enlace Maps, horarios de llegada/montaje, vestimenta y notas limpias.
+ */
+export function resolveMusicianGigTemplateData(input: ResolveMusicianGigInput): Record<string, string> {
+  const { event, booking, gigDetails } = input
+  const clientName =
+    event?.client?.user?.name ||
+    booking?.clientName ||
+    gigDetails?.clientName ||
+    "Sin Nombre"
+
+  const eventName =
+    event?.customName ||
+    gigDetails?.eventName ||
+    (clientName !== "Sin Nombre" ? `Evento ${clientName}` : "Evento Vendetta")
+
+  const performanceStart =
+    gigDetails?.performanceStart ||
+    event?.performanceStart ||
+    event?.startTime ||
+    booking?.startTime ||
+    ""
+
+  const performanceEnd =
+    gigDetails?.performanceEnd ||
+    event?.performanceEnd ||
+    booking?.endTime ||
+    ""
+
+  const { arrivalTime, setupTime } = deriveOperationalScheduleTimes({
+    startTime: performanceStart,
+    arrivalTime: gigDetails?.arrivalTime || event?.arrivalTime || booking?.arrivalTime,
+    setupTime: gigDetails?.setupTime || event?.setupTime || booking?.setupTime,
+  })
+
+  const city =
+    event?.location?.city ||
+    booking?.city ||
+    booking?.municipio ||
+    event?.client?.city ||
+    ""
+  const state = event?.location?.state || booking?.state || "Estado de México"
+
+  const resolvedLoc = resolveVenueLocationFields({
+    venueName:
+      gigDetails?.locationName ||
+      event?.location?.name,
+    address:
+      gigDetails?.address ||
+      gigDetails?.locationAddress ||
+      booking?.address ||
+      event?.location?.address,
+    calle: booking?.calle,
+    numero: booking?.numero,
+    colonia: booking?.colonia,
+    municipio: booking?.municipio,
+    city,
+    state,
+    zipCode: booking?.zipCode,
+    clientName,
+    shortId: booking?.shortId,
+    inquiryMessage: booking?.sourceInquiry?.message,
+  })
+
+  const rawMaps =
+    gigDetails?.mapsLink ||
+    event?.location?.mapsLink ||
+    event?.mapsLink ||
+    booking?.mapsLink ||
+    null
+  const validMaps = getValidMapsLink(
+    rawMaps,
+    resolvedLoc.locationAddress !== "Dirección no especificada"
+      ? `${resolvedLoc.locationAddress}${city ? `, ${city}` : ""}`
+      : city
+  )
+
+  const ceremony = formatCeremonyLabel(
+    gigDetails?.ceremonyType ||
+      gigDetails?.venueType ||
+      event?.ceremonyType ||
+      event?.venueType ||
+      booking?.ceremonyType ||
+      booking?.venueType
+  )
+
+  const dressCode = formatDressCodeLabel(
+    gigDetails?.dressCode ||
+      event?.dressCode ||
+      booking?.dressCode
+  )
+
+  const notes = sanitizeMusicianNotes(
+    gigDetails?.musicianNotes,
+    gigDetails?.notes,
+    event?.musicianNotes,
+    booking?.musicianNotes
+  )
+
+  return {
+    eventName,
+    date: input.formattedDate || "Por confirmar",
+    ceremony,
+    location: resolvedLoc.locationName || "Por confirmar",
+    address: resolvedLoc.locationAddress || "No especificada",
+    mapsLink: validMaps || "No registrado",
+    setupTime: setupTime || "Por definir",
+    arrivalTime: arrivalTime || "Por definir",
+    performanceStart: performanceStart || "Por definir",
+    performanceEnd: performanceEnd || "Por definir",
+    dressCode,
+    notes,
+    clientName,
+    fullName: clientName,
+    time: performanceStart || setupTime || "Por definir",
+    confirmLink: input.confirmLink || "",
+    musicianName: input.musicianName || "Músico",
+  }
+}

@@ -26,6 +26,7 @@ import { formatDateMX } from "@/lib/utils"
 import { calculateEventHours } from "@/lib/pricing"
 import { countActiveBandMusicians } from "@/lib/musicians"
 import { isGenericLocationText, resolveVenueLocationFields } from "@/lib/locations-shared"
+import { deriveOperationalScheduleTimes, sanitizeMusicianNotes } from "@/lib/notifications/musician-gig-payload"
 
 export default async function DetalleSolicitudPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -224,6 +225,14 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
 
   const effectiveStartTime = booking.event?.performanceStart || (booking.event as any)?.startTime || booking.startTime || "21:00"
   const effectiveEndTime = booking.event?.performanceEnd || (booking.event as any)?.endTime || booking.endTime || "23:00"
+  const { arrivalTime: effectiveArrivalTime, setupTime: effectiveSetupTime } = deriveOperationalScheduleTimes({
+    startTime: effectiveStartTime,
+    arrivalTime: booking.event?.arrivalTime || booking.arrivalTime,
+    setupTime: booking.event?.setupTime || booking.setupTime,
+  })
+  const effectiveDressCode = booking.event?.dressCode || booking.dressCode || ""
+  const cleanMusicianNote = sanitizeMusicianNotes(booking.event?.musicianNotes, booking.musicianNotes)
+  const effectiveMusicianNotes = cleanMusicianNote !== "Ninguna" ? cleanMusicianNote : ""
   const dynamicHours = calculateEventHours(effectiveStartTime, effectiveEndTime)
 
   const resolvedCity = booking.event?.location?.city || booking.city || ""
@@ -308,6 +317,10 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
           requestedDate={booking.requestedDate}
           startTime={effectiveStartTime}
           endTime={effectiveEndTime}
+          arrivalTime={effectiveArrivalTime}
+          setupTime={effectiveSetupTime}
+          dressCode={effectiveDressCode}
+          musicianNotes={effectiveMusicianNotes}
           venueType={booking.venueType || booking.ceremonyType || "privado"}
           guestCount={resolvedGuestCount}
           address={resolvedDisplayAddress}

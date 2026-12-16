@@ -10,6 +10,7 @@ import {
   findRecentDraftInquiry,
   normalizePhone10,
 } from "@/lib/quote-dedup"
+import { deriveOperationalScheduleTimes } from "@/lib/notifications/musician-gig-payload"
 
 export interface SubmitPublicQuoteInput {
   nombre: string
@@ -328,7 +329,10 @@ export async function submitPublicQuoteAction(
       finalLabel = viaticosRes.label
     }
 
-    // 5. Crear BookingRequest en estado pendiente_aprobacion
+    // 5. Crear BookingRequest en estado pendiente_aprobacion con horarios operativos derivados (-60m / -10m)
+    const { arrivalTime: derivedArrival, setupTime: derivedSetup } = deriveOperationalScheduleTimes({
+      startTime: horaInicio,
+    })
     const pkgLabel = input.paquete ? `Show Vendetta - ${input.paquete}` : "Show Vendetta (Por definir)"
     const booking = await db.bookingRequest.create({
       data: {
@@ -343,6 +347,8 @@ export async function submitPublicQuoteAction(
         requestedDate: eventDate,
         startTime: horaInicio,
         endTime: horaFin,
+        arrivalTime: derivedArrival || null,
+        setupTime: derivedSetup || null,
         bandHours: horasShow,
         city: municipio,
         municipio: municipio,

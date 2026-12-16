@@ -299,11 +299,15 @@ export async function updateBookingStatusAction(bookingId: string, newStatus: st
             isPublic:         brCheck.isPublic,
             clientProvidesAudio: brCheck.clientProvidesAudio,
             clientProvidesContract: brCheck.clientProvidesContract,
-            setupTime:        brCheck.setupTime || null,
-            arrivalTime:      brCheck.arrivalTime || null,
+            setupTime:        brCheck.setupTime || (await import("@/lib/notifications/musician-gig-payload")).deriveOperationalScheduleTimes({ startTime: brCheck.startTime }).setupTime || null,
+            arrivalTime:      brCheck.arrivalTime || (await import("@/lib/notifications/musician-gig-payload")).deriveOperationalScheduleTimes({ startTime: brCheck.startTime }).arrivalTime || null,
             dressCode:        brCheck.dressCode || null,
             customName:       brCheck.customName || null,
-            musicianNotes:    brCheck.musicianNotes || brCheck.adminNote || null,
+            musicianNotes:    (() => {
+              const raw = (brCheck.musicianNotes || "").trim()
+              if (!raw || raw.startsWith("🚨 Nueva solicitud de cotización") || raw.includes("Pendiente de aprobación técnica")) return null
+              return raw
+            })(),
             source:           "funnel"
           }
         })
@@ -1427,6 +1431,10 @@ export async function updateBookingIdentityAction(params: {
   requestedDate?: string | Date
   startTime?: string
   endTime?: string
+  arrivalTime?: string | null
+  setupTime?: string | null
+  dressCode?: string | null
+  musicianNotes?: string | null
   address?: string
   city?: string
   state?: string
@@ -1466,6 +1474,10 @@ export async function updateBookingIdentityAction(params: {
       requestedDate: params.requestedDate,
       startTime: params.startTime,
       endTime: params.endTime,
+      arrivalTime: params.arrivalTime,
+      setupTime: params.setupTime,
+      dressCode: params.dressCode,
+      musicianNotes: params.musicianNotes,
       venueName: params.address,
       venueAddress: params.address,
       venueCity: params.city,

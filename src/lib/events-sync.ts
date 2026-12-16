@@ -3,6 +3,7 @@ import { db } from "./db"
 import { computeEventFinancials, calculateEventHours, type EventFinancialLineItemInput } from "./pricing"
 import { normalizeClientEmail, normalizeClientPhone } from "./clients"
 import { findOrCreateLocation, getValidMapsLink, isGenericLocationText, resolveVenueLocationFields } from "./locations"
+import { deriveOperationalScheduleTimes, sanitizeMusicianNotes } from "./notifications/musician-gig-payload"
 import { extractCoordinatesFromUrl, haversineKm } from "./viaticos/googleMaps"
 export * from "./financial-helpers"
 
@@ -372,8 +373,19 @@ export async function syncBookingLifecycle(
 
     const nextStartTime = data.startTime !== undefined ? (data.startTime || "") : existing.startTime
     const nextEndTime = data.endTime !== undefined ? (data.endTime || "") : existing.endTime
-    const nextArrivalTime = data.arrivalTime !== undefined ? data.arrivalTime : existing.arrivalTime
-    const nextSetupTime = data.setupTime !== undefined ? data.setupTime : existing.setupTime
+    const rawArrivalTime = data.arrivalTime !== undefined ? data.arrivalTime : existing.arrivalTime
+    const rawSetupTime = data.setupTime !== undefined ? data.setupTime : existing.setupTime
+    const { arrivalTime: derivedArrival, setupTime: derivedSetup } = deriveOperationalScheduleTimes({
+      startTime: nextStartTime,
+      arrivalTime: rawArrivalTime,
+      setupTime: rawSetupTime,
+    })
+    const nextArrivalTime = rawArrivalTime !== undefined && rawArrivalTime !== null && String(rawArrivalTime).trim() !== ""
+      ? rawArrivalTime
+      : (derivedArrival || rawArrivalTime)
+    const nextSetupTime = rawSetupTime !== undefined && rawSetupTime !== null && String(rawSetupTime).trim() !== ""
+      ? rawSetupTime
+      : (derivedSetup || rawSetupTime)
     const nextBandHours =
       data.bandHours !== undefined && data.bandHours !== null
         ? data.bandHours
@@ -623,7 +635,10 @@ export async function syncBookingLifecycle(
         setupTime: nextSetupTime || null,
         guestCount: nextGuestCount || 0,
         dressCode: nextDressCode || "",
-        musicianNotes: nextMusicianNotes || existing.adminNote || null,
+        musicianNotes: (() => {
+          const cleanNote = sanitizeMusicianNotes(nextMusicianNotes)
+          return cleanNote !== "Ninguna" ? cleanNote : null
+        })(),
         ...(data.audioEngineer !== undefined ? { audioEngineer: data.audioEngineer || null } : {}),
         packageId: nextPackageId,
         locationId: validLocation ? validLocation.id : null,
