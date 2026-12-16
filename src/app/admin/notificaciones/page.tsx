@@ -369,24 +369,20 @@ En *Vendetta* ya estamos preparando todo para que la música sea perfecta. ¿Hay
                         <span className="text-[10px] text-muted-foreground italic">Staff</span>
                       </div>
                       <Textarea id="msgTemplateGig" name="msgTemplateGig" rows={12}
-                        defaultValue={config?.msgTemplateGig || `¡Hola {{musicianName}}! 🎸 Te escribimos de *Vendetta Live Music* para convocarte al siguiente show:
+                        defaultValue={config?.msgTemplateGig || `¡Hola {{musicianName}}! 🎸 Te convocamos al próximo show de Vendetta Live Music:
 
 📅 *Fecha:* {{date}}
-👤 *Cliente / Evento:* {{clientName}}
-🎉 *Tipo:* {{ceremony}}
-🏠 *Dirección:* {{address}}
-📍 *Lugar:* {{location}} ({{mapsLink}})
-🚗 *Hora de Llegada:* {{arrivalTime}}
-⚙️ *Hora de Montaje:* {{setupTime}}
-🎤 *Hora de Show:* {{performanceStart}}
-🎵 *Hora de Finalización:* {{performanceEnd}}
+🎉 *Evento:* {{ceremony}} — {{clientName}}
+📍 *Lugar:* {{location}}
+⏰ *Cita y Montaje:* {{arrivalTime}} hrs
+🎛️ *Soundcheck:* {{setupTime}} hrs
+🎤 *Show en Vivo:* {{performanceStart}} - {{performanceEnd}} hrs
 👔 *Vestimenta:* {{dressCode}}
+
 📝 *Notas:* {{notes}}
 
-🔗 *Por favor confirma tu asistencia aquí:*
-{{confirmLink}}
-
-¡Gracias! 🤘`} 
+👉 *Confirma tu asistencia y abre el mapa aquí:*
+{{confirmLink}}`} 
                         className="bg-muted/30 border-border/40 text-foreground font-mono text-sm leading-relaxed" />
                     </div>
                   </div>

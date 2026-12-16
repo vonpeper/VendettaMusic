@@ -42,6 +42,7 @@ import {
   MUSICIAN_GIG_DEFAULT_TEMPLATE,
   deriveOperationalScheduleTimes,
   formatDressCodeLabel,
+  formatEventWeekdayDateMX,
   resolveMusicianGigTemplateData,
 } from "@/lib/notifications/musician-gig-payload"
 import { toast } from "sonner"
@@ -572,7 +573,7 @@ export function BookingIdentityLogisticsCard({
 
               <div className="grid grid-cols-2 gap-2 min-w-0">
                 <div className="space-y-1">
-                  <Label className="text-[11px] font-bold text-muted-foreground">Llegada Músicos</Label>
+                  <Label className="text-[11px] font-bold text-muted-foreground">Cita y Montaje</Label>
                   <Input
                     type="time"
                     value={form.arrivalTime}
@@ -581,7 +582,7 @@ export function BookingIdentityLogisticsCard({
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-[11px] font-bold text-muted-foreground">Hora Montaje</Label>
+                  <Label className="text-[11px] font-bold text-muted-foreground">Soundcheck</Label>
                   <Input
                     type="time"
                     value={form.setupTime}
@@ -746,7 +747,7 @@ export function BookingIdentityLogisticsCard({
                 <span>Show: {form.startTime} — {form.endTime} ({durationHours}h)</span>
               </div>
               <div className="font-mono text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
-                Llegada: {form.arrivalTime || "Por definir"} · Montaje: {form.setupTime || "Por definir"}
+                Cita/Montaje: {form.arrivalTime || "Por definir"} · Soundcheck: {form.setupTime || "Por definir"}
               </div>
               <div className="text-[11px] font-bold text-foreground flex items-center gap-1 pt-0.5">
                 <Users className="w-3 h-3 text-violet-500 shrink-0" />
@@ -831,7 +832,7 @@ export function BookingIdentityLogisticsCard({
                   musicianName: "[Nombre Músico]",
                   confirmLink: "https://vendetta.mx/confirmar/[id-musico]/[id-evento]",
                   formattedDate: form.requestedDate
-                    ? formatDateMX(`${form.requestedDate}T12:00:00-06:00`, "d 'de' MMMM")
+                    ? formatEventWeekdayDateMX(`${form.requestedDate}T12:00:00-06:00`)
                     : "Por confirmar",
                   booking: {
                     shortId,

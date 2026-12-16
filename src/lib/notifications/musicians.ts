@@ -5,6 +5,7 @@ import { dispatchNotification } from "./dispatcher"
 import { toWhatsAppJid } from "../phone"
 import {
   MUSICIAN_GIG_DEFAULT_TEMPLATE,
+  formatEventWeekdayDateMX,
   resolveMusicianGigTemplateData,
 } from "./musician-gig-payload"
 
@@ -108,13 +109,15 @@ export async function notifyMusicians(eventId: string, gigDetails: any, db: any,
 
   const baseUrl = getAppUrl()
 
-  // Pre-calcular fecha formateada desde el evento o payload recibido
-  const rawEventDate = gigDetails?.date || event?.date
-  const eventDate = rawEventDate
-    ? (typeof rawEventDate === "string" && rawEventDate.includes("de")
-        ? rawEventDate
-        : formatDateMX(new Date(rawEventDate), "d 'de' MMMM"))
-    : "Por confirmar"
+  // Pre-calcular fecha con día de semana en CDMX ("Jueves 17 de diciembre")
+  const rawEventDate = event?.date || gigDetails?.date
+  const eventDate = event?.date
+    ? formatEventWeekdayDateMX(event.date)
+    : rawEventDate
+      ? (typeof rawEventDate === "string" && rawEventDate.includes("de")
+          ? rawEventDate
+          : formatEventWeekdayDateMX(rawEventDate))
+      : "Por confirmar"
 
   const ceremonyLabel: Record<string, string> = {
     boda: "💒 Boda", xv_anos: "👸 XV Años", cumpleanos: "🎂 Cumpleaños",
@@ -193,10 +196,17 @@ export async function notifyMusicians(eventId: string, gigDetails: any, db: any,
       console.log(`📤 Enviando convocatoria a ${r.name} (${r.instrument}) -> ${realRecipient}`)
     }
 
-    // Obtener template de la DB o usar el default
+    // Obtener template de la DB o actualizar si usa estructura heredada (con enlace Maps, Dirección duplicada o Montaje antiguo)
     const dbTemplate = config?.msgTemplateGig
-    const isOldTemplate = !dbTemplate || dbTemplate.includes("NUEVO GIG") || !dbTemplate.includes("Hola")
-    const template = isOldTemplate ? MUSICIAN_GIG_DEFAULT_TEMPLATE : dbTemplate
+    const isLegacyMusicianTemplate =
+      !dbTemplate ||
+      dbTemplate.includes("NUEVO GIG") ||
+      !dbTemplate.includes("Hola") ||
+      dbTemplate.includes("{{mapsLink}}") ||
+      dbTemplate.includes("Dirección:") ||
+      dbTemplate.includes("Hora de Montaje:") ||
+      dbTemplate.includes("🔗 *Por favor confirma")
+    const template = isLegacyMusicianTemplate ? MUSICIAN_GIG_DEFAULT_TEMPLATE : dbTemplate
 
     // Sustituir variables usando el resolvedor centralizado (incluye fallback de Evento/Booking + horarios derivados)
     const templateData = resolveMusicianGigTemplateData({

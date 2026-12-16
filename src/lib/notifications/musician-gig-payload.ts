@@ -36,28 +36,45 @@ export const DRESS_CODE_LABELS_MAP: Record<string, string> = {
   nocturno: "🌙 Concierto Nocturno",
 }
 
-export const MUSICIAN_GIG_DEFAULT_TEMPLATE = `¡Hola {{musicianName}}! 🎸 Te escribimos de *Vendetta Live Music* para convocarte al show:
+export const MUSICIAN_GIG_DEFAULT_TEMPLATE = `¡Hola {{musicianName}}! 🎸 Te convocamos al próximo show de Vendetta Live Music:
 
 📅 *Fecha:* {{date}}
-👤 *Cliente:* {{clientName}}
-🎉 *Tipo:* {{ceremony}}
-🏠 *Dirección:* {{address}}
-📍 *Lugar:* {{location}} ({{mapsLink}})
-🚗 *Hora de Llegada:* {{arrivalTime}}
-⚙️ *Hora de Montaje:* {{setupTime}}
-🎤 *Hora de Inicio:* {{performanceStart}}
-🎵 *Hora de Finalización:* {{performanceEnd}}
+🎉 *Evento:* {{ceremony}} — {{clientName}}
+📍 *Lugar:* {{location}}
+⏰ *Cita y Montaje:* {{arrivalTime}} hrs
+🎛️ *Soundcheck:* {{setupTime}} hrs
+🎤 *Show en Vivo:* {{performanceStart}} - {{performanceEnd}} hrs
 👔 *Vestimenta:* {{dressCode}}
 
 📝 *Notas:* {{notes}}
 
-🔗 *Por favor confirma tu asistencia aquí:*
-{{confirmLink}}
-
-¡Gracias! 🤘`
+👉 *Confirma tu asistencia y abre el mapa aquí:*
+{{confirmLink}}`
 
 /**
- * Deriva automáticamente hora de llegada (-60 min) y fin de montaje (-10 min)
+ * Formatea una fecha de evento con día de semana en español y zona America/Mexico_City
+ * (ej. "Jueves 17 de diciembre").
+ */
+export function formatEventWeekdayDateMX(dateInput?: Date | string | null): string {
+  if (!dateInput) return "Por confirmar"
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput)
+  if (isNaN(d.getTime())) return "Por confirmar"
+
+  const raw = new Intl.DateTimeFormat("es-MX", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "America/Mexico_City",
+  })
+    .format(d)
+    .replace(",", "")
+    .trim()
+
+  return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : "Por confirmar"
+}
+
+/**
+ * Deriva automáticamente hora de Cita y Montaje (-60 min) y Soundcheck (-30 min)
  * respecto a `startTime` cuando no existen horarios capturados manualmente.
  */
 export function deriveOperationalScheduleTimes(input: {
@@ -80,7 +97,7 @@ export function deriveOperationalScheduleTimes(input: {
     rawSetup && rawSetup.toLowerCase() !== "por definir"
       ? rawSetup
       : cleanStart
-        ? addMinutesToTime(cleanStart, -10)
+        ? addMinutesToTime(cleanStart, -30)
         : ""
 
   return { arrivalTime, setupTime }

@@ -1,10 +1,13 @@
 import { db } from "@/lib/db"
 import { Button } from "@/components/ui/button"
 import { AttendanceConfirmButtons } from "@/components/musicians/AttendanceConfirmButtons"
-import { CheckCircle2, Calendar, MapPin, Clock, Sparkles, Shirt } from "lucide-react"
+import { CheckCircle2, Calendar, MapPin, Clock, Sparkles, Shirt, ExternalLink } from "lucide-react"
 import Link from "next/link"
 import { Metadata } from "next"
-import { resolveMusicianGigTemplateData } from "@/lib/notifications/musician-gig-payload"
+import {
+  formatEventWeekdayDateMX,
+  resolveMusicianGigTemplateData,
+} from "@/lib/notifications/musician-gig-payload"
 
 export async function generateMetadata({
   params,
@@ -20,39 +23,30 @@ export async function generateMetadata({
     }),
     db.event.findUnique({
       where: { id: eventId },
+      include: { location: true },
     }),
   ])
 
   const musicianName = musician?.user?.name || "Músico"
   const eventName = event?.customName || "Show Vendetta"
-  
-  // Format event date in America/Mexico_City
-  const eventDate = event?.date
-    ? new Date(event.date).toLocaleDateString("es-MX", { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Mexico_City' })
-    : ""
+  const eventDate = formatEventWeekdayDateMX(event?.date)
+  const venueLabel = event?.location?.name || "Sede por confirmar"
+  const ogImageUrl = `https://vendetta.mx/confirmar/${musicianId}/${eventId}/opengraph-image`
 
   return {
-    title: `Convocatoria: ${musicianName} - ${eventName} | Vendetta Music`,
-    description: `Hola ${musicianName}, confirma tu asistencia al show "${eventName}" del ${eventDate}.`,
-    icons: {
-      other: [
-        {
-          rel: "image_src",
-          url: "https://vendetta.mx/images/opengraph-confirmacion.png?v=3",
-        },
-      ],
-    },
+    title: `Convocatoria Oficial: ${musicianName} - ${eventName} | Vendetta Music`,
+    description: `📅 ${eventDate} · 📍 ${venueLabel} · Confirma tu asistencia y abre el mapa.`,
     openGraph: {
-      title: `🎸 Convocatoria: ${musicianName}`,
-      description: `Show: ${eventName}\n📅 ${eventDate}\nPresiona aquí para confirmar tu asistencia.`,
+      title: `🎸 Convocatoria Oficial: ${eventName}`,
+      description: `Hola ${musicianName} — 📅 ${eventDate} · 📍 ${venueLabel}. Toca para confirmar tu asistencia y abrir Google Maps.`,
       url: `https://vendetta.mx/confirmar/${musicianId}/${eventId}`,
-      siteName: "Vendetta Music Operations",
+      siteName: "Vendetta Live Music",
       images: [
         {
-          url: "https://vendetta.mx/images/opengraph-confirmacion.png?v=3",
+          url: ogImageUrl,
           width: 1200,
           height: 630,
-          alt: "Convocatoria Vendetta Live Music",
+          alt: `Convocatoria Oficial - ${eventName}`,
           type: "image/png",
         },
       ],
@@ -61,9 +55,9 @@ export async function generateMetadata({
     },
     twitter: {
       card: "summary_large_image",
-      title: `🎸 Convocatoria: ${musicianName}`,
-      description: `Show: ${eventName} • ${eventDate}`,
-      images: ["https://vendetta.mx/images/opengraph-confirmacion.png?v=3"],
+      title: `🎸 Convocatoria Oficial: ${eventName}`,
+      description: `📅 ${eventDate} · 📍 ${venueLabel} · Confirma tu asistencia`,
+      images: [ogImageUrl],
     },
   }
 }
@@ -157,16 +151,28 @@ export default async function ConfirmationPage({
                   <Sparkles className="w-4 h-4 text-primary shrink-0" />
                   <span>{gigSummary.ceremony} · Vestimenta: {gigSummary.dressCode}</span>
                 </div>
-                <div className="flex items-center gap-3 text-gray-300 text-sm">
-                  <Clock className="w-4 h-4 text-primary shrink-0" />
-                  <span>Llegada: {gigSummary.arrivalTime} · Montaje: {gigSummary.setupTime} · Show: {gigSummary.performanceStart} - {gigSummary.performanceEnd}</span>
+                <div className="flex items-start gap-3 text-gray-300 text-sm">
+                  <Clock className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <div>Cita y Montaje: {gigSummary.arrivalTime} hrs · Soundcheck: {gigSummary.setupTime} hrs</div>
+                    <div>Show en Vivo: {gigSummary.performanceStart} - {gigSummary.performanceEnd} hrs</div>
+                  </div>
                 </div>
                 <div className="flex items-start gap-3 text-gray-300 text-sm">
                   <MapPin className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-                  <div>
-                    <div>{gigSummary.location}</div>
+                  <div className="space-y-1 flex-1">
+                    <div className="font-semibold text-white">{gigSummary.location}</div>
                     {gigSummary.address !== "Por confirmar" && gigSummary.address !== gigSummary.location && (
                       <div className="text-xs text-gray-400">{gigSummary.address}</div>
+                    )}
+                    {gigSummary.mapsLink !== "Por confirmar" && (
+                      <Button asChild size="sm" className="mt-2 w-full h-10 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl gap-2">
+                        <a href={gigSummary.mapsLink} target="_blank" rel="noopener noreferrer">
+                          <MapPin className="w-4 h-4" />
+                          Abrir en Google Maps
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </Button>
                     )}
                   </div>
                 </div>
@@ -247,26 +253,25 @@ export default async function ConfirmationPage({
           <div className="flex items-start gap-3 text-gray-300 text-sm">
             <Clock className="w-4 h-4 text-primary shrink-0 mt-0.5" />
             <div className="space-y-0.5">
-              <div>Llegada: {gigSummary.arrivalTime} · Montaje: {gigSummary.setupTime}</div>
-              <div>Show: {gigSummary.performanceStart} - {gigSummary.performanceEnd}</div>
+              <div>Cita y Montaje: {gigSummary.arrivalTime} hrs · Soundcheck: {gigSummary.setupTime} hrs</div>
+              <div>Show en Vivo: {gigSummary.performanceStart} - {gigSummary.performanceEnd} hrs</div>
             </div>
           </div>
           <div className="flex items-start gap-3 text-gray-300 text-sm">
             <MapPin className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-            <div className="space-y-0.5">
+            <div className="space-y-1 flex-1">
               <div className="font-medium text-white">{gigSummary.location}</div>
               {gigSummary.address !== "Por confirmar" && gigSummary.address !== gigSummary.location && (
                 <div className="text-xs text-gray-400">{gigSummary.address}</div>
               )}
               {gigSummary.mapsLink !== "Por confirmar" && (
-                <a
-                  href={gigSummary.mapsLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs text-primary underline inline-block"
-                >
-                  Abrir ubicación en Maps
-                </a>
+                <Button asChild className="mt-2 w-full h-11 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl gap-2">
+                  <a href={gigSummary.mapsLink} target="_blank" rel="noopener noreferrer">
+                    <MapPin className="w-4 h-4" />
+                    Abrir en Google Maps
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+                </Button>
               )}
             </div>
           </div>

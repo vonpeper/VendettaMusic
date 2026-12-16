@@ -263,7 +263,7 @@ export function UnifiedEventQuoteForm({
   const [setupTime, setSetupTime] = useState<string>(() => {
     const rawSetup = initialData?.setupTime || initialData?.bookingRequest?.setupTime
     if (rawSetup) return normalizeTimeTo24h(rawSetup)
-    if (initialNormStart) return addMinutesToTime(initialNormStart, -10)
+    if (initialNormStart) return addMinutesToTime(initialNormStart, -30)
     return ""
   })
 
@@ -877,10 +877,10 @@ export function UnifiedEventQuoteForm({
         }
         return prev
       })
-      // Auto-actualizar término de montaje (-10m) si estaba vacío o correspondía al default anterior
+      // Auto-actualizar soundcheck (-30m) si estaba vacío o correspondía al default anterior
       setSetupTime(prev => {
-        if (!prev || (startTime && prev === addMinutesToTime(normalizeTimeTo24h(startTime), -10))) {
-          return addMinutesToTime(norm, -10)
+        if (!prev || (startTime && prev === addMinutesToTime(normalizeTimeTo24h(startTime), -30))) {
+          return addMinutesToTime(norm, -30)
         }
         return prev
       })
@@ -893,11 +893,11 @@ export function UnifiedEventQuoteForm({
       setStartTime(norm)
     }
     setArrivalTime(addMinutesToTime(norm, -60))
-    setSetupTime(addMinutesToTime(norm, -10))
+    setSetupTime(addMinutesToTime(norm, -30))
     if (!endTime) {
       setEndTime(addMinutesToTime(norm, 120))
     }
-    toast.success("Horarios sincronizados: Llegada 1h antes, Montaje 10m antes")
+    toast.success("Horarios sincronizados: Cita/Montaje 1h antes, Soundcheck 30m antes")
   }
 
   function handleGoToEventStep() {

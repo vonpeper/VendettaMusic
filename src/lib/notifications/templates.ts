@@ -185,23 +185,19 @@ Visita *vendetta.mx* y consulta nuestro aviso de privacidad en: _vendetta.mx/pri
 Tienes una fecha programada en *3 días* y aún no has confirmado tu asistencia:
 
 📅 *Fecha:* {{date}}
-👤 *Cliente:* {{clientName}}
-🎉 *Tipo:* {{ceremony}}
+🎉 *Evento:* {{ceremony}} — {{clientName}}
 📍 *Lugar:* {{location}}
-🏠 *Dirección:* {{address}}
-🗺️ *Google Maps:* {{mapsLink}}
-🚗 *Llegada Músicos:* {{arrivalTime}}
-⏱️ *Montaje:* {{setupTime}}
-🎤 *Horario Show:* {{performanceStart}} - {{performanceEnd}}
+⏰ *Cita y Montaje:* {{arrivalTime}} hrs
+🎛️ *Soundcheck:* {{setupTime}} hrs
+🎤 *Show en Vivo:* {{performanceStart}} - {{performanceEnd}} hrs
 👔 *Vestimenta:* {{dressCode}}
+
 📝 *Notas:* {{notes}}
 
-👉 *Por favor confirma o rechaza tu asistencia hoy mismo aquí:*
+👉 *Confirma tu asistencia y abre el mapa aquí:*
 {{confirmLink}}
 
-_(Es indispensable confirmar hoy para coordinar un suplente a tiempo si no puedes asistir)._
-
-— Administración Vendetta`
+_(Es indispensable confirmar hoy para coordinar un suplente a tiempo si no puedes asistir)._`
 
     case "CLIENT_THANKS":
       return config?.msgTemplateThanks || `¡Hola {{clientName}}! 🎉 Todavía seguimos emocionados por lo de ayer.
@@ -212,29 +208,31 @@ Fue un honor ser parte de tu evento. Nos encantaría que nos regales una reseña
 ¡Gracias totales por confiar en Vendetta! 🤘🎸`
 
     case "MUSICIAN_GIG":
-      // Forzamos la nueva plantilla si la de la DB es la antigua o no tiene saludo
+      // Forzamos la nueva plantilla limpia si la de la DB es heredada o incluye mapsLink/Dirección duplicada
       const dbTemplate = config?.msgTemplateGig
-      const isOldTemplate = !dbTemplate || dbTemplate.includes("NUEVO GIG") || !dbTemplate.includes("Hola")
-      
-      return isOldTemplate ? `¡Hola {{musicianName}}! 🎸 Te escribimos de *Vendetta Live Music* para convocarte al show:
+      const isLegacyMusicianTemplate =
+        !dbTemplate ||
+        dbTemplate.includes("NUEVO GIG") ||
+        !dbTemplate.includes("Hola") ||
+        dbTemplate.includes("{{mapsLink}}") ||
+        dbTemplate.includes("Dirección:") ||
+        dbTemplate.includes("Hora de Montaje:") ||
+        dbTemplate.includes("🔗 *Por favor confirma")
+
+      return isLegacyMusicianTemplate ? `¡Hola {{musicianName}}! 🎸 Te convocamos al próximo show de Vendetta Live Music:
 
 📅 *Fecha:* {{date}}
-👤 *Cliente:* {{clientName}}
-🎉 *Tipo:* {{ceremony}}
-🏠 *Dirección:* {{address}}
-📍 *Lugar:* {{location}} ({{mapsLink}})
-🚗 *Hora de Llegada:* {{arrivalTime}}
-⚙️ *Hora de Montaje:* {{setupTime}}
-🎤 *Hora de Inicio:* {{performanceStart}}
-🎵 *Hora de Finalización:* {{performanceEnd}}
+🎉 *Evento:* {{ceremony}} — {{clientName}}
+📍 *Lugar:* {{location}}
+⏰ *Cita y Montaje:* {{arrivalTime}} hrs
+🎛️ *Soundcheck:* {{setupTime}} hrs
+🎤 *Show en Vivo:* {{performanceStart}} - {{performanceEnd}} hrs
 👔 *Vestimenta:* {{dressCode}}
 
 📝 *Notas:* {{notes}}
 
-🔗 *Por favor confirma tu asistencia aquí:*
-{{confirmLink}}
-
-¡Gracias! 🤘` : dbTemplate
+👉 *Confirma tu asistencia y abre el mapa aquí:*
+{{confirmLink}}` : dbTemplate
 
     case "MUSICIAN_REHEARSAL":
       return `🥁 *NUEVO ENSAYO — VENDETTA* 🥁

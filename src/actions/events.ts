@@ -973,7 +973,7 @@ export async function saveUnifiedEventQuoteAction(rawPayload: unknown) {
         const normStart = val.startTime ? normalizeTimeTo24h(val.startTime) : "21:00"
         const normEnd = val.endTime ? normalizeTimeTo24h(val.endTime) : (normStart ? addMinutesToTime(normStart, 120) : "23:00")
         const finalArrival = val.arrivalTime?.trim() ? normalizeTimeTo24h(val.arrivalTime) : (normStart ? addMinutesToTime(normStart, -60) : "20:00")
-        const finalSetup = val.setupTime?.trim() ? normalizeTimeTo24h(val.setupTime) : (normStart ? addMinutesToTime(normStart, -10) : "20:50")
+        const finalSetup = val.setupTime?.trim() ? normalizeTimeTo24h(val.setupTime) : (normStart ? addMinutesToTime(normStart, -30) : "20:30")
 
         const syncRes = await syncBookingLifecycle(targetBooking.id, {
           clientId: val.clientId,
@@ -1121,7 +1121,7 @@ export async function saveUnifiedEventQuoteAction(rawPayload: unknown) {
         const normStart = val.startTime ? normalizeTimeTo24h(val.startTime) : "21:00"
         const normEnd = val.endTime ? normalizeTimeTo24h(val.endTime) : (normStart ? addMinutesToTime(normStart, 120) : "23:00")
         const finalArrival = val.arrivalTime?.trim() ? normalizeTimeTo24h(val.arrivalTime) : (normStart ? addMinutesToTime(normStart, -60) : "20:00")
-        const finalSetup = val.setupTime?.trim() ? normalizeTimeTo24h(val.setupTime) : (normStart ? addMinutesToTime(normStart, -10) : "20:50")
+        const finalSetup = val.setupTime?.trim() ? normalizeTimeTo24h(val.setupTime) : (normStart ? addMinutesToTime(normStart, -30) : "20:30")
 
         if (bookingId) {
           // Actualizar BookingRequest
@@ -1270,7 +1270,7 @@ export async function saveUnifiedEventQuoteAction(rawPayload: unknown) {
         const createNormStart = val.startTime ? normalizeTimeTo24h(val.startTime) : ""
         const createNormEnd = val.endTime ? normalizeTimeTo24h(val.endTime) : (createNormStart ? addMinutesToTime(createNormStart, 120) : "")
         const createArrival = val.arrivalTime?.trim() ? normalizeTimeTo24h(val.arrivalTime) : (createNormStart ? addMinutesToTime(createNormStart, -60) : null)
-        const createSetup = val.setupTime?.trim() ? normalizeTimeTo24h(val.setupTime) : (createNormStart ? addMinutesToTime(createNormStart, -10) : null)
+        const createSetup = val.setupTime?.trim() ? normalizeTimeTo24h(val.setupTime) : (createNormStart ? addMinutesToTime(createNormStart, -30) : null)
 
         if (datesToCreate.length === 1) {
           return await createUnifiedQuote(tx, {

@@ -265,7 +265,7 @@ async function handleCron(request: Request) {
       })
 
       const baseUrl = getAppUrl()
-      const { resolveMusicianGigTemplateData } = await import("@/lib/notifications/musician-gig-payload")
+      const { resolveMusicianGigTemplateData, formatEventWeekdayDateMX } = await import("@/lib/notifications/musician-gig-payload")
 
       for (const event of eventsIn3Days) {
         for (const em of event.musicians) {
@@ -273,7 +273,7 @@ async function handleCron(request: Request) {
           if (musician.status !== "active" || !musician.whatsapp) continue
 
           try {
-            const dateStr = formatDateMX(event.date, "EEEE, d 'de' MMMM")
+            const dateStr = formatEventWeekdayDateMX(event.date)
             const confirmLink = `${baseUrl}/confirmar/${musician.id}/${event.id}`
             const reminderPayload = resolveMusicianGigTemplateData({
               musicianName: musician.user?.name || "Músico",

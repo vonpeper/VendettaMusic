@@ -171,12 +171,12 @@ export function parseInquiryDetails(params: {
     }
   }
 
-  // Cálculo de llegada y montaje a partir de la hora de inicio
+  // Cálculo de cita/montaje (-60m) y soundcheck (-30m) a partir de la hora de inicio
   let arrivalTime = ""
   let setupTime = ""
   if (startTime) {
-    arrivalTime = addMinutesToTime(startTime, -60) // 1 hora antes (llegada de músicos)
-    setupTime = addMinutesToTime(startTime, -10)   // 10 minutos antes (término del montaje)
+    arrivalTime = addMinutesToTime(startTime, -60) // 1 hora antes (cita y montaje)
+    setupTime = addMinutesToTime(startTime, -30)   // 30 minutos antes (soundcheck / prueba de audio)
   }
 
   // 5. Invitados / Aforo

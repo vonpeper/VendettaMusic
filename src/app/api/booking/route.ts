@@ -510,7 +510,7 @@ export async function PATCH(req: NextRequest) {
           arrivalTime: booking.arrivalTime,
           setupTime: booking.setupTime,
         })
-        const cleanNotesForMusicians = sanitizeMusicianNotes(adminNote, booking.musicianNotes)
+        const cleanNotesForMusicians = sanitizeMusicianNotes(booking.musicianNotes)
         const gig = {
           clientName:       booking.clientName,
           date:             booking.requestedDate,
