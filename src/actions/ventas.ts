@@ -1473,17 +1473,49 @@ export async function updateBookingIdentityAction(params: {
   mapsLink?: string | null
   guestCount?: number
   venueType?: string
+  locationChanged?: boolean
 }) {
   try {
     const booking = await db.bookingRequest.findUnique({
       where: { id: params.bookingId },
-      include: { event: true },
+      include: {
+        lineItems: true,
+        event: { include: { location: true } },
+      },
     })
     if (!booking) return { success: false, error: "Solicitud no encontrada" }
 
-    let resolvedMapsLink = params.mapsLink !== undefined ? (params.mapsLink?.trim() || null) : booking.mapsLink
-    let gpsOutsideZone: boolean | undefined = undefined
+    const normText = (v?: string | null) => (v || "").trim().toLowerCase()
 
+    const incomingAddress = params.address !== undefined ? params.address.trim() : (booking.address || "")
+    const incomingCity = params.city !== undefined ? params.city.trim() : (booking.city || "")
+    const incomingState = params.state !== undefined ? params.state.trim() : (booking.state || "")
+    let resolvedMapsLink = params.mapsLink !== undefined ? (params.mapsLink?.trim() || null) : booking.mapsLink
+
+    const addressChanged =
+      params.address !== undefined &&
+      normText(incomingAddress) !== normText(booking.address) &&
+      normText(incomingAddress) !== normText(booking.event?.location?.address) &&
+      normText(incomingAddress) !== normText(booking.event?.location?.name)
+    const cityChanged =
+      params.city !== undefined &&
+      normText(incomingCity) !== normText(booking.city) &&
+      normText(incomingCity) !== normText(booking.event?.location?.city)
+    const stateChanged =
+      params.state !== undefined &&
+      normText(incomingState) !== normText(booking.state) &&
+      normText(incomingState) !== normText(booking.event?.location?.state)
+    const mapsChanged =
+      params.mapsLink !== undefined &&
+      normText(resolvedMapsLink) !== normText(booking.mapsLink) &&
+      normText(resolvedMapsLink) !== normText(booking.event?.mapsLink) &&
+      normText(resolvedMapsLink) !== normText(booking.event?.location?.mapsLink)
+
+    const locationChanged = Boolean(
+      params.locationChanged || addressChanged || cityChanged || stateChanged || mapsChanged
+    )
+
+    let gpsOutsideZone: boolean | undefined = undefined
     if (resolvedMapsLink && /^https?:\/\//i.test(resolvedMapsLink)) {
       try {
         const { evaluateMapsCoordinatesZone } = await import("@/lib/viaticos/googleMaps")
@@ -1499,13 +1531,132 @@ export async function updateBookingIdentityAction(params: {
       }
     }
 
-    await syncBookingLifecycle(booking.id, {
+    let nextViaticos: number | undefined = undefined
+    let nextIsOutsideZone: boolean =
+      gpsOutsideZone !== undefined ? gpsOutsideZone : Boolean(booking.isOutsideZone)
+    let nextDistanceKm: number | undefined = undefined
+    let nextDurationSec: number | undefined = undefined
+    let nextTollCost: number | undefined = undefined
+    let nextFuelCost: number | undefined = undefined
+    let nextRequiresManualQuote: boolean | undefined = undefined
+    let viaticosUpdated = false
+
+    if (locationChanged) {
+      const destParts = [
+        incomingAddress && !["por definir", "dirección no especificada"].includes(normText(incomingAddress))
+          ? incomingAddress
+          : "",
+        incomingCity,
+        incomingState,
+      ].filter(Boolean)
+      const destination =
+        resolvedMapsLink && /^https?:\/\//i.test(resolvedMapsLink)
+          ? resolvedMapsLink
+          : destParts.join(", ")
+
+      if (destination) {
+        try {
+          const { calculateViaticos } = await import("@/lib/viaticos/googleMaps")
+          const viaticosResult = await calculateViaticos(destination, "escape_2014")
+          const { isLocalCity } = await import("@/lib/viaticos")
+          const textOutsideZone = incomingCity ? !isLocalCity(incomingCity, incomingState || undefined) : false
+          nextViaticos = viaticosResult.viaticosAmount
+          nextIsOutsideZone =
+            gpsOutsideZone !== undefined
+              ? gpsOutsideZone
+              : viaticosResult.routeNotResolved
+                ? textOutsideZone
+                : Boolean(viaticosResult.distanceKm > 25 || viaticosResult.viaticosAmount > 0 || viaticosResult.requiresManualQuote)
+          nextDistanceKm = viaticosResult.distanceKm
+          nextDurationSec = viaticosResult.durationSec
+          nextTollCost = viaticosResult.tollCost
+          nextFuelCost = viaticosResult.fuelCost
+          nextRequiresManualQuote = Boolean(viaticosResult.requiresManualQuote)
+          viaticosUpdated = nextViaticos !== (booking.viaticosAmount || 0)
+        } catch (vErr) {
+          console.warn("[updateBookingIdentityAction] calculateViaticos fallback:", vErr)
+          if (gpsOutsideZone === undefined && incomingCity) {
+            const { isLocalCity } = await import("@/lib/viaticos")
+            nextIsOutsideZone = !isLocalCity(incomingCity, incomingState || undefined)
+          }
+        }
+      }
+    }
+
+    const {
+      calculateEventHours,
+      computeEventFinancials,
+      recalculateBasePriceForScheduleOrZoneChange,
+    } = await import("@/lib/pricing")
+
+    const effectiveOldStart = booking.event?.performanceStart || booking.startTime || "21:00"
+    const effectiveOldEnd = booking.event?.performanceEnd || booking.endTime || "23:00"
+    const oldHours =
+      effectiveOldStart && effectiveOldEnd
+        ? calculateEventHours(effectiveOldStart, effectiveOldEnd)
+        : booking.bandHours || 2
+
+    const effectiveNewStart = params.startTime !== undefined ? params.startTime : effectiveOldStart
+    const effectiveNewEnd = params.endTime !== undefined ? params.endTime : effectiveOldEnd
+    const newHours =
+      effectiveNewStart && effectiveNewEnd
+        ? calculateEventHours(effectiveNewStart, effectiveNewEnd)
+        : oldHours
+
+    const oldIsForaneo = Boolean(booking.isOutsideZone)
+    const scheduleOrZoneChanged = newHours !== oldHours || nextIsOutsideZone !== oldIsForaneo
+
+    let nextBaseAmount: number | undefined = undefined
+    let tariffUpdated = false
+
+    if (scheduleOrZoneChanged && Number(booking.baseAmount || 0) > 0) {
+      const recalc = recalculateBasePriceForScheduleOrZoneChange({
+        packageName: booking.packageName,
+        currentShowBasePrice: Number(booking.baseAmount),
+        oldHours,
+        newHours,
+        oldIsForaneo,
+        newIsForaneo: nextIsOutsideZone,
+      })
+      nextBaseAmount = recalc.newShowBasePrice
+      tariffUpdated = recalc.tariffChanged || nextIsOutsideZone !== oldIsForaneo
+    }
+
+    // Preservar anticipo si el evento ya está confirmado o tenía monto manual/cero; escalar 50% solo si estaba en auto-50% pendiente
+    let depositOverride: number | undefined = booking.depositAmount
+    if (tariffUpdated || viaticosUpdated) {
+      const statusLower = normText(booking.status)
+      const isConfirmedOrSigned =
+        ["agendado", "confirmado", "confirmed", "completado", "completed"].includes(statusLower) ||
+        Boolean(booking.signedAt || booking.clientSignature)
+
+      const prevFinancials = computeEventFinancials({
+        baseShowPrice: Number(booking.baseAmount || 0),
+        isForaneo: oldIsForaneo,
+        viaticosAmount: Number(booking.viaticosAmount || 0),
+        discountAmount: Number(booking.discountAmount || 0),
+        lineItems: booking.lineItems || [],
+        applyIva: Boolean(booking.invoice || booking.event?.invoice),
+      })
+
+      const wasAuto50 =
+        !isConfirmedOrSigned &&
+        Number(booking.depositAmount || 0) > 0 &&
+        Math.abs(Number(booking.depositAmount || 0) - prevFinancials.requiredDeposit) <= 2
+
+      if (wasAuto50) {
+        depositOverride = undefined
+      }
+    }
+
+    const syncRes = await syncBookingLifecycle(booking.id, {
       clientName: params.clientName,
       clientPhone: params.clientPhone,
       clientEmail: params.clientEmail,
       requestedDate: params.requestedDate,
       startTime: params.startTime,
       endTime: params.endTime,
+      bandHours: newHours,
       arrivalTime: params.arrivalTime,
       setupTime: params.setupTime,
       dressCode: params.dressCode,
@@ -1518,10 +1669,26 @@ export async function updateBookingIdentityAction(params: {
       guestCount: params.guestCount,
       venueType: params.venueType,
       ceremonyType: params.venueType,
-      isOutsideZone: gpsOutsideZone,
+      isOutsideZone: nextIsOutsideZone,
+      ...(nextBaseAmount !== undefined ? { baseShowPrice: nextBaseAmount } : {}),
+      ...(nextViaticos !== undefined ? { viaticosAmount: nextViaticos } : {}),
+      ...(nextDistanceKm !== undefined ? { distanceKm: nextDistanceKm } : {}),
+      ...(nextDurationSec !== undefined ? { durationSec: nextDurationSec } : {}),
+      ...(nextTollCost !== undefined ? { tollCost: nextTollCost } : {}),
+      ...(nextFuelCost !== undefined ? { fuelCost: nextFuelCost } : {}),
+      ...(nextRequiresManualQuote !== undefined ? { requiresManualQuote: nextRequiresManualQuote } : {}),
+      depositOverride,
     })
 
-    return { success: true }
+    return {
+      success: true,
+      tariffUpdated,
+      viaticosUpdated,
+      newHours,
+      newBaseAmount: syncRes.financials.showFinalPrice,
+      newViaticosAmount: syncRes.financials.viaticosAmount,
+      isOutsideZone: syncRes.financials.isForaneo,
+    }
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Error al actualizar identidad y logística"
     return { success: false, error: msg }

@@ -551,5 +551,71 @@ describe("Motor Centralizado de Precios (pricing.ts)", () => {
     assert.equal(zeroMusicianPay.musiciansTotal, 0)
     assert.equal(zeroMusicianPay.audioAndOfficeProfit, 6900)
   })
+
+  it("debe recalcular tarifas al cambiar duración (+1h) o zona (Local <-> Foráneo) sin duplicar +20%", async () => {
+    const { calculateShowPackageBasePrice, recalculateBasePriceForScheduleOrZoneChange } = await import("./pricing")
+
+    assert.equal(calculateShowPackageBasePrice("Show Vendetta - Full Band", 2), 15500)
+    assert.equal(calculateShowPackageBasePrice("Show Vendetta - Full Band", 3), 23250)
+
+    // 1. Essential 2h Local ($8,500) -> 3h Local = $13,500
+    const essLocal3h = recalculateBasePriceForScheduleOrZoneChange({
+      packageName: "Show Vendetta - Essential",
+      currentShowBasePrice: 8500,
+      oldHours: 2,
+      newHours: 3,
+      oldIsForaneo: false,
+      newIsForaneo: false,
+    })
+    assert.equal(essLocal3h.newLocalBase, 13500)
+    assert.equal(essLocal3h.newShowBasePrice, 13500)
+
+    // 2. Essential 2h Local ($8,500) -> cambia a Foráneo y agrega +1h (3h) = 13,500 * 1.2 = $16,200
+    const essForaneo3h = recalculateBasePriceForScheduleOrZoneChange({
+      packageName: "Essential",
+      currentShowBasePrice: 8500,
+      oldHours: 2,
+      newHours: 3,
+      oldIsForaneo: false,
+      newIsForaneo: true,
+    })
+    assert.equal(essForaneo3h.newLocalBase, 13500)
+    assert.equal(essForaneo3h.newShowBasePrice, 16200)
+
+    // 3. Full Band ya Foráneo 2h ($18,600) -> agrega +1h (3h) manteniendo Foráneo (NO multiplica 1.2x doble!)
+    const fbForaneo3h = recalculateBasePriceForScheduleOrZoneChange({
+      packageName: "Show Vendetta - Full Band",
+      currentShowBasePrice: 18600,
+      oldHours: 2,
+      newHours: 3,
+      oldIsForaneo: true,
+      newIsForaneo: true,
+    })
+    assert.equal(fbForaneo3h.oldLocalBase, 15500)
+    assert.equal(fbForaneo3h.newLocalBase, 23250)
+    assert.equal(fbForaneo3h.newShowBasePrice, 27900)
+
+    // 4. Regreso de Foráneo ($10,200) a Local (2h) = $8,500
+    const backLocal = recalculateBasePriceForScheduleOrZoneChange({
+      packageName: "Essential",
+      currentShowBasePrice: 10200,
+      oldHours: 2,
+      newHours: 2,
+      oldIsForaneo: true,
+      newIsForaneo: false,
+    })
+    assert.equal(backLocal.newShowBasePrice, 8500)
+
+    // 5. Tarifa negociada ($8,000 Essential 2h) + 1 hora -> $13,000 preservando -$500 de descuento base
+    const negotiated = recalculateBasePriceForScheduleOrZoneChange({
+      packageName: "Essential",
+      currentShowBasePrice: 8000,
+      oldHours: 2,
+      newHours: 3,
+      oldIsForaneo: false,
+      newIsForaneo: false,
+    })
+    assert.equal(negotiated.newShowBasePrice, 13000)
+  })
 })
 

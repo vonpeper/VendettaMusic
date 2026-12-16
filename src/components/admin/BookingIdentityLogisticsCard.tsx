@@ -357,6 +357,12 @@ export function BookingIdentityLogisticsCard({
       toast.error("El nombre del cliente es obligatorio")
       return
     }
+    const hasLocationChanged =
+      form.address.trim() !== (address || "").trim() ||
+      form.city.trim() !== (city || "").trim() ||
+      form.state.trim() !== (state || "").trim() ||
+      form.mapsLink.trim() !== (mapsLink || "").trim()
+
     startTransition(async () => {
       const res = await updateBookingIdentityAction({
         bookingId,
@@ -376,9 +382,21 @@ export function BookingIdentityLogisticsCard({
         mapsLink: form.mapsLink.trim() || null,
         guestCount: form.guestCount ? Number(form.guestCount) : 0,
         venueType: form.venueType.trim() || "privado",
+        locationChanged: hasLocationChanged,
       })
       if (res.success) {
-        toast.success("✅ Guardado y sincronizado en BD")
+        if ("tariffUpdated" in res && (res.tariffUpdated || res.viaticosUpdated)) {
+          const extras: string[] = []
+          if (res.tariffUpdated && typeof res.newBaseAmount === "number") {
+            extras.push(`Show ${res.newHours}h: $${res.newBaseAmount.toLocaleString("es-MX")}${res.isOutsideZone ? " (Foráneo +20%)" : ""}`)
+          }
+          if (res.viaticosUpdated && typeof res.newViaticosAmount === "number") {
+            extras.push(`Viáticos: $${res.newViaticosAmount.toLocaleString("es-MX")}`)
+          }
+          toast.success(`✅ Guardado y tarifas recalculadas (${extras.join(" · ")})`)
+        } else {
+          toast.success("✅ Guardado y sincronizado en BD")
+        }
         setIsEditing(false)
         router.refresh()
       } else {

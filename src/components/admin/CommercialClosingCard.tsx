@@ -23,7 +23,7 @@ import {
   Users
 } from "lucide-react"
 import { approveAndSendProposalAction, ApproveProposalLineItemInput } from "@/actions/ventas"
-import { calculateEventHours, computeEventFinancials, PRODUCTION_CATALOG, type ProductionItemDef } from "@/lib/pricing"
+import { calculateEventHours, calculateShowPackageBasePrice, computeEventFinancials, PRODUCTION_CATALOG, type ProductionItemDef } from "@/lib/pricing"
 import { isLocalCity } from "@/lib/viaticos"
 import { toast } from "sonner"
 import { EventCostBreakdownCard } from "@/components/admin/EventCostBreakdownCard"
@@ -137,17 +137,17 @@ export function CommercialClosingCard({
   const router = useRouter()
   const [loading, setLoading] = useState(false)
 
-  // Resolver precio de catálogo local para Essential ($8,500) y Full Band ($15,500)
-  const getCatalogPrice = (kind: BasePackageKind): number => {
+  const durationHours = useMemo(() => calculateEventHours(startTime, endTime), [startTime, endTime])
+
+  // Resolver precio de catálogo local escalado a la duración real del show (2h, 3h, 4h...)
+  const getCatalogPrice = (kind: BasePackageKind, hours: number = durationHours): number => {
     if (kind === "essential") {
-      const pkg = packagesList.find(p => p.name.toLowerCase().includes("essential"))
-      return pkg?.baseCostPerHour ? pkg.baseCostPerHour * (pkg.minDuration || 2) : 8500
+      return calculateShowPackageBasePrice("Essential", hours)
     }
     if (kind === "full_band") {
-      const pkg = packagesList.find(p => p.name.toLowerCase().includes("full") || p.name.toLowerCase().includes("experience"))
-      return pkg?.baseCostPerHour ? pkg.baseCostPerHour * (pkg.minDuration || 2) : 15500
+      return calculateShowPackageBasePrice("Full Band", hours)
     }
-    return initialBase > 0 ? initialBase : 15500
+    return initialBase > 0 ? initialBase : calculateShowPackageBasePrice("Full Band", hours)
   }
 
   // Inicialización directa desde BD (sin useEffects que reseteen a Essential)
@@ -223,10 +223,6 @@ export function CommercialClosingCard({
   }, [mapsLink, address, city, state])
 
   const handleAutoCalculateViaticos = async () => {
-    if (isConfirmed) {
-      toast.info("Evento confirmado: ajusta viáticos manualmente si deseas modificarlos.")
-      return
-    }
     if (!destinationQuery.trim()) {
       toast.error("Falta municipio o link de Google Maps en Tarjeta 1.")
       return
@@ -388,8 +384,12 @@ export function CommercialClosingCard({
     depositOverride: manualDeposit ? customDepositAmount : undefined,
   }), [showFinalPrice, catalogBasePrice, isForaneo, viaticosAmount, discountAmount, combinedLineItems, hasInvoice, manualDeposit, customDepositAmount])
 
-  const durationHours = useMemo(() => calculateEventHours(startTime, endTime), [startTime, endTime])
   const isApproved = currentStatus === "propuesta_enviada"
+  const expectedCatalogLocalForDuration =
+    packageKind !== "custom" ? getCatalogPrice(packageKind, durationHours) : null
+  const showsDurationMismatch =
+    expectedCatalogLocalForDuration !== null &&
+    Math.abs(catalogBasePrice - expectedCatalogLocalForDuration) > 10
 
   const handleSaveOrSend = async (saveOnly: boolean) => {
     if (showFinalPrice <= 0) {
@@ -494,7 +494,7 @@ export function CommercialClosingCard({
                     {opt.label}
                   </div>
                   <div className="text-[11px] font-mono text-muted-foreground mt-0.5 truncate">
-                    {opt.price !== null ? `${MXN(opt.price)} base local` : "Nombre y tarifa libre"}
+                    {opt.price !== null ? `${MXN(opt.price)} base local (${durationHours}h)` : "Nombre y tarifa libre"}
                   </div>
                 </button>
               )
@@ -569,7 +569,7 @@ export function CommercialClosingCard({
             </div>
           </div>
 
-          {/* Desglose explícito determinista */}
+          {/* Desglose explícito determinista + ajuste rápido por horas del show */}
           <div className="text-xs font-mono px-3 py-2 rounded-lg bg-background border border-border/60 text-foreground flex flex-wrap items-center justify-between gap-2">
             {isForaneo ? (
               <span>
@@ -580,6 +580,15 @@ export function CommercialClosingCard({
               <span>
                 Tarifa Local Base = <strong>{MXN(showFinalPrice)}</strong>
               </span>
+            )}
+            {showsDurationMismatch && expectedCatalogLocalForDuration !== null && (
+              <button
+                type="button"
+                onClick={() => setCatalogBasePrice(expectedCatalogLocalForDuration)}
+                className="text-[11px] font-sans font-bold px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 transition-colors cursor-pointer"
+              >
+                Ajustar a {durationHours}h ({MXN(expectedCatalogLocalForDuration)})
+              </button>
             )}
           </div>
         </div>

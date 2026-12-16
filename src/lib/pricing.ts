@@ -569,7 +569,7 @@ export function calculateSuggestedMusicianPay(
 export function getShowPackageHourlyRate(packageName?: string | null): number {
   const name = (packageName || "").toLowerCase()
   if (name.includes("festival")) return 12750
-  if (name.includes("experience")) return 7750
+  if (name.includes("experience") || name.includes("full")) return 7750
   return 4250 // Essential / Show Pop Rock por defecto
 }
 
@@ -581,7 +581,7 @@ export function getShowPackageHourlyRate(packageName?: string | null): number {
  *   - Base 2 Horas: $8,500 MXN (Precio gancho competitivo en Toluca con 4 músicos, staff técnico y audio propio).
  *   - Horas adicionales: +$5,000 MXN / hora ($1,000 para CADA músico, $300 staff, $700 oficina/audio).
  *     2 hrs = $8,500 | 3 hrs = $13,500 | 4 hrs = $18,500 | 5 hrs = $23,500.
- * - Experience:
+ * - Experience / Full Band:
  *   - Base 2 Horas: $15,500 MXN | Horas adicionales: +$7,750 MXN / hr.
  * - Festival Premium:
  *   - Base 2 Horas: $25,500 MXN | Horas adicionales: +$12,750 MXN / hr.
@@ -593,13 +593,81 @@ export function calculateShowPackageBasePrice(packageName?: string | null, hours
   if (name.includes("festival")) {
     return h <= 2 ? 25500 : 25500 + Math.round((h - 2) * 12750)
   }
-  if (name.includes("experience")) {
+  if (name.includes("experience") || name.includes("full")) {
     return h <= 2 ? 15500 : 15500 + Math.round((h - 2) * 7750)
   }
 
   // Essential / Show Pop Rock estándar
   if (h <= 2) return 8500
   return 8500 + Math.round((h - 2) * 5000)
+}
+
+/**
+ * Recalcula de manera determinista la tarifa del show cuando cambian las horas
+ * (startTime/endTime) o la zona (Local <-> Foráneo +20%), sin duplicar el +20%
+ * y preservando cualquier descuento/ajuste negociado respecto al catálogo base.
+ */
+export function recalculateBasePriceForScheduleOrZoneChange(params: {
+  packageName?: string | null
+  currentShowBasePrice: number
+  oldHours: number
+  newHours: number
+  oldIsForaneo: boolean
+  newIsForaneo: boolean
+}): {
+  oldLocalBase: number
+  newLocalBase: number
+  newShowBasePrice: number
+  hoursDelta: number
+  tariffChanged: boolean
+} {
+  const safeOldHours = Math.max(1, params.oldHours || 2)
+  const safeNewHours = Math.max(1, params.newHours || 2)
+  const currentShow = Math.max(0, roundCurrency(params.currentShowBasePrice))
+
+  const nameLower = (params.packageName || "").toLowerCase()
+  const isCatalogPackage =
+    nameLower.includes("essential") ||
+    nameLower.includes("pop rock") ||
+    nameLower.includes("experience") ||
+    nameLower.includes("full") ||
+    nameLower.includes("festival")
+
+  if (currentShow <= 0) {
+    const fallbackLocal = isCatalogPackage ? calculateShowPackageBasePrice(params.packageName, safeNewHours) : 0
+    const newShowBasePrice = params.newIsForaneo ? Math.round(fallbackLocal * 1.2) : fallbackLocal
+    return {
+      oldLocalBase: 0,
+      newLocalBase: fallbackLocal,
+      newShowBasePrice,
+      hoursDelta: safeNewHours - safeOldHours,
+      tariffChanged: newShowBasePrice !== currentShow,
+    }
+  }
+
+  const oldLocalBase = params.oldIsForaneo ? Math.round(currentShow / 1.2) : currentShow
+  let newLocalBase = oldLocalBase
+
+  if (safeNewHours !== safeOldHours) {
+    if (isCatalogPackage) {
+      const oldCatalog = calculateShowPackageBasePrice(params.packageName, safeOldHours)
+      const newCatalog = calculateShowPackageBasePrice(params.packageName, safeNewHours)
+      newLocalBase = Math.max(0, Math.round(oldLocalBase + (newCatalog - oldCatalog)))
+    } else {
+      const hourlyRate = Math.round(oldLocalBase / safeOldHours)
+      newLocalBase = Math.max(0, Math.round(oldLocalBase + (safeNewHours - safeOldHours) * hourlyRate))
+    }
+  }
+
+  const newShowBasePrice = params.newIsForaneo ? Math.round(newLocalBase * 1.2) : newLocalBase
+
+  return {
+    oldLocalBase,
+    newLocalBase,
+    newShowBasePrice,
+    hoursDelta: safeNewHours - safeOldHours,
+    tariffChanged: newShowBasePrice !== currentShow,
+  }
 }
 
 export interface EventCostBreakdown {

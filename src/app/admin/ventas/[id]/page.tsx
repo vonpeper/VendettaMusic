@@ -23,7 +23,7 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { formatDateMX } from "@/lib/utils"
-import { calculateEventHours } from "@/lib/pricing"
+import { calculateEventHours, calculateShowPackageBasePrice } from "@/lib/pricing"
 import { countActiveBandMusicians } from "@/lib/musicians"
 import { isGenericLocationText, resolveVenueLocationFields } from "@/lib/locations-shared"
 import { deriveOperationalScheduleTimes, sanitizeMusicianNotes } from "@/lib/notifications/musician-gig-payload"
@@ -204,10 +204,15 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
     (booking.packageName && p.name.toLowerCase().includes(booking.packageName.toLowerCase())) ||
     (booking.packageName && booking.packageName.toLowerCase().includes(p.name.toLowerCase()))
   )
-  const defaultPkgBase = targetPkg ? (targetPkg.baseCostPerHour * (targetPkg.minDuration || 2)) : 0
 
   const resolvedViaticos = Number(booking.viaticosAmount) || 0
   const resolvedDiscount = Math.abs(Number(booking.discountAmount) || 0)
+
+  const effectiveStartTime = booking.event?.performanceStart || (booking.event as any)?.startTime || booking.startTime || "21:00"
+  const effectiveEndTime = booking.event?.performanceEnd || (booking.event as any)?.endTime || booking.endTime || "23:00"
+  const dynamicHours = calculateEventHours(effectiveStartTime, effectiveEndTime)
+  const defaultPkgBase = targetPkg ? calculateShowPackageBasePrice(targetPkg.name, dynamicHours) : 0
+
   const resolvedBase = Number(booking.baseAmount) > 0
     ? Number(booking.baseAmount)
     : (Number(booking.event?.amount) > 0
@@ -223,8 +228,6 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
     return parsed > 0 ? parsed : 0
   })()
 
-  const effectiveStartTime = booking.event?.performanceStart || (booking.event as any)?.startTime || booking.startTime || "21:00"
-  const effectiveEndTime = booking.event?.performanceEnd || (booking.event as any)?.endTime || booking.endTime || "23:00"
   const { arrivalTime: effectiveArrivalTime, setupTime: effectiveSetupTime } = deriveOperationalScheduleTimes({
     startTime: effectiveStartTime,
     arrivalTime: booking.event?.arrivalTime || booking.arrivalTime,
@@ -233,7 +236,6 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
   const effectiveDressCode = booking.event?.dressCode || booking.dressCode || ""
   const cleanMusicianNote = sanitizeMusicianNotes(booking.event?.musicianNotes, booking.musicianNotes)
   const effectiveMusicianNotes = cleanMusicianNote !== "Ninguna" ? cleanMusicianNote : ""
-  const dynamicHours = calculateEventHours(effectiveStartTime, effectiveEndTime)
 
   const resolvedCity = booking.event?.location?.city || booking.city || ""
   const resolvedState = booking.event?.location?.state || booking.state || "Estado de México"
@@ -339,7 +341,7 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 min-w-0">
           <div className="lg:col-span-2 space-y-6 min-w-0">
             <CommercialClosingCard
-              key={`closing-card-${booking.id}-${resolvedBase}-${resolvedViaticos}-${resolvedDiscount}-${lineItemsTotal}-${(booking.lineItems || []).length}`}
+              key={`closing-card-${booking.id}-${resolvedBase}-${resolvedViaticos}-${resolvedDiscount}-${booking.depositAmount || 0}-${Boolean(booking.isOutsideZone)}-${Boolean(booking.invoice || booking.event?.invoice)}-${effectiveStartTime}-${effectiveEndTime}-${resolvedCity}-${resolvedDisplayAddress}-${lineItemsTotal}-${(booking.lineItems || []).length}`}
               bookingId={booking.id}
               shortId={booking.shortId || ""}
               clientName={finalClientName}

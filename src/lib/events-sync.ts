@@ -100,6 +100,11 @@ export interface SyncBookingLifecycleInput {
   venueState?: string | null
   mapsLink?: string | null
   isOutsideZone?: boolean
+  distanceKm?: number | null
+  durationSec?: number | null
+  tollCost?: number | null
+  fuelCost?: number | null
+  requiresManualQuote?: boolean
   packageId?: string | null
   packageName?: string | null
   baseShowPrice?: number
@@ -389,7 +394,9 @@ export async function syncBookingLifecycle(
     const nextBandHours =
       data.bandHours !== undefined && data.bandHours !== null
         ? data.bandHours
-        : existing.bandHours || (nextStartTime && nextEndTime ? calculateEventHours(nextStartTime, nextEndTime) : 2)
+        : (data.startTime !== undefined || data.endTime !== undefined) && nextStartTime && nextEndTime
+          ? calculateEventHours(nextStartTime, nextEndTime)
+          : existing.bandHours || (nextStartTime && nextEndTime ? calculateEventHours(nextStartTime, nextEndTime) : 2)
 
     const requestedPackageId = data.packageId !== undefined ? data.packageId : existing.packageId
     const validPackage = requestedPackageId
@@ -513,6 +520,11 @@ export async function syncBookingLifecycle(
         packageName: nextPackageName,
         baseAmount: financials.showFinalPrice,
         viaticosAmount: financials.viaticosAmount,
+        ...(data.distanceKm !== undefined ? { distanceKm: data.distanceKm } : {}),
+        ...(data.durationSec !== undefined ? { durationSec: data.durationSec } : {}),
+        ...(data.tollCost !== undefined ? { tollCost: data.tollCost } : {}),
+        ...(data.fuelCost !== undefined ? { fuelCost: data.fuelCost } : {}),
+        ...(data.requiresManualQuote !== undefined ? { requiresManualQuote: data.requiresManualQuote } : {}),
         discountAmount: financials.discountAmount,
         depositAmount: financials.depositAmount,
         invoice: effectiveApplyIva,
@@ -578,9 +590,35 @@ export async function syncBookingLifecycle(
         )
       }
 
-      const validLocation = finalLocationId
+      let validLocation = finalLocationId
         ? await tx.location.findUnique({ where: { id: finalLocationId } })
         : null
+
+      // Si Location es compartida por otros eventos y se editó el recinto/dirección, crear/vincular nueva Location sin mutar terceros
+      if (validLocation && (data.venueName !== undefined || data.venueAddress !== undefined)) {
+        const nameChanged = Boolean(resolvedLoc.locationName && resolvedLoc.locationName !== validLocation.name)
+        const addressChanged = Boolean(resolvedLoc.locationAddress && resolvedLoc.locationAddress !== validLocation.address)
+        if (nameChanged || addressChanged) {
+          const sharedCount = await tx.event.count({
+            where: { locationId: validLocation.id, ...(targetEventId ? { id: { not: targetEventId } } : {}) },
+          })
+          if (sharedCount > 0 && !isPendingVenue && cleanVenueName) {
+            finalLocationId = await findOrCreateLocation(
+              {
+                name: resolvedLoc.locationName,
+                address: nextAddress || cleanVenueName,
+                city: nextCity || null,
+                state: nextState || "Estado de México",
+                mapsLink: getValidMapsLink(nextMapsLink, nextAddress),
+              },
+              tx
+            )
+            validLocation = finalLocationId
+              ? await tx.location.findUnique({ where: { id: finalLocationId } })
+              : validLocation
+          }
+        }
+      }
 
       // Si Location ya existía con datos genéricos o se editó explícitamente el recinto/dirección, sincronizarla
       if (validLocation) {

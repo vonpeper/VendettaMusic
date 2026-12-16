@@ -1551,7 +1551,7 @@ export function UnifiedEventQuoteForm({
                   </div>
 
                   <p className="text-[11px] text-muted-foreground/80 flex items-center gap-1.5 pt-0.5">
-                    <span>💡</span> Por default la llegada de músicos es 1 hora antes del show y el término del montaje es 10 minutos antes. Puedes ajustarlos con total libertad.
+                    <span>💡</span> Por default Cita y Montaje es 1 hora antes del show y Soundcheck 30 minutos antes. Puedes ajustarlos con total libertad.
                   </p>
                 </div>
 

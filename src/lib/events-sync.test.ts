@@ -226,5 +226,38 @@ describe("Puente Atómico Único syncBookingLifecycle (BookingRequest <-> Client
 
     const allEvents = await prisma.event.findMany()
     assert.equal(allEvents.length, 1, "Idempotencia estricta: máximo 1 Event por BookingRequest")
+
+    // 4. Cambio de horario (+1h: 21:00 -> 00:00 = 3h) y cambio de ubicación foránea con viáticos + métricas de ruta
+    const res4 = await syncBookingLifecycle(booking.id, {
+      prismaClient: prisma as any,
+      skipCalendarSync: true,
+      startTime: "21:00",
+      endTime: "00:00",
+      baseShowPrice: 16200,
+      viaticosAmount: 1800,
+      isOutsideZone: true,
+      distanceKm: 132,
+      durationSec: 5400,
+      tollCost: 350,
+      fuelCost: 620,
+      requiresManualQuote: false,
+      venueAddress: "Salón Campestre Querétaro",
+      venueCity: "Querétaro",
+      venueState: "Querétaro",
+      depositOverride: 6148,
+    })
+
+    const br4 = await prisma.bookingRequest.findUnique({ where: { id: booking.id } })
+    const evt4 = await prisma.event.findUnique({ where: { id: res4.eventId! }, include: { location: true } })
+    assert.equal(br4?.bandHours, 3)
+    assert.equal(br4?.baseAmount, 16200)
+    assert.equal(br4?.viaticosAmount, 1800)
+    assert.equal(br4?.isOutsideZone, true)
+    assert.equal(br4?.distanceKm, 132)
+    assert.equal(br4?.tollCost, 350)
+    assert.equal(evt4?.performanceEnd, "00:00")
+    assert.equal(evt4?.deposit, 6148, "El anticipo previamente pagado se preserva intacto")
+    assert.equal(evt4?.location?.city, "Querétaro")
+    assert.equal((await prisma.event.count()), 1)
   })
 })
