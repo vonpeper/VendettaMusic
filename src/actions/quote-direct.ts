@@ -13,6 +13,7 @@ import {
 } from "@/lib/quote-dedup"
 import { deriveOperationalScheduleTimes } from "@/lib/notifications/musician-gig-payload"
 import { getMexicoTodayBounds, parseMexicoNoonDate } from "@/lib/financial-helpers"
+import { stripUrlsFromText } from "@/lib/locations-shared"
 
 export interface SubmitPublicQuoteInput {
   nombre: string
@@ -353,7 +354,7 @@ export async function submitPublicQuoteAction(
         city: municipio,
         municipio: municipio,
         state: estado,
-        address: input.lugarEvento?.trim() || municipio,
+        address: stripUrlsFromText(input.lugarEvento) || municipio,
         mapsLink: input.mapsLink?.trim() || (input.lugarEvento?.trim().includes("http") ? input.lugarEvento.trim() : null),
         baseAmount: 0,
         depositAmount: 0,
@@ -399,11 +400,11 @@ export async function submitPublicQuoteAction(
 *Cliente:* ${nombre}
 *WhatsApp:* ${cleanPhone}
 *Fecha:* ${fechaFormateada} (${horario})
-*Lugar:* ${municipio}, ${estado}${input.lugarEvento?.trim() ? ` (${input.lugarEvento.trim()})` : ""}${booking.mapsLink ? `\n*Maps:* ${booking.mapsLink}` : ""}
+*Lugar:* ${municipio}, ${estado}${stripUrlsFromText(input.lugarEvento) ? ` (${stripUrlsFromText(input.lugarEvento)})` : ""}
 *Logística:* ${finalIsOutside ? `🚗 Foráneo / ${finalLabel} (Viáticos est: $${finalViaticosAmount.toLocaleString("es-MX")} MXN)` : "✅ Zona Local Base ($0 viáticos)"}
 *Aforo:* ${aforo} pax
 *Motivo:* ${tipoEvento}${input.paquete ? `\n*Formato:* ${input.paquete}` : ""}${input.notas?.trim() ? `\n*Notas:* ${input.notas.trim()}` : ""}
-👉 *Revisar y Aprobar:* https://vendetta.mx/admin/ventas/${booking.id}`
+👉 *Revisar y Aprobar:* https://vendetta.mx/admin/ventas/${booking.id}${booking.mapsLink ? `\n📍 *Maps:* ${booking.mapsLink}` : ""}`
 
         await sendWhatsApp(adminPhone, adminMsg, `🚨 Nueva Solicitud [${shortId}] - ${nombre}`).catch(err =>
           console.warn("Error enviando WhatsApp a admin:", err)

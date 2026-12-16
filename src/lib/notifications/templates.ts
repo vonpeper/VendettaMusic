@@ -1,4 +1,5 @@
 import { NotificationType } from "./types"
+import { stripUrlsFromText } from "../locations-shared"
 
 export const CEREMONY_LABELS: Record<string, string> = {
   boda: "💒 Boda", xv_anos: "👸 XV Años", cumpleanos: "🎂 Cumpleaños",
@@ -93,9 +94,24 @@ export function parseTemplate(template: string, data: Record<string, any>): stri
     "time",
   ])
 
+  const urlSanitizedDisplayKeys = new Set([
+    "fullName",
+    "clientName",
+    "eventName",
+    "motive",
+    "location",
+    "address",
+    "ceremony",
+    "notes",
+  ])
+
   // Reemplazar cada {{key}} por su valor, soportando espacios opcionales {{ key }}
   for (const [key, value] of Object.entries(extendedData)) {
-    const rawStr = value === null || value === undefined ? "" : String(value)
+    let rawStr = value === null || value === undefined ? "" : String(value)
+    if (urlSanitizedDisplayKeys.has(key) && rawStr) {
+      const cleaned = stripUrlsFromText(rawStr)
+      rawStr = cleaned || (key === "location" ? "tu locación" : key === "notes" ? "Ninguna" : "")
+    }
     const val = rawStr === "" && operationalFallbackKeys.has(key) ? "Por confirmar" : rawStr
     const regex = new RegExp(`{{\\s*${key}\\s*}}`, 'g')
     result = result.replace(regex, val)
@@ -127,8 +143,10 @@ https://vendetta.mx/propuesta/{{shortId}}
 
 Seguimos a tus órdenes.`
 
-    case "CLIENT_REMINDER":
-      return config?.msgTemplateReminder || `¡Hola {{clientName}}! 🎸 Estamos a 7 días de tu fecha.
+    case "CLIENT_REMINDER": {
+      const dbReminder = config?.msgTemplateReminder
+      const isLegacyClientReminder = !dbReminder || dbReminder.includes("{{mapsLink}}")
+      return !isLegacyClientReminder ? dbReminder : `¡Hola {{clientName}}! 🎸 Estamos a 7 días de tu fecha.
 
 Te compartimos el resumen de tu evento para verificar que todo esté en orden:
 
@@ -136,8 +154,6 @@ Te compartimos el resumen de tu evento para verificar que todo esté en orden:
 📅 *Fecha:* {{date}}
 ⏰ *Horario Show:* {{time}}
 📍 *Lugar:* {{location}}
-🏠 *Dirección:* {{address}}
-🗺️ *Google Maps:* {{mapsLink}}
 
 ¿Tienes alguna actualización de logística, cambio de horario o detalle para la banda? 
 Puedes responder directamente a este mensaje o consultar el estatus de tu evento con tu folio *{{shortId}}* en:
@@ -146,6 +162,7 @@ Puedes responder directamente a este mensaje o consultar el estatus de tu evento
 ¡Todo listo para que sea una noche inolvidable! 🤘✨
 —
 *Vendetta Live Music* | _vendetta.mx_`
+    }
 
     case "CLIENT_CONFIRMED":
       const isBar = payload.isBarEvent === "true" || payload.ceremony?.toLowerCase().includes("bar") || payload.package?.toLowerCase().includes("bar");
@@ -265,25 +282,28 @@ Por favor, toma tus precauciones y libera la fecha en tu agenda.
 *Vendetta Live Music*
 👉 https://vendetta.mx`
 
-    case "MUSICIAN_TODAY_REMINDER":
-      return config?.msgTemplateTodayReminder || `🎸 *RECORDATORIO DE SHOW HOY — VENDETTA* 🎸
-¡Hola {{musicianName}}! Hoy tenemos show (detalles en https://vendetta.mx). Aquí tienes la información y horarios de la convocatoria:
+    case "MUSICIAN_TODAY_REMINDER": {
+      const dbToday = config?.msgTemplateTodayReminder
+      const isLegacyToday =
+        !dbToday ||
+        dbToday.includes("{{mapsLink}}") ||
+        !dbToday.includes("{{confirmLink}}")
+      return !isLegacyToday ? dbToday : `🎸 *RECORDATORIO DE SHOW HOY — VENDETTA* 🎸
+¡Hola {{musicianName}}! Hoy tenemos show. Aquí tienes la información y horarios de la convocatoria:
 
 📅 *Fecha:* {{date}}
-👤 *Cliente:* {{clientName}}
-🎉 *Tipo:* {{ceremony}}
-🏠 *Dirección:* {{address}}
+🎉 *Evento:* {{ceremony}} — {{clientName}}
 📍 *Lugar:* {{location}}
-🗺️ *Google Maps:* {{mapsLink}}
-⚙️ *Hora de Montaje:* {{setupTime}}
-🚗 *Hora de Llegada Músicos:* {{arrivalTime}}
-🎤 *Show Inicio:* {{performanceStart}}
-🎵 *Show Fin:* {{performanceEnd}}
+⏰ *Cita y Montaje:* {{arrivalTime}} hrs
+🎛️ *Soundcheck:* {{setupTime}} hrs
+🎤 *Show en Vivo:* {{performanceStart}} - {{performanceEnd}} hrs
 👔 *Vestimenta:* {{dressCode}}
 
 📝 *Notas:* {{notes}}
 
-¡Nos vemos al rato! 🤘`
+👉 *Confirma tu asistencia y abre el mapa aquí:*
+{{confirmLink}}`
+    }
 
     default:
       return ""

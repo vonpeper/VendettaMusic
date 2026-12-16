@@ -4,7 +4,7 @@ import { getTemplateForType, parseTemplate } from "./templates"
 import { formatDateMX } from "../utils"
 import { getAppUrl } from "../url"
 import { toWhatsAppNumber } from "../phone"
-import { getValidMapsLink } from "../locations"
+import { getValidMapsLink, formatCleanWhatsappLocation, stripUrlsFromText } from "../locations-shared"
 import { resolveMusicianGigTemplateData } from "./musician-gig-payload"
 
 /**
@@ -114,10 +114,21 @@ export async function dispatchNotification({
         fullName: booking.clientName,
         eventName: booking.clientName, // Usamos el nombre del cliente como nombre de evento por ahora
         date: formatDateMX(booking.requestedDate, "d 'de' MMMM"),
+        eventDate: formatDateMX(booking.requestedDate, "dd 'de' MMMM 'de' yyyy"),
         fullDate: formatDateMX(booking.requestedDate, "EEEE, d 'de' MMMM"),
         time: booking.startTime || "Por confirmar",
-        location: booking.event?.location?.name || (booking as any).venueName || booking.city || "Por confirmar",
-        address: booking.event?.location?.address || (booking.address && !booking.address.toLowerCase().includes("no especificada") ? booking.address : "Pendiente por confirmar"),
+        durationHours: String(booking.bandHours || 2),
+        bandHours: String(booking.bandHours || 2),
+        guestCount: String(booking.guestCount || booking.event?.guestCount || 100),
+        location: formatCleanWhatsappLocation({
+          venueName: booking.event?.location?.name,
+          address: booking.address,
+          city: booking.city,
+          municipio: booking.municipio,
+          state: booking.state,
+          fallback: "tu locación",
+        }),
+        address: stripUrlsFromText(booking.event?.location?.address || booking.address) || [booking.city, booking.state].filter(Boolean).join(", ") || "Pendiente por confirmar",
         package: booking.event?.package?.name || booking.packageName || "Personalizado",
         ceremony: booking.venueType || booking.event?.ceremonyType || "Show",
         isBarEvent: [
@@ -139,6 +150,7 @@ export async function dispatchNotification({
           return map[booking.event?.dressCode || ""] || booking.event?.dressCode || "Por definir"
         })(),
         adminLink: `${baseUrl}/admin/ventas/${bookingId}`,
+        proposalLink: `${baseUrl}/propuesta/${booking.shortId}`,
         statusLink: `${baseUrl}/status/${booking.shortId}`,
         bookingLink: `${baseUrl}/status/${booking.shortId}`,
         mapsLink: getValidMapsLink(booking.event?.location?.mapsLink || booking.event?.mapsLink || booking.mapsLink, booking.event?.location?.address || booking.address) || "Pendiente por confirmar",

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache"
 import { notifyMusicians, dispatchNotification, notifyEventCancellation } from "@/lib/notifications"
 import { formatDateMX } from "@/lib/utils"
 import { computeCanonicalFinancials, revalidateEventRoutes, safeSyncGoogleCalendar, syncBookingLifecycle } from "@/lib/events-sync"
+import { formatCleanWhatsappLocation } from "@/lib/locations-shared"
 import { convertQuoteToEvent } from "@/lib/quote-service"
 import { computeQuoteSLA } from "@/lib/quote-followup"
 
@@ -1742,7 +1743,9 @@ export async function approveAndSendProposalAction(params: ApproveProposalInput)
       include: {
         client: true,
         lineItems: true,
-        event: true,
+        event: {
+          include: { location: true }
+        },
       }
     })
 
@@ -1817,7 +1820,14 @@ export async function approveAndSendProposalAction(params: ApproveProposalInput)
     const fechaFormateada = booking.requestedDate ? formatDateMX(booking.requestedDate, "dd 'de' MMMM 'de' yyyy") : "tu fecha elegida"
     const proposalLink = `https://vendetta.mx/propuesta/${booking.shortId}`
 
-    const locationStr = [booking.address, booking.city, booking.state].filter(Boolean).join(", ") || booking.city || "tu locación"
+    const locationStr = formatCleanWhatsappLocation({
+      venueName: booking.event?.location?.name,
+      address: booking.address,
+      city: booking.city,
+      municipio: booking.municipio,
+      state: booking.state,
+      fallback: "tu locación",
+    })
     const durationHours = booking.bandHours || 2
     const guestCount = booking.guestCount || 100
 

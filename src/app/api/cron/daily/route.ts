@@ -334,6 +334,7 @@ async function handleCron(request: Request) {
           }
         })
 
+        const todayBaseUrl = getAppUrl()
         for (const event of todayEvents) {
           for (const em of event.musicians) {
             if (em.status === "REJECTED" || em.status === "rejected") continue
@@ -343,13 +344,15 @@ async function handleCron(request: Request) {
 
             try {
               const recipientPhone = musician.whatsapp
+              const confirmLink = `${todayBaseUrl}/confirmar/${musician.id}/${event.id}`
               
               await dispatchNotification({
                 type: "MUSICIAN_TODAY_REMINDER",
                 to: recipientPhone,
                 eventId: event.id,
                 customData: {
-                  musicianName: musician.user?.name || "Músico"
+                  musicianName: musician.user?.name || "Músico",
+                  confirmLink,
                 }
               })
               

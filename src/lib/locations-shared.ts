@@ -145,3 +145,69 @@ export function resolveVenueLocationFields(input: {
 
   return { locationName, locationAddress }
 }
+
+/**
+ * Elimina cualquier URL (Google Maps, enlaces cortos, etc.) de textos descriptivos
+ * para evitar que WhatsApp genere vista previa de otro dominio antes del enlace oficial de Vendetta.
+ */
+export function stripUrlsFromText(value?: string | null): string {
+  if (!value) return ""
+  return value
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/\bwww\.\S+/gi, " ")
+    .replace(/\s*[,·|]+\s*[,·|]+\s*/g, ", ")
+    .replace(/^[\s,·|()-]+|[\s,·|()-]+$/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim()
+}
+
+/**
+ * Construye una descripción limpia de ubicación para mensajes de WhatsApp (cliente y banda),
+ * garantizando que jamás se filtren enlaces de Google Maps dentro de `*{{location}}*` o `📍 *Lugar:*`.
+ */
+export function formatCleanWhatsappLocation(input: {
+  venueName?: string | null
+  address?: string | null
+  city?: string | null
+  municipio?: string | null
+  state?: string | null
+  fallback?: string
+}): string {
+  const cleanVenue = stripUrlsFromText(input.venueName)
+  const cleanAddress = stripUrlsFromText(input.address)
+  const cleanCity = stripUrlsFromText(input.city || input.municipio)
+  const cleanState = stripUrlsFromText(input.state)
+
+  const parts: string[] = []
+  const seen = new Set<string>()
+  const pushUnique = (raw: string) => {
+    if (!raw) return
+    const norm = normalizeGeoToken(raw)
+    if (!norm || seen.has(norm)) return
+    if (
+      norm.includes("por definir") ||
+      norm.includes("por confirmar") ||
+      norm.includes("no especificada") ||
+      norm.includes("pendiente") ||
+      norm === "mexico" ||
+      /^show\s*-\s*/i.test(raw)
+    ) {
+      return
+    }
+    const existingSegments = parts
+      .join(",")
+      .split(",")
+      .map((s) => normalizeGeoToken(s))
+      .filter(Boolean)
+    if (existingSegments.includes(norm)) return
+    seen.add(norm)
+    parts.push(raw)
+  }
+
+  pushUnique(cleanVenue)
+  pushUnique(cleanAddress)
+  pushUnique(cleanCity)
+  pushUnique(cleanState)
+
+  return parts.join(", ") || input.fallback || "tu locación"
+}

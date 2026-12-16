@@ -53,7 +53,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     openGraph: {
       title,
       description: ogDescription,
-      url: `https://vendetta.mx/status/${folio}`,
+      url: `https://vendetta.mx/propuesta/${folio}`,
       siteName: "Vendetta Live Music",
       images: [
         {

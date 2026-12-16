@@ -1,0 +1,60 @@
+import { describe, it } from "node:test"
+import assert from "node:assert/strict"
+import { formatCleanWhatsappLocation, stripUrlsFromText } from "./locations-shared"
+import { getTemplateForType, parseTemplate, TEMPLATE_CLIENT_QUOTE } from "./notifications/templates"
+
+describe("Sanitización de WhatsApp para garantizar OpenGraph oficial de Vendetta", () => {
+  it("elimina URLs de Google Maps de direcciones/recintos sin perder municipio ni estado", () => {
+    const cleaned = formatCleanWhatsappLocation({
+      address: "https://maps.app.goo.gl/mdQggMRqDqK5gGCx7?g_st=iw",
+      city: "Metepec",
+      municipio: "Toluca",
+      state: "Estado de México",
+    })
+    assert.equal(cleaned, "Metepec, Estado de México")
+    assert.ok(!cleaned.includes("http"))
+    assert.ok(!cleaned.includes("maps.app.goo.gl"))
+
+    const withVenue = formatCleanWhatsappLocation({
+      venueName: "Hacienda San José",
+      address: "https://www.google.com/maps/place/19.25,-99.60",
+      city: "Metepec",
+      state: "Estado de México",
+    })
+    assert.equal(withVenue, "Hacienda San José, Metepec, Estado de México")
+
+    assert.equal(stripUrlsFromText("Salón Bambú https://maps.app.goo.gl/xyz"), "Salón Bambú")
+  })
+
+  it("en TEMPLATE_CLIENT_QUOTE mantiene vendetta.mx/propuesta/... como única URL incluso si location trae Maps", () => {
+    const rendered = parseTemplate(TEMPLATE_CLIENT_QUOTE, {
+      fullName: "Enrique flores cruz",
+      location: "https://maps.app.goo.gl/mdQggMRqDqK5gGCx7?g_st=iw, Metepec, Estado de México",
+      eventDate: "19 de diciembre de 2026",
+      durationHours: 3,
+      guestCount: 80,
+      proposalLink: "https://vendetta.mx/propuesta/VND-3DA8",
+    })
+
+    const urls = rendered.match(/https?:\/\/[^\s]+/gi) || []
+    assert.deepEqual(urls, ["https://vendetta.mx/propuesta/VND-3DA8"])
+  })
+
+  it("anula plantillas heredadas con {{mapsLink}} en CLIENT_REMINDER y MUSICIAN_TODAY_REMINDER", () => {
+    const reminderTpl = getTemplateForType(
+      "CLIENT_REMINDER",
+      { msgTemplateReminder: "Hola {{clientName}} Maps: {{mapsLink}} https://vendetta.mx/status/{{shortId}}" },
+      {}
+    )
+    assert.ok(!reminderTpl.includes("{{mapsLink}}"))
+    assert.ok(reminderTpl.includes("https://vendetta.mx/status/{{shortId}}"))
+
+    const todayTpl = getTemplateForType(
+      "MUSICIAN_TODAY_REMINDER",
+      { msgTemplateTodayReminder: "Hola {{musicianName}} 🗺️ *Google Maps:* {{mapsLink}}" },
+      {}
+    )
+    assert.ok(!todayTpl.includes("{{mapsLink}}"))
+    assert.ok(todayTpl.includes("{{confirmLink}}"))
+  })
+})
