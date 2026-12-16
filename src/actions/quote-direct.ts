@@ -9,8 +9,10 @@ import {
   findExistingActiveBookingForPhoneAndDate,
   findRecentDraftInquiry,
   normalizePhone10,
+  parseExactGuestCount,
 } from "@/lib/quote-dedup"
 import { deriveOperationalScheduleTimes } from "@/lib/notifications/musician-gig-payload"
+import { getMexicoTodayBounds, parseMexicoNoonDate } from "@/lib/financial-helpers"
 
 export interface SubmitPublicQuoteInput {
   nombre: string
@@ -66,17 +68,14 @@ export async function saveQuoteDraftAction(
 
     let parsedDate: Date | null = null
     if (input.fecha) {
-      const d = new Date(`${input.fecha}T12:00:00`)
-      if (!isNaN(d.getTime())) {
-        parsedDate = d
-      }
+      parsedDate = parseMexicoNoonDate(input.fecha)
     }
 
-    const aforo = Number(input.invitados) || 100
+    const aforo = parseExactGuestCount(input.invitados) ?? 0
     const municipio = (input.municipio || "").trim()
     const estado = (input.estado || "Estado de México").trim()
     const tipoEvento = input.tipoEvento || "Evento Privado"
-    const message = `[Borrador Cualificación] Aforo: ${aforo} pax | Ubicación: ${municipio || "Pendiente"}, ${estado}`
+    const message = `[Borrador Cualificación]${aforo > 0 ? ` Aforo: ${aforo} pax |` : ""} Ubicación: ${municipio || "Pendiente"}, ${estado}`
 
     const targetInquiryId =
       input.inquiryId ||
@@ -172,15 +171,13 @@ export async function submitPublicQuoteAction(
       return { success: false, error: "La fecha del evento es obligatoria." }
     }
 
-    const [year, month, day] = input.fecha.split("-").map(Number)
-    const eventDate = new Date(year, month - 1, day, 12, 0, 0)
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
+    const eventDate = parseMexicoNoonDate(input.fecha)
+    const { startOfTodayMX } = getMexicoTodayBounds()
 
-    if (isNaN(eventDate.getTime())) {
+    if (!eventDate) {
       return { success: false, error: "La fecha proporcionada no es válida." }
     }
-    if (eventDate < today) {
+    if (eventDate < startOfTodayMX) {
       return { success: false, error: "La fecha del evento debe ser a futuro." }
     }
 
@@ -191,7 +188,10 @@ export async function submitPublicQuoteAction(
 
     const estado = (input.estado || "Estado de México").trim()
     const tipoEvento = (input.tipoEvento || "Evento Privado").trim()
-    const aforo = Number(input.invitados) || 100
+    const aforo = parseExactGuestCount(input.invitados)
+    if (!aforo) {
+      return { success: false, error: "Ingresa un número válido de invitados (mínimo 1)." }
+    }
     const horaInicio = (input.horaInicio || "21:00").trim()
     const horaFin = (input.horaFin || "23:00").trim()
 

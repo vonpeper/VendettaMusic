@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache"
 
 import { contactSchema } from "@/lib/schemas/contact"
 import { sendWhatsApp } from "@/lib/notifications/whatsapp"
+import { parseMexicoNoonDate } from "@/lib/financial-helpers"
 
 /**
  * Registra una consulta de contacto pública exclusivamente como ContactInquiry (lead).
@@ -63,10 +64,7 @@ export async function submitContactInquiry(formData: FormData) {
 
     let parsedDate: Date | null = null
     if (val.fecha) {
-      const d = new Date(`${val.fecha}T12:00:00`)
-      if (!isNaN(d.getTime())) {
-        parsedDate = d
-      }
+      parsedDate = parseMexicoNoonDate(val.fecha)
     }
 
     const inquiry = await db.contactInquiry.create({
@@ -91,7 +89,7 @@ export async function submitContactInquiry(formData: FormData) {
         process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ||
         "527222417045"
 
-      const fechaTxt = val.fecha || (parsedDate ? parsedDate.toLocaleDateString("es-MX", { timeZone: "UTC" }) : "No especificada")
+      const fechaTxt = val.fecha || (parsedDate ? parsedDate.toLocaleDateString("es-MX", { timeZone: "America/Mexico_City" }) : "No especificada")
       const avisoAdmin = 
 `🔔 *NUEVO PROSPECTO REGISTRADO EN WEB*
 

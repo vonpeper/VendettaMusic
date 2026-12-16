@@ -56,9 +56,9 @@ const MOTIVOS_FESTEJO = [
 ]
 
 const AFORO_OPCIONES = [
-  { label: "Íntimo (<100)", value: 80 },
-  { label: "Salón (100-300)", value: 200 },
-  { label: "Masivo (+300)", value: 400 },
+  { label: "Íntimo (~50-80)", value: 80 },
+  { label: "Salón (~120-180)", value: 120 },
+  { label: "Masivo (+300)", value: 350 },
 ]
 
 const DURACION_OPCIONES = [
@@ -139,8 +139,8 @@ export function DirectQuoteForm({
     }
     return ""
   })
-  const [aforoLabel, setAforoLabel] = useState<string>("Salón (100-300)")
-  const [aforo, setAforo] = useState<number>(200)
+  const [aforoLabel, setAforoLabel] = useState<string>("")
+  const [aforo, setAforo] = useState<string>("")
   const [duracionHoras, setDuracionHoras] = useState<number>(2)
   const [showCustomTime, setShowCustomTime] = useState(false)
   const [horaInicio, setHoraInicio] = useState("21:00")
@@ -299,7 +299,7 @@ export function DirectQuoteForm({
             fecha: fecha || undefined,
             municipio: finalMuni,
             estado: selectedEstado,
-            invitados: aforo,
+            invitados: Number(aforo) > 0 ? Number(aforo) : undefined,
             tipoEvento: motivo || "Evento Privado",
             inquiryId: inquiryIdRef.current,
           })
@@ -339,7 +339,13 @@ export function DirectQuoteForm({
       toast.error("Elige el tipo de evento (Boda, Corporativo, Cumpleaños...).")
       return
     }
-    trackGoogleEvent("quote_step_complete", { step: 2, motivo, aforo, horasShow: duracionHoras })
+    const exactGuests = parseInt(aforo, 10)
+    if (isNaN(exactGuests) || exactGuests < 1) {
+      trackGoogleEvent("quote_field_error", { field: "invitados", step: 2 })
+      toast.error("Indica el número aproximado de invitados.")
+      return
+    }
+    trackGoogleEvent("quote_step_complete", { step: 2, motivo, aforo: exactGuests, horasShow: duracionHoras })
     setStep(3)
   }
 
@@ -392,7 +398,7 @@ export function DirectQuoteForm({
         horaInicio,
         horaFin,
         horasShow: duracionHoras,
-        invitados: aforo,
+        invitados: Math.max(1, parseInt(aforo, 10) || 0),
         estado: finalEstado,
         municipio: finalMunicipio,
         lugarEvento,
@@ -415,7 +421,7 @@ export function DirectQuoteForm({
           form: "quote_direct",
           short_id: res.shortId,
           motivo: motivo || "Evento Privado",
-          aforo,
+          aforo: Math.max(1, parseInt(aforo, 10) || 0),
           horas_show: duracionHoras,
           is_outside_zone: Boolean(viaticos?.isOutsideZone),
           estado: finalEstado,
@@ -696,22 +702,22 @@ export function DirectQuoteForm({
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <Label className="text-xs font-bold uppercase tracking-wider text-gray-200 flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-[#e11d48]" /> Aforo Estimado *
+              <div className="space-y-2.5">
+                <Label htmlFor="invitadosExactos" className="text-xs font-bold uppercase tracking-wider text-gray-200 flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-[#e11d48]" /> Número de Invitados *
                 </Label>
                 <div className="grid grid-cols-3 gap-2">
                   {AFORO_OPCIONES.map((op) => {
-                    const isSelected = aforoLabel === op.label
+                    const isSelected = aforoLabel === op.label && Number(aforo) === op.value
                     return (
                       <button
                         key={op.label}
                         type="button"
                         onClick={() => {
                           setAforoLabel(op.label)
-                          setAforo(op.value)
+                          setAforo(String(op.value))
                         }}
-                        className={`h-12 px-2 rounded-xl border text-xs font-bold flex items-center justify-center transition-all cursor-pointer ${
+                        className={`h-11 px-2 rounded-xl border text-xs font-bold flex items-center justify-center transition-all cursor-pointer ${
                           isSelected
                             ? "bg-gradient-to-r from-[#e11d48] to-[#be123c] text-white border-[#e11d48] shadow-lg"
                             : "bg-black/40 border-white/10 text-gray-300 hover:bg-white/5"
@@ -722,6 +728,21 @@ export function DirectQuoteForm({
                     )
                   })}
                 </div>
+                <Input
+                  id="invitadosExactos"
+                  type="number"
+                  min={1}
+                  max={5000}
+                  step={1}
+                  required
+                  placeholder="Escribe el número exacto de invitados (ej. 50, 80, 120)"
+                  value={aforo}
+                  onChange={(e) => {
+                    setAforoLabel("")
+                    setAforo(e.target.value)
+                  }}
+                  className="bg-black/50 border-white/15 text-white placeholder:text-gray-500 rounded-xl h-11 font-mono text-sm"
+                />
               </div>
 
               <div className="space-y-2">
@@ -836,7 +857,7 @@ export function DirectQuoteForm({
                   </button>
                 </div>
                 <div className="text-white font-bold">
-                  {motivo} · {fecha} · {duracionHoras} hrs en vivo ({aforoLabel})
+                  {motivo} · {fecha} · {duracionHoras} hrs en vivo ({aforo ? `${aforo} invitados` : aforoLabel})
                 </div>
                 <div className="text-gray-400">
                   Zona: <strong className="text-gray-200">{finalMunicipioLabel}, {selectedEstado}</strong>

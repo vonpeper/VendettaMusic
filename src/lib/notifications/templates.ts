@@ -2,11 +2,15 @@ import { NotificationType } from "./types"
 
 export const CEREMONY_LABELS: Record<string, string> = {
   boda: "💒 Boda", xv_anos: "👸 XV Años", cumpleanos: "🎂 Cumpleaños",
+  empresarial: "🏢 Empresarial", fiesta_privada: "🎉 Fiesta Privada",
   corporativo: "🏢 Evento Corp", festival: "🎪 Festival", happening: "🎵 Happening",
   privado: "🏠 Privado", bar: "🍺 Bar / Venue", otro: "📋 Otro",
 }
 
 export const DRESS_CODE_MAP: Record<string, string> = {
+  "formal_negro": "🎩 Formal Negro",
+  "semi_formal": "👔 Semi-formal",
+  "tematica_80s": "🕺 Temática 80s",
   "formal": "🎩 Formal",
   "formal_casual": "👔 Formal Casual",
   "rock": "🎸 Rock / Casual",
@@ -62,16 +66,43 @@ export function parseTemplate(template: string, data: Record<string, any>): stri
     shortId:       data.shortId || data.folio || "",
     folio:         data.folio || data.shortId || "",
     time:          data.time || data.startTime || data.setupTime || data.performanceStart || "Por confirmar",
+    ceremony:      data.ceremony || data.eventType || "Por confirmar",
+    address:       data.address || data.locationAddress || "Por confirmar",
+    mapsLink:      data.mapsLink || "Por confirmar",
+    arrivalTime:   data.arrivalTime || "Por confirmar",
+    setupTime:     data.setupTime || "Por confirmar",
+    performanceStart: data.performanceStart || data.startTime || "Por confirmar",
+    performanceEnd:   data.performanceEnd || data.endTime || "Por confirmar",
+    dressCode:     data.dressCode || "Por confirmar",
     notes:         data.notes || data.musicianNotes || "Ninguna",
     ...data
   }
 
+  const operationalFallbackKeys = new Set([
+    "arrivalTime",
+    "setupTime",
+    "performanceStart",
+    "performanceEnd",
+    "dressCode",
+    "address",
+    "ceremony",
+    "mapsLink",
+    "location",
+    "date",
+    "eventDate",
+    "time",
+  ])
+
   // Reemplazar cada {{key}} por su valor, soportando espacios opcionales {{ key }}
   for (const [key, value] of Object.entries(extendedData)) {
-    const val = value === null || value === undefined ? "" : String(value)
+    const rawStr = value === null || value === undefined ? "" : String(value)
+    const val = rawStr === "" && operationalFallbackKeys.has(key) ? "Por confirmar" : rawStr
     const regex = new RegExp(`{{\\s*${key}\\s*}}`, 'g')
     result = result.replace(regex, val)
   }
+
+  // Limpiar cualquier placeholder {{...}} no resuelto para no exponer llaves rotas
+  result = result.replace(/\{\{\s*[a-zA-Z0-9_]+\s*\}\}/g, "Por confirmar")
 
   // Convertir \n literales en saltos de línea reales
   return result.replace(/\\n/g, "\n")

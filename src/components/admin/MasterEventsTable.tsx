@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Calendar, CheckCircle2, XCircle, Clock, Info, Filter, Loader2, MapPin, Package, Users } from "lucide-react"
 import { NotifyEventButton, EditEventoButton, DeleteEventoButton } from "./EventActions"
 import { formatDateMX, cn } from "@/lib/utils"
+import { getMexicoCalendarParts } from "@/lib/financial-helpers"
 import Link from "next/link"
 import { MapsStatusBadge } from "./MapsStatusBadge"
 import { getMapsStatus } from "@/lib/viaticos/maps-status"
@@ -166,11 +167,11 @@ export function MasterEventsTable({ events, clients, locations, packages, staff,
               ) : filteredEvents.map((evt: any) => {
                 const eventDate = new Date(evt.date)
                 const isValidDate = !isNaN(eventDate.getTime())
-                const isCurrentMonth = isValidDate && 
-                                      eventDate.getUTCMonth() === now.getMonth() && 
-                                      eventDate.getUTCFullYear() === now.getFullYear()
-                const monthShort = isValidDate ? eventDate.toLocaleString("es-MX", { month: "short", timeZone: "UTC" }) : "---"
-                const dayNum = isValidDate ? eventDate.getUTCDate() : "--"
+                const mxParts = isValidDate ? getMexicoCalendarParts(eventDate) : null
+                const nowParts = getMexicoCalendarParts(now)
+                const isCurrentMonth = Boolean(mxParts && mxParts.monthIndex === nowParts.monthIndex && mxParts.year === nowParts.year)
+                const monthShort = isValidDate ? eventDate.toLocaleString("es-MX", { month: "short", timeZone: "America/Mexico_City" }) : "---"
+                const dayNum = mxParts ? mxParts.day : "--"
                 const resolvedVenue = resolveVenueLocationFields({
                   venueName: evt.location?.name,
                   address: evt.bookingRequest?.address || evt.location?.address,

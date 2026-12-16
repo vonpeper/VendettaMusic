@@ -5,7 +5,13 @@ import { PrismaLibSql } from "@prisma/adapter-libsql"
 import { execSync } from "child_process"
 import fs from "fs"
 import path from "path"
-import { computeCanonicalFinancials, safeSyncGoogleCalendar, syncBookingLifecycle } from "./events-sync"
+import {
+  computeCanonicalFinancials,
+  formatMexicoDateKey,
+  parseMexicoNoonDate,
+  safeSyncGoogleCalendar,
+  syncBookingLifecycle,
+} from "./events-sync"
 
 const SYNC_TEST_DB_PATH = path.join(process.cwd(), "prisma", "test-events-sync.db")
 const SYNC_TEST_DB_URL = `file:${SYNC_TEST_DB_PATH}`
@@ -186,5 +192,39 @@ describe("Puente Atómico Único syncBookingLifecycle (BookingRequest <-> Client
     assert.equal(createdEvent.totalWithTax, 12296)
     assert.equal(createdEvent.balance, 6148)
     assert.equal(createdEvent.contracts[0]?.status, "signed")
+
+    // 3. Parseo CDMX y sincronización de fecha/logística: actualiza el MISMO Event sin crear duplicado
+    const noonParsed = parseMexicoNoonDate("2026-12-18")
+    assert.ok(noonParsed)
+    assert.equal(noonParsed.toISOString(), "2026-12-18T18:00:00.000Z")
+    assert.equal(formatMexicoDateKey(noonParsed), "2026-12-18")
+
+    const res3 = await syncBookingLifecycle(booking.id, {
+      prismaClient: prisma as any,
+      skipCalendarSync: true,
+      requestedDate: "2026-12-18",
+      venueType: "Empresarial",
+      ceremonyType: "Empresarial",
+      dressCode: "Formal Negro",
+      arrivalTime: "19:00",
+      setupTime: "19:30",
+      musicianNotes: "Acceso por portón lateral",
+    })
+
+    assert.equal(res3.eventId, res2.eventId, "Cambiar fecha no debe crear un segundo Event")
+    assert.equal(res3.isNewEvent, false)
+
+    const updatedEvent = await prisma.event.findUnique({ where: { id: res2.eventId! } })
+    assert.ok(updatedEvent)
+    assert.equal(formatMexicoDateKey(updatedEvent.date), "2026-12-18")
+    assert.equal(updatedEvent?.ceremonyType, "Empresarial")
+    assert.equal(updatedEvent?.venueType, "Empresarial")
+    assert.equal(updatedEvent?.dressCode, "Formal Negro")
+    assert.equal(updatedEvent?.arrivalTime, "19:00")
+    assert.equal(updatedEvent?.setupTime, "19:30")
+    assert.equal(updatedEvent?.musicianNotes, "Acceso por portón lateral")
+
+    const allEvents = await prisma.event.findMany()
+    assert.equal(allEvents.length, 1, "Idempotencia estricta: máximo 1 Event por BookingRequest")
   })
 })

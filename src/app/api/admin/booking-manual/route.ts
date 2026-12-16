@@ -5,6 +5,7 @@ import { findOrCreateLocation } from "@/lib/locations"
 import { assignDefaultMusicians } from "@/lib/musicians"
 import crypto from "crypto"
 import { auth } from "@/lib/auth"
+import { parseMexicoNoonDate } from "@/lib/financial-helpers"
 
 const ADMIN_ROLES = new Set(["ADMIN", "AGENTE"])
 
@@ -102,8 +103,8 @@ export async function POST(req: NextRequest) {
         dateStr = `${y}-${m}-${d}`
       }
 
-      const dateObj = new Date(`${dateStr}T12:00:00`)
-      if (isNaN(dateObj.getTime())) {
+      const dateObj = parseMexicoNoonDate(dateStr)
+      if (!dateObj) {
         return NextResponse.json({ success: false, error: `Fecha inválida: ${rawDate}` }, { status: 400 })
       }
 

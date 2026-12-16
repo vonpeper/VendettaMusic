@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache"
 import { notifyMusicians, notifyEventCancellation } from "@/lib/notifications"
 import { assignDefaultMusicians } from "@/lib/musicians"
 import crypto from "crypto"
-import { computeCanonicalFinancials, revalidateEventRoutes, safeSyncGoogleCalendar, syncBookingLifecycle } from "@/lib/events-sync"
+import { computeCanonicalFinancials, parseMexicoNoonDate, revalidateEventRoutes, safeSyncGoogleCalendar, syncBookingLifecycle } from "@/lib/events-sync"
 import { isAdminOrAgent } from "@/lib/auth-guards"
 import { executeCreatePastShow } from "@/lib/past-show"
 
@@ -31,8 +31,8 @@ export async function updateEventAction(id: string, _prev: unknown, formData: Fo
 
     let dateValue: Date | undefined = undefined
     if (data.date) {
-      const parsedDate = new Date((data.date as string) + "T12:00:00")
-      if (isNaN(parsedDate.getTime())) {
+      const parsedDate = parseMexicoNoonDate(data.date as string)
+      if (!parsedDate) {
         return { success: false, message: "Fecha inválida proporcionada" }
       }
       dateValue = parsedDate
@@ -382,6 +382,11 @@ export async function createEventAction(_prev: unknown, formData: FormData) {
       if (locId) finalLocationId = locId
     }
 
+    const normalizedEventDate = parseMexicoNoonDate(data.date as string)
+    if (!normalizedEventDate) {
+      return { success: false, message: "Fecha inválida proporcionada" }
+    }
+
     const quoteId = crypto.randomUUID()
     const targetClientId = (data.clientId as string)
     
@@ -395,7 +400,7 @@ export async function createEventAction(_prev: unknown, formData: FormData) {
           guestCount: parseInt(data.guestCount as string || "0"),
           ceremonyType: (data.ceremonyType as string) || "show",
           notes: (data.adminNote as string) || (data.musicianNotes as string) || "",
-          eventDate: new Date((data.date as string) + "T12:00:00"),
+          eventDate: normalizedEventDate,
           items: {
             create: [
               {
@@ -418,7 +423,7 @@ export async function createEventAction(_prev: unknown, formData: FormData) {
       data: {
         quoteId: targetClientId ? quoteId : null,
         clientId: targetClientId || null,
-        date: new Date((data.date as string) + "T12:00:00"),
+        date: normalizedEventDate,
         amount,
         deposit,
         balance,
@@ -929,8 +934,8 @@ export async function saveUnifiedEventQuoteAction(rawPayload: unknown) {
     }
 
     const val = parsed.data
-    const dateObj = new Date(`${val.eventDate}T12:00:00`)
-    if (isNaN(dateObj.getTime())) {
+    const dateObj = parseMexicoNoonDate(val.eventDate)
+    if (!dateObj) {
       return { success: false, error: "Fecha del evento inválida" }
     }
 

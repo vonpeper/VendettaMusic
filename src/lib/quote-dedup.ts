@@ -18,6 +18,17 @@ export function normalizePhone10(phone?: string | null): string {
 }
 
 /**
+ * Parsea el número exacto de invitados sin caer en defaults fantasma (como 200 o 100).
+ * Devuelve el entero exacto (>= 1) o null si no es un número válido positivo.
+ */
+export function parseExactGuestCount(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === "") return null
+  const num = typeof raw === "number" ? raw : Number(String(raw).trim())
+  if (!Number.isFinite(num) || num <= 0) return null
+  return Math.max(1, Math.round(num))
+}
+
+/**
  * Busca un borrador reciente ("prospecto_cotizando") sin BookingRequest vinculado
  * para el mismo teléfono de 10 dígitos, evitando multiplicar borradores por recargas o reintentos.
  */

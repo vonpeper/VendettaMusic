@@ -9,7 +9,9 @@ import {
   findExistingActiveBookingForPhoneAndDate,
   findRecentDraftInquiry,
   normalizePhone10,
+  parseExactGuestCount,
 } from "./quote-dedup"
+import { syncBookingLifecycle } from "./events-sync"
 
 const TEST_DB_PATH = path.join(process.cwd(), "prisma", "test-quote-dedup.db")
 const TEST_DB_URL = `file:${TEST_DB_PATH}`
@@ -132,5 +134,54 @@ describe("Deduplicación de cotizaciones y borradores (quote-dedup.ts)", () => {
     })
     const cancelledDate = await findExistingActiveBookingForPhoneAndDate(prisma, "7225551122", "2026-12-19")
     assert.equal(cancelledDate, null)
+  })
+
+  it("valida y persiste guestCount exacto (50, 80, 120) en BookingRequest y Event sin default de 200", async () => {
+    assert.equal(parseExactGuestCount(50), 50)
+    assert.equal(parseExactGuestCount("80"), 80)
+    assert.equal(parseExactGuestCount(" 120 "), 120)
+    assert.equal(parseExactGuestCount(""), null)
+    assert.equal(parseExactGuestCount(0), null)
+    assert.equal(parseExactGuestCount(null), null)
+    assert.equal(parseExactGuestCount(undefined), null)
+
+    const counts = [50, 80, 120]
+    for (let i = 0; i < counts.length; i++) {
+      const exactGuests = counts[i]
+      const booking = await prisma.bookingRequest.create({
+        data: {
+          shortId: `VND-G${exactGuests}`,
+          clientName: `Cliente ${exactGuests}`,
+          clientPhone: `72210000${i}0`,
+          requestedDate: new Date(`2026-12-2${i + 1}T18:00:00.000Z`),
+          startTime: "21:00",
+          endTime: "23:00",
+          guestCount: exactGuests,
+          baseAmount: 8500,
+          depositAmount: 4250,
+          packageName: "Essential",
+          venueType: "Boda",
+          address: "Toluca",
+          city: "Toluca",
+          paymentMethod: "transferencia",
+          status: "pendiente",
+        },
+      })
+
+      const syncRes = await syncBookingLifecycle(booking.id, {
+        prismaClient: prisma as any,
+        skipCalendarSync: true,
+        status: "agendado",
+        guestCount: exactGuests,
+      })
+
+      const updatedBr = await prisma.bookingRequest.findUnique({ where: { id: booking.id } })
+      const createdEvt = await prisma.event.findUnique({ where: { id: syncRes.eventId! } })
+
+      assert.equal(updatedBr?.guestCount, exactGuests)
+      assert.equal(createdEvt?.guestCount, exactGuests)
+      assert.notEqual(updatedBr?.guestCount, 200)
+      assert.notEqual(createdEvt?.guestCount, 200)
+    }
   })
 })

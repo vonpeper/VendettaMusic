@@ -4,6 +4,7 @@ import { findOrCreateClient } from "./clients"
 import { findOrCreateLocation, resolveVenueLocationFields } from "./locations"
 import { deriveOperationalScheduleTimes, sanitizeMusicianNotes } from "./notifications/musician-gig-payload"
 import { generateUniqueShortId } from "./folios"
+import { parseMexicoNoonDate } from "./financial-helpers"
 
 export interface CreateQuoteInput {
   clientId?: string | null
@@ -68,8 +69,8 @@ export async function createUnifiedQuote(
   tx: Prisma.TransactionClient,
   input: CreateQuoteInput
 ) {
-  const dateObj = new Date(`${input.eventDate}T12:00:00`)
-  if (isNaN(dateObj.getTime())) {
+  const dateObj = parseMexicoNoonDate(input.eventDate)
+  if (!dateObj) {
     throw new Error("Fecha del evento inválida")
   }
 

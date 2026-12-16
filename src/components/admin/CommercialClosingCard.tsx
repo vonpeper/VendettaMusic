@@ -864,6 +864,7 @@ export function CommercialClosingCard({
 
       {/* TARJETA 3: NÓMINA BANDA & GANANCIA REAL */}
       <EventCostBreakdownCard
+        key={`cost-card-${bookingId}`}
         bookingId={bookingId}
         hours={durationHours}
         isBar={(venueType?.toLowerCase().includes("bar") || packageName.toLowerCase().includes("bar")) ?? false}

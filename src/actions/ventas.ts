@@ -225,11 +225,33 @@ export async function updateBookingStatusAction(bookingId: string, newStatus: st
         }
       }
 
-      // 4. Crear o actualizar Evento
+      // 4. Crear o actualizar Evento con idempotencia estricta por BookingRequest
       let eventId = brCheck.eventId
+      if (!eventId) {
+        const linkedByBooking = await db.event.findFirst({
+          where: { bookingRequest: { id: canonicalBookingId } },
+          select: { id: true },
+        })
+        if (linkedByBooking) {
+          eventId = linkedByBooking.id
+          await db.bookingRequest.update({
+            where: { id: canonicalBookingId },
+            data: { eventId },
+          })
+        }
+      }
       if (!eventId) {
         const crypto = await import("crypto")
         const quoteId = crypto.randomUUID()
+        const { deriveOperationalScheduleTimes, sanitizeMusicianNotes } = await import("@/lib/notifications/musician-gig-payload")
+        const { parseMexicoNoonDate } = await import("@/lib/financial-helpers")
+        const normalizedEventDate = parseMexicoNoonDate(brCheck.requestedDate) || brCheck.requestedDate
+        const derivedTimes = deriveOperationalScheduleTimes({
+          startTime: brCheck.startTime,
+          arrivalTime: brCheck.arrivalTime,
+          setupTime: brCheck.setupTime,
+        })
+        const cleanMusicianNote = sanitizeMusicianNotes(brCheck.musicianNotes)
         
         // Crear Cotización para compatibilidad legacy
         if (clientId) {
@@ -240,9 +262,9 @@ export async function updateBookingStatusAction(bookingId: string, newStatus: st
               status: "agendado",
               totalEstimated: brCheck.baseAmount,
               guestCount: brCheck.guestCount,
-              ceremonyType: brCheck.venueType,
+              ceremonyType: brCheck.ceremonyType || brCheck.venueType,
               notes: brCheck.adminNote || "",
-              eventDate: brCheck.requestedDate,
+              eventDate: normalizedEventDate,
               items: {
                 create: [
                   {
@@ -273,50 +295,60 @@ export async function updateBookingStatusAction(bookingId: string, newStatus: st
           : Math.round(financials.totalWithTax * 0.5)
         const balance = Math.max(0, financials.totalWithTax - deposit)
 
-        // Crear Evento
-        const event = await db.event.create({
-          data: {
-            quoteId:          clientId ? quoteId : null,
-            clientId:         clientId || null,
-            date:             brCheck.requestedDate,
-            guestCount:       brCheck.guestCount,
-            performanceStart: brCheck.startTime,
-            startTime:        brCheck.startTime,
-            performanceEnd:   brCheck.endTime,
-            amount:           financials.subtotal,
-            deposit:          deposit,
-            balance:          balance,
-            ivaAmount:        financials.ivaAmount,
-            totalWithTax:     financials.totalWithTax,
-            totalIncome:      financials.totalWithTax,
-            invoice:          financials.invoice,
-            depositMethod:    brCheck.paymentMethod,
-            status:           "agendado",
-            venueType:        brCheck.venueType,
-            mapsLink:         brCheck.mapsLink,
-            ceremonyType:     brCheck.ceremonyType || brCheck.venueType || "show",
-            locationId:       locationId || null,
-            isPublic:         brCheck.isPublic,
-            clientProvidesAudio: brCheck.clientProvidesAudio,
-            clientProvidesContract: brCheck.clientProvidesContract,
-            setupTime:        brCheck.setupTime || (await import("@/lib/notifications/musician-gig-payload")).deriveOperationalScheduleTimes({ startTime: brCheck.startTime }).setupTime || null,
-            arrivalTime:      brCheck.arrivalTime || (await import("@/lib/notifications/musician-gig-payload")).deriveOperationalScheduleTimes({ startTime: brCheck.startTime }).arrivalTime || null,
-            dressCode:        brCheck.dressCode || null,
-            customName:       brCheck.customName || null,
-            musicianNotes:    (() => {
-              const raw = (brCheck.musicianNotes || "").trim()
-              if (!raw || raw.startsWith("🚨 Nueva solicitud de cotización") || raw.includes("Pendiente de aprobación técnica")) return null
-              return raw
-            })(),
-            source:           "funnel"
+        // Crear Evento de forma idempotente dentro de transacción
+        eventId = await db.$transaction(async (tx) => {
+          const existingInsideTx = await tx.event.findFirst({
+            where: { bookingRequest: { id: canonicalBookingId } },
+            select: { id: true },
+          })
+          if (existingInsideTx) {
+            await tx.bookingRequest.update({
+              where: { id: canonicalBookingId },
+              data: { eventId: existingInsideTx.id },
+            })
+            return existingInsideTx.id
           }
-        })
-        eventId = event.id
 
-        // Vincular booking con el eventId
-        await db.bookingRequest.update({
-          where: { id: canonicalBookingId },
-          data:  { eventId: eventId }
+          const createdEvt = await tx.event.create({
+            data: {
+              quoteId:          clientId ? quoteId : null,
+              clientId:         clientId || null,
+              date:             normalizedEventDate,
+              guestCount:       brCheck.guestCount,
+              performanceStart: brCheck.startTime,
+              startTime:        brCheck.startTime,
+              performanceEnd:   brCheck.endTime,
+              amount:           financials.subtotal,
+              deposit:          deposit,
+              balance:          balance,
+              ivaAmount:        financials.ivaAmount,
+              totalWithTax:     financials.totalWithTax,
+              totalIncome:      financials.totalWithTax,
+              invoice:          financials.invoice,
+              depositMethod:    brCheck.paymentMethod,
+              status:           "agendado",
+              venueType:        brCheck.venueType,
+              mapsLink:         brCheck.mapsLink,
+              ceremonyType:     brCheck.ceremonyType || brCheck.venueType || "show",
+              locationId:       locationId || null,
+              isPublic:         brCheck.isPublic,
+              clientProvidesAudio: brCheck.clientProvidesAudio,
+              clientProvidesContract: brCheck.clientProvidesContract,
+              setupTime:        derivedTimes.setupTime || null,
+              arrivalTime:      derivedTimes.arrivalTime || null,
+              dressCode:        brCheck.dressCode || "",
+              customName:       brCheck.customName || null,
+              musicianNotes:    cleanMusicianNote !== "Ninguna" ? cleanMusicianNote : null,
+              source:           "funnel"
+            }
+          })
+
+          await tx.bookingRequest.update({
+            where: { id: canonicalBookingId },
+            data:  { eventId: createdEvt.id }
+          })
+
+          return createdEvt.id
         })
 
         // Si el contrato ya había sido firmado previamente (cuando aún no había Event), enlazar el registro Contract
@@ -1485,6 +1517,7 @@ export async function updateBookingIdentityAction(params: {
       mapsLink: resolvedMapsLink,
       guestCount: params.guestCount,
       venueType: params.venueType,
+      ceremonyType: params.venueType,
       isOutsideZone: gpsOutsideZone,
     })
 

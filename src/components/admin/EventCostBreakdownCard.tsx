@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition, useMemo } from "react"
+import { useEffect, useState, useTransition, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -128,6 +128,30 @@ export function EventCostBreakdownCard({
       ? initialStaffPay.toString()
       : breakdown.staffPay.toString()
   )
+
+  useEffect(() => {
+    if (isEditing) return
+    const curEach =
+      initialMusicianPay !== null && initialMusicianPay !== undefined
+        ? initialMusicianPay
+        : breakdown.musicianPayEach
+    const curStaff =
+      initialStaffPay !== null && initialStaffPay !== undefined
+        ? initialStaffPay
+        : breakdown.staffPay
+    setMusiciansCountInput(activeMusiciansCount.toString())
+    setMusicianEachInput(curEach.toString())
+    setMusiciansTotalInput((curEach * activeMusiciansCount).toString())
+    setStaffPayInput(curStaff.toString())
+  }, [
+    isEditing,
+    bookingId,
+    activeMusiciansCount,
+    initialMusicianPay,
+    initialStaffPay,
+    breakdown.musicianPayEach,
+    breakdown.staffPay,
+  ])
 
   function getActiveEditCount(): number {
     const parsed = parseInt(musiciansCountInput, 10)

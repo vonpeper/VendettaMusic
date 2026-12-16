@@ -308,6 +308,7 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
 
         {/* TARJETA 1: IDENTIDAD & LOGÍSTICA (CABECERA EDITABLE IN-SITU) */}
         <BookingIdentityLogisticsCard
+          key={`identity-card-${booking.id}`}
           bookingId={booking.id}
           shortId={booking.shortId || ""}
           status={booking.status}

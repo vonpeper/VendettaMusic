@@ -71,7 +71,7 @@ export async function rejectAttendanceAction(musicianId: string, eventId: string
     // NOTIFICAR AL ADMIN: Kevin no puede ir, búscame un reemplazo
     if (config?.adminWhatsapp) {
       const { dispatchAdminAlert } = await import("@/lib/notifications")
-      const eventDateStr = event.date.toLocaleDateString("es-MX", { day: 'numeric', month: 'long' })
+      const eventDateStr = event.date.toLocaleDateString("es-MX", { day: 'numeric', month: 'long', timeZone: "America/Mexico_City" })
       const message = `⚠️ *RECHAZO DE FECHA*
 El músico *${musician.user?.name || "Desconocido"}* ha indicado que *NO ESTÁ DISPONIBLE* para el evento:
 🎸 *${event.customName || "Evento Vendetta"}*

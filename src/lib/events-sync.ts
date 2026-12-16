@@ -5,6 +5,7 @@ import { normalizeClientEmail, normalizeClientPhone } from "./clients"
 import { findOrCreateLocation, getValidMapsLink, isGenericLocationText, resolveVenueLocationFields } from "./locations"
 import { deriveOperationalScheduleTimes, sanitizeMusicianNotes } from "./notifications/musician-gig-payload"
 import { extractCoordinatesFromUrl, haversineKm } from "./viaticos/googleMaps"
+import { parseMexicoNoonDate } from "./financial-helpers"
 export * from "./financial-helpers"
 
 export interface EventFinancialInput {
@@ -358,17 +359,16 @@ export async function syncBookingLifecycle(
       throw new Error(financials.depositError || "El anticipo solicitado no puede superar el total del evento.")
     }
 
-    // Resolver fecha, horarios y paquete
+    // Resolver fecha, horarios y paquete (estandarizado siempre a mediodía CDMX -06:00)
     let nextDate = existing.requestedDate
     if (data.requestedDate !== undefined && data.requestedDate !== null) {
-      const parsedDate =
-        data.requestedDate instanceof Date
-          ? data.requestedDate
-          : new Date(String(data.requestedDate).includes("T") ? String(data.requestedDate) : `${data.requestedDate}T12:00:00`)
-      if (isNaN(parsedDate.getTime())) {
+      const parsedDate = parseMexicoNoonDate(data.requestedDate)
+      if (!parsedDate) {
         throw new Error("Fecha del evento inválida")
       }
       nextDate = parsedDate
+    } else if (nextDate) {
+      nextDate = parseMexicoNoonDate(nextDate) || nextDate
     }
 
     const nextStartTime = data.startTime !== undefined ? (data.startTime || "") : existing.startTime
@@ -473,7 +473,10 @@ export async function syncBookingLifecycle(
     const nextClientProvidesAudio = data.clientProvidesAudio !== undefined ? Boolean(data.clientProvidesAudio) : Boolean(existing.clientProvidesAudio)
     const nextClientProvidesContract = data.clientProvidesContract !== undefined ? Boolean(data.clientProvidesContract) : Boolean(existing.clientProvidesContract)
     const nextCustomName = data.customName !== undefined ? (data.customName?.trim() || null) : existing.customName
-    const nextCeremonyType = data.ceremonyType !== undefined ? (data.ceremonyType || existing.ceremonyType) : existing.ceremonyType
+    const nextCeremonyType =
+      data.ceremonyType !== undefined
+        ? (data.ceremonyType || existing.ceremonyType)
+        : (data.venueType !== undefined ? (data.venueType || existing.ceremonyType) : existing.ceremonyType)
     const nextVenueType = data.venueType !== undefined ? (data.venueType || existing.venueType) : existing.venueType
     const nextGuestCount = data.guestCount !== undefined && data.guestCount !== null ? data.guestCount : existing.guestCount
     const nextDressCode = data.dressCode !== undefined ? data.dressCode : existing.dressCode
@@ -654,6 +657,17 @@ export async function syncBookingLifecycle(
         mapsLink: nextMapsLink,
         customMusicianPay: nextCustomMusicianPay,
         customStaffPay: nextCustomStaffPay,
+      }
+
+      // Idempotencia estricta (1 BookingRequest = máximo 1 Event, buscado exclusivamente por relación bookingRequest.id)
+      if (!targetEventId) {
+        const linkedByBooking = await tx.event.findFirst({
+          where: { bookingRequest: { id: existing.id } },
+          select: { id: true },
+        })
+        if (linkedByBooking) {
+          targetEventId = linkedByBooking.id
+        }
       }
 
       if (targetEventId) {

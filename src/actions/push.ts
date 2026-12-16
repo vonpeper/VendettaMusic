@@ -61,7 +61,7 @@ export async function sendTodayShowReminderAction() {
 
     if (nextEvent) {
       const d = new Date(nextEvent.date)
-      const dateStr = d.toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })
+      const dateStr = d.toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short", timeZone: "America/Mexico_City" })
       const title = nextEvent.customName || "Próximo Show"
 
       await broadcastWebPush({

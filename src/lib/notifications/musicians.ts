@@ -108,11 +108,12 @@ export async function notifyMusicians(eventId: string, gigDetails: any, db: any,
 
   const baseUrl = getAppUrl()
 
-  // Pre-calcular fecha formateada desde el evento
-  const eventDate = gigDetails.date
-    ? (typeof gigDetails.date === "string" && gigDetails.date.includes("de")
-        ? gigDetails.date
-        : formatDateMX(new Date(gigDetails.date), "d 'de' MMMM"))
+  // Pre-calcular fecha formateada desde el evento o payload recibido
+  const rawEventDate = gigDetails?.date || event?.date
+  const eventDate = rawEventDate
+    ? (typeof rawEventDate === "string" && rawEventDate.includes("de")
+        ? rawEventDate
+        : formatDateMX(new Date(rawEventDate), "d 'de' MMMM"))
     : "Por confirmar"
 
   const ceremonyLabel: Record<string, string> = {

@@ -3,6 +3,7 @@
 import { db } from "@/lib/db"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
+import { parseMexicoNoonDate } from "@/lib/financial-helpers"
 
 const MONTHS = [
   "Enero","Febrero","Marzo","Abril","Mayo","Junio",
@@ -52,7 +53,7 @@ export async function createBandEventAction(prevState: any, formData: FormData) 
     }
 
     const data = parsed.data
-    const date = new Date(data.eventDate + "T12:00:00")
+    const date = parseMexicoNoonDate(data.eventDate) || new Date(`${data.eventDate}T12:00:00-06:00`)
     const base = data.baseIncome
     const iva  = data.ivaAmount
     const total = data.totalIncome > 0 ? data.totalIncome : base + iva
@@ -112,7 +113,7 @@ export async function updateBandEventAction(prevState: any, formData: FormData) 
     }
 
     const data = parsed.data
-    const date = new Date(data.eventDate + "T12:00:00")
+    const date = parseMexicoNoonDate(data.eventDate) || new Date(`${data.eventDate}T12:00:00-06:00`)
     const base = data.baseIncome
     const iva  = data.ivaAmount
     const total = data.totalIncome > 0 ? data.totalIncome : base + iva

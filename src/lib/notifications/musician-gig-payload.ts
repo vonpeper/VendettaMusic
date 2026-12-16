@@ -1,11 +1,24 @@
 import { addMinutesToTime, normalizeTimeTo24h } from "../inquiry-parser"
 import { getValidMapsLink, resolveVenueLocationFields } from "../locations-shared"
 
+export const EVENT_TYPE_PRESETS = [
+  "Boda",
+  "XV Años",
+  "Cumpleaños",
+  "Empresarial",
+  "Fiesta Privada",
+  "Corporativo",
+  "Festival",
+  "Bar / Venue",
+] as const
+
 export const CEREMONY_LABELS_MAP: Record<string, string> = {
   boda: "💒 Boda",
   xv_anos: "👸 XV Años",
   cumpleanos: "🎂 Cumpleaños",
+  empresarial: "🏢 Empresarial",
   corporativo: "🏢 Evento Corp",
+  fiesta_privada: "🎉 Fiesta Privada",
   festival: "🎪 Festival",
   happening: "🎵 Happening",
   privado: "🏠 Privado",
@@ -14,6 +27,9 @@ export const CEREMONY_LABELS_MAP: Record<string, string> = {
 }
 
 export const DRESS_CODE_LABELS_MAP: Record<string, string> = {
+  formal_negro: "🎩 Formal Negro",
+  semi_formal: "👔 Semi-formal",
+  tematica_80s: "🕺 Temática 80s",
   formal: "🎩 Formal",
   formal_casual: "👔 Formal Casual",
   rock: "🎸 Rock / Casual",
@@ -96,13 +112,18 @@ export function sanitizeMusicianNotes(...candidates: Array<string | null | undef
 
 export function formatDressCodeLabel(raw?: string | null): string {
   const clean = (raw || "").trim()
-  if (!clean) return "Por definir"
-  return DRESS_CODE_LABELS_MAP[clean] || clean
+  if (!clean) return "Por confirmar"
+  const normalizedKey = clean
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[-\s]+/g, "_")
+  return DRESS_CODE_LABELS_MAP[clean] || DRESS_CODE_LABELS_MAP[normalizedKey] || clean
 }
 
 export function formatCeremonyLabel(raw?: string | null): string {
   const clean = (raw || "").trim()
-  if (!clean) return "Show"
+  if (!clean) return "Por confirmar"
   const key = clean.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "_")
   return CEREMONY_LABELS_MAP[key] || CEREMONY_LABELS_MAP[clean.toLowerCase()] || clean
 }
@@ -264,19 +285,19 @@ export function resolveMusicianGigTemplateData(input: ResolveMusicianGigInput): 
   return {
     eventName,
     date: input.formattedDate || "Por confirmar",
-    ceremony,
+    ceremony: ceremony || "Por confirmar",
     location: resolvedLoc.locationName || "Por confirmar",
-    address: resolvedLoc.locationAddress || "No especificada",
-    mapsLink: validMaps || "No registrado",
-    setupTime: setupTime || "Por definir",
-    arrivalTime: arrivalTime || "Por definir",
-    performanceStart: performanceStart || "Por definir",
-    performanceEnd: performanceEnd || "Por definir",
-    dressCode,
+    address: resolvedLoc.locationAddress || "Por confirmar",
+    mapsLink: validMaps || "Por confirmar",
+    setupTime: setupTime || "Por confirmar",
+    arrivalTime: arrivalTime || "Por confirmar",
+    performanceStart: performanceStart || "Por confirmar",
+    performanceEnd: performanceEnd || "Por confirmar",
+    dressCode: dressCode || "Por confirmar",
     notes,
     clientName,
     fullName: clientName,
-    time: performanceStart || setupTime || "Por definir",
+    time: performanceStart || setupTime || "Por confirmar",
     confirmLink: input.confirmLink || "",
     musicianName: input.musicianName || "Músico",
   }

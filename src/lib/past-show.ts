@@ -2,7 +2,7 @@ import type { PrismaClient } from "@prisma/client"
 import { findOrCreateClient, normalizeClientPhone } from "./clients"
 import { findOrCreateLocation } from "./locations"
 import { generateUniqueShortId } from "./folios"
-import { getMexicoTodayBounds } from "./financial-helpers"
+import { getMexicoTodayBounds, parseMexicoNoonDate } from "./financial-helpers"
 import { isLocalCity } from "./viaticos"
 import {
   PAST_SHOW_SOURCE,
@@ -74,8 +74,8 @@ export async function executeCreatePastShow(
       }
     }
 
-    const dateObj = new Date(`${val.eventDate}T12:00:00`)
-    if (isNaN(dateObj.getTime())) {
+    const dateObj = parseMexicoNoonDate(val.eventDate)
+    if (!dateObj) {
       return { success: false, error: "Fecha del show inválida." }
     }
 

@@ -87,6 +87,29 @@ export function formatMexicoDateKey(dateInput: Date | string): string {
 }
 
 /**
+ * Parsea una fecha YYYY-MM-DD (o ISO/Date) al mediodía local de México (`YYYY-MM-DDT12:00:00-06:00`),
+ * garantizando que tanto en UTC (18:00Z) como en America/Mexico_City (12:00) el día calendario
+ * sea exactamente el mismo y nunca se desplace un día por conversión UTC.
+ */
+export function parseMexicoNoonDate(dateInput: Date | string): Date | null {
+  if (dateInput instanceof Date) {
+    if (isNaN(dateInput.getTime())) return null
+    const key = formatMexicoDateKey(dateInput)
+    return key ? new Date(`${key}T12:00:00-06:00`) : null
+  }
+  const raw = String(dateInput || "").trim()
+  if (!raw) return null
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const parsed = new Date(`${raw}T12:00:00-06:00`)
+    return isNaN(parsed.getTime()) ? null : parsed
+  }
+  const parsed = new Date(raw)
+  if (isNaN(parsed.getTime())) return null
+  const key = formatMexicoDateKey(parsed)
+  return key ? new Date(`${key}T12:00:00-06:00`) : parsed
+}
+
+/**
  * Devuelve inicio (00:00:00-06:00) y fin (23:59:59.999-06:00) de un día calendario
  * en America/Mexico_City desplazado `offsetDays` respecto a `now`.
  */

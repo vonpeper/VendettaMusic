@@ -10,7 +10,7 @@ import crypto from "crypto"
 import { getAppUrl } from "@/lib/url"
 import { requireAdminApi as requireAdmin } from "@/lib/auth-guards"
 import { generateUniqueShortId } from "@/lib/folios"
-import { computeCanonicalFinancials, revalidateEventRoutes, safeSyncGoogleCalendar } from "@/lib/events-sync"
+import { computeCanonicalFinancials, parseMexicoNoonDate, revalidateEventRoutes, safeSyncGoogleCalendar } from "@/lib/events-sync"
 
 // --- 🛡️ IN-MEMORY RATE LIMITER (Anti-Spam) ---
 const bookingAttempts = new Map<string, { count: number; firstAttempt: number }>()
@@ -65,9 +65,9 @@ export async function POST(req: NextRequest) {
       packageName, clientName, shortId, city
     })
 
-    // Crear BookingRequest
-    const cleanDate = new Date(`${requestedDate}T12:00:00`)
-    if (isNaN(cleanDate.getTime())) {
+    // Crear BookingRequest con fecha mediodía CDMX (-06:00)
+    const cleanDate = parseMexicoNoonDate(requestedDate)
+    if (!cleanDate) {
       throw new Error(`Fecha inválida recibida: ${requestedDate}`)
     }
 
@@ -270,6 +270,19 @@ export async function PATCH(req: NextRequest) {
 
     if (action === "confirm") {
       let eventId = booking.eventId
+      if (!eventId) {
+        const linkedByBooking = await db.event.findFirst({
+          where: { bookingRequest: { id: bookingId } },
+          select: { id: true },
+        })
+        if (linkedByBooking) {
+          eventId = linkedByBooking.id
+          await db.bookingRequest.update({
+            where: { id: bookingId },
+            data: { eventId },
+          })
+        }
+      }
 
       if (!eventId) {
         // 1. Crear o Vincular Lugar (Location)
@@ -359,55 +372,70 @@ export async function PATCH(req: NextRequest) {
           depositAmount: booking.depositAmount ?? 0,
         })
 
-        // 4. Crear Event automáticamente con horarios operativos derivados si faltan
+        // 4. Crear Event automáticamente con horarios operativos derivados si faltan (sin exponer adminNote)
         const { deriveOperationalScheduleTimes, sanitizeMusicianNotes } = await import("@/lib/notifications/musician-gig-payload")
         const derivedTimes = deriveOperationalScheduleTimes({
           startTime: booking.startTime,
           arrivalTime: booking.arrivalTime,
           setupTime: booking.setupTime,
         })
-        const cleanNotesForMusicians = sanitizeMusicianNotes(adminNote, booking.musicianNotes)
-        const event = await db.event.create({
-          data: {
-            quoteId:          quoteCreated ? quoteId : null,
-            date:             booking.requestedDate,
-            guestCount:       booking.guestCount,
-            startTime:        booking.startTime,
-            performanceStart: booking.startTime,
-            performanceEnd:   booking.endTime,
-            arrivalTime:      derivedTimes.arrivalTime || null,
-            setupTime:        derivedTimes.setupTime || null,
-            dressCode:        booking.dressCode || "",
-            amount:           financials.subtotal,
-            deposit:          financials.deposit,
-            balance:          financials.balance,
-            depositMethod:    booking.paymentMethod,
-            status:           "agendado",
-            venueType:        booking.venueType,
-            mapsLink:         booking.mapsLink,
-            ceremonyType:     booking.ceremonyType || booking.venueType,
-            clientId:         finalClientId,
-            locationId:       locationId,
-            isPublic:         booking.isPublic,
-            clientProvidesAudio: booking.clientProvidesAudio,
-            clientProvidesContract: booking.clientProvidesContract,
-            musicianNotes:    cleanNotesForMusicians !== "Ninguna" ? cleanNotesForMusicians : null,
-            invoice:          financials.invoice,
-            ivaAmount:        financials.ivaAmount,
-            totalWithTax:     financials.totalWithTax,
-            totalIncome:      financials.totalWithTax,
-            source:           "funnel"
+        const cleanNotesForMusicians = sanitizeMusicianNotes(booking.musicianNotes)
+        const eventDateCDMX = parseMexicoNoonDate(booking.requestedDate) || booking.requestedDate
+        eventId = await db.$transaction(async (tx) => {
+          const existingInsideTx = await tx.event.findFirst({
+            where: { bookingRequest: { id: bookingId } },
+            select: { id: true },
+          })
+          if (existingInsideTx) {
+            await tx.bookingRequest.update({
+              where: { id: bookingId },
+              data: { eventId: existingInsideTx.id },
+            })
+            return existingInsideTx.id
           }
-        })
-        eventId = event.id
 
-        // 5. Vincular booking con el eventId
-        await db.bookingRequest.update({
-          where: { id: bookingId },
-          data:  { eventId: eventId }
+          const created = await tx.event.create({
+            data: {
+              quoteId:          quoteCreated ? quoteId : null,
+              date:             eventDateCDMX,
+              guestCount:       booking.guestCount,
+              startTime:        booking.startTime,
+              performanceStart: booking.startTime,
+              performanceEnd:   booking.endTime,
+              arrivalTime:      derivedTimes.arrivalTime || null,
+              setupTime:        derivedTimes.setupTime || null,
+              dressCode:        booking.dressCode || "",
+              amount:           financials.subtotal,
+              deposit:          financials.deposit,
+              balance:          financials.balance,
+              depositMethod:    booking.paymentMethod,
+              status:           "agendado",
+              venueType:        booking.venueType,
+              mapsLink:         booking.mapsLink,
+              ceremonyType:     booking.ceremonyType || booking.venueType,
+              clientId:         finalClientId,
+              locationId:       locationId,
+              isPublic:         booking.isPublic,
+              clientProvidesAudio: booking.clientProvidesAudio,
+              clientProvidesContract: booking.clientProvidesContract,
+              musicianNotes:    cleanNotesForMusicians !== "Ninguna" ? cleanNotesForMusicians : null,
+              invoice:          financials.invoice,
+              ivaAmount:        financials.ivaAmount,
+              totalWithTax:     financials.totalWithTax,
+              totalIncome:      financials.totalWithTax,
+              source:           "funnel"
+            }
+          })
+
+          // 5. Vincular booking con el eventId
+          await tx.bookingRequest.update({
+            where: { id: bookingId },
+            data:  { eventId: created.id }
+          })
+          return created.id
         })
       } else {
-        // Si ya existe, actualizamos status y notas
+        // Si ya existe, actualizamos status (jamás copiar adminNote en musicianNotes)
         await db.bookingRequest.update({
           where: { id: bookingId },
           data: { 
@@ -419,7 +447,6 @@ export async function PATCH(req: NextRequest) {
           where: { id: eventId },
           data: { 
             status: "agendado",
-            musicianNotes: adminNote || undefined 
           }
         })
       }
@@ -608,7 +635,10 @@ export async function PUT(req: NextRequest) {
       dataToUpdate.municipio = updates.city
     }
     if (updates.mapsLink)      dataToUpdate.mapsLink      = updates.mapsLink
-    if (updates.requestedDate) dataToUpdate.requestedDate = new Date(`${updates.requestedDate}T12:00:00`)
+    if (updates.requestedDate) {
+      const parsed = parseMexicoNoonDate(updates.requestedDate)
+      if (parsed) dataToUpdate.requestedDate = parsed
+    }
     if (updates.isPublic !== undefined) dataToUpdate.isPublic = Boolean(updates.isPublic)
     if (updates.clientProvidesAudio !== undefined) dataToUpdate.clientProvidesAudio = Boolean(updates.clientProvidesAudio)
     if (updates.clientProvidesContract !== undefined) dataToUpdate.clientProvidesContract = Boolean(updates.clientProvidesContract)

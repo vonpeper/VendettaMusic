@@ -1,9 +1,10 @@
 import { db } from "@/lib/db"
 import { Button } from "@/components/ui/button"
 import { AttendanceConfirmButtons } from "@/components/musicians/AttendanceConfirmButtons"
-import { CheckCircle2, Calendar, MapPin, Clock } from "lucide-react"
+import { CheckCircle2, Calendar, MapPin, Clock, Sparkles, Shirt } from "lucide-react"
 import Link from "next/link"
 import { Metadata } from "next"
+import { resolveMusicianGigTemplateData } from "@/lib/notifications/musician-gig-payload"
 
 export async function generateMetadata({
   params,
@@ -25,9 +26,9 @@ export async function generateMetadata({
   const musicianName = musician?.user?.name || "Músico"
   const eventName = event?.customName || "Show Vendetta"
   
-  // Format event date
+  // Format event date in America/Mexico_City
   const eventDate = event?.date
-    ? new Date(event.date).toLocaleDateString("es-MX", { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+    ? new Date(event.date).toLocaleDateString("es-MX", { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Mexico_City' })
     : ""
 
   return {
@@ -85,7 +86,13 @@ export default async function ConfirmationPage({
     }),
     db.event.findUnique({
       where: { id: eventId },
-      include: { location: true },
+      include: {
+        location: true,
+        client: { include: { user: true } },
+        bookingRequest: {
+          include: { sourceInquiry: { select: { message: true } } },
+        },
+      },
     }),
     db.eventMusician.findFirst({
       where: { eventId, musicianId }
@@ -105,6 +112,19 @@ export default async function ConfirmationPage({
       </div>
     )
   }
+
+  const gigSummary = resolveMusicianGigTemplateData({
+    musicianName: musician.user?.name || "Músico",
+    formattedDate: event.date.toLocaleDateString("es-MX", {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      timeZone: "America/Mexico_City",
+    }),
+    event,
+    booking: event.bookingRequest || null,
+  })
 
   if (showSuccess) {
     // ... (existing success view)
@@ -128,23 +148,28 @@ export default async function ConfirmationPage({
             Gracias {musician.user?.name || "Músico"}, tu asistencia para el evento con {event.customName || "Vendetta"} ha sido registrada correctamente.
           </p>
           <div className="space-y-4">
-             <div className="p-4 bg-white/5 rounded-2xl border border-white/10 text-left">
-                <div className="flex items-center gap-3 text-white font-bold mb-2">
-                   <Calendar className="w-4 h-4 text-primary" />
-                   {event.date.toLocaleDateString("es-MX", { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })}
+             <div className="p-4 bg-white/5 rounded-2xl border border-white/10 text-left space-y-2">
+                <div className="flex items-center gap-3 text-white font-bold">
+                   <Calendar className="w-4 h-4 text-primary shrink-0" />
+                   {event.date.toLocaleDateString("es-MX", { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Mexico_City' })}
                 </div>
-                {event.performanceStart && (
-                  <div className="flex items-center gap-3 text-gray-300 text-sm mb-2">
-                    <Clock className="w-4 h-4 text-primary" />
-                    Show: {event.performanceStart} {event.performanceEnd ? ` - ${event.performanceEnd}` : ''}
+                <div className="flex items-center gap-3 text-gray-300 text-sm">
+                  <Sparkles className="w-4 h-4 text-primary shrink-0" />
+                  <span>{gigSummary.ceremony} · Vestimenta: {gigSummary.dressCode}</span>
+                </div>
+                <div className="flex items-center gap-3 text-gray-300 text-sm">
+                  <Clock className="w-4 h-4 text-primary shrink-0" />
+                  <span>Llegada: {gigSummary.arrivalTime} · Montaje: {gigSummary.setupTime} · Show: {gigSummary.performanceStart} - {gigSummary.performanceEnd}</span>
+                </div>
+                <div className="flex items-start gap-3 text-gray-300 text-sm">
+                  <MapPin className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                  <div>
+                    <div>{gigSummary.location}</div>
+                    {gigSummary.address !== "Por confirmar" && gigSummary.address !== gigSummary.location && (
+                      <div className="text-xs text-gray-400">{gigSummary.address}</div>
+                    )}
                   </div>
-                )}
-                {event.location && (
-                  <div className="flex items-center gap-3 text-gray-300 text-sm">
-                    <MapPin className="w-4 h-4 text-primary" />
-                    {event.location.name}
-                  </div>
-                )}
+                </div>
              </div>
           </div>
         </div>
@@ -175,7 +200,7 @@ export default async function ConfirmationPage({
           <div className="p-4 bg-white/5 rounded-2xl border border-white/10 text-left">
              <div className="text-white font-bold text-sm mb-1">{event.customName || "Evento Vendetta"}</div>
              <div className="text-gray-400 text-xs">
-                {event.date.toLocaleDateString("es-MX", { day: 'numeric', month: 'long' })}
+                {event.date.toLocaleDateString("es-MX", { day: 'numeric', month: 'long', timeZone: 'America/Mexico_City' })}
              </div>
           </div>
         </div>
@@ -208,19 +233,46 @@ export default async function ConfirmationPage({
             <span className="text-primary">●</span> {event.customName || "Show Vendetta"}
           </div>
           <div className="flex items-center gap-3 text-gray-300 text-sm">
-            <Calendar className="w-4 h-4 text-primary" />
-            {event.date.toLocaleDateString("es-MX", { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })}
+            <Calendar className="w-4 h-4 text-primary shrink-0" />
+            {event.date.toLocaleDateString("es-MX", { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', timeZone: 'America/Mexico_City' })}
           </div>
-          {event.performanceStart && (
-            <div className="flex items-center gap-3 text-gray-300 text-sm">
-              <Clock className="w-4 h-4 text-primary" />
-              {event.performanceStart} - {event.performanceEnd || '---'}
+          <div className="flex items-center gap-3 text-gray-300 text-sm">
+            <Sparkles className="w-4 h-4 text-primary shrink-0" />
+            <span>Tipo: {gigSummary.ceremony}</span>
+          </div>
+          <div className="flex items-center gap-3 text-gray-300 text-sm">
+            <Shirt className="w-4 h-4 text-primary shrink-0" />
+            <span>Vestimenta: {gigSummary.dressCode}</span>
+          </div>
+          <div className="flex items-start gap-3 text-gray-300 text-sm">
+            <Clock className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <div>Llegada: {gigSummary.arrivalTime} · Montaje: {gigSummary.setupTime}</div>
+              <div>Show: {gigSummary.performanceStart} - {gigSummary.performanceEnd}</div>
             </div>
-          )}
-          {event.location && (
-            <div className="flex items-center gap-3 text-gray-300 text-sm">
-              <MapPin className="w-4 h-4 text-primary" />
-              {event.location.name}
+          </div>
+          <div className="flex items-start gap-3 text-gray-300 text-sm">
+            <MapPin className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <div className="font-medium text-white">{gigSummary.location}</div>
+              {gigSummary.address !== "Por confirmar" && gigSummary.address !== gigSummary.location && (
+                <div className="text-xs text-gray-400">{gigSummary.address}</div>
+              )}
+              {gigSummary.mapsLink !== "Por confirmar" && (
+                <a
+                  href={gigSummary.mapsLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-primary underline inline-block"
+                >
+                  Abrir ubicación en Maps
+                </a>
+              )}
+            </div>
+          </div>
+          {gigSummary.notes && gigSummary.notes !== "Ninguna" && (
+            <div className="text-xs text-amber-200/90 bg-amber-500/10 border border-amber-500/20 rounded-xl p-3">
+              📝 <strong>Notas:</strong> {gigSummary.notes}
             </div>
           )}
         </div>

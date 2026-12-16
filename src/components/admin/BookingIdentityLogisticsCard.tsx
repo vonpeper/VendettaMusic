@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useEffect, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -27,6 +27,7 @@ import {
   ArchiveX
 } from "lucide-react"
 import { formatDateMX, cn } from "@/lib/utils"
+import { formatMexicoDateKey } from "@/lib/financial-helpers"
 import { getValidWhatsappPhone, toWaLink } from "@/lib/phone"
 import {
   updateBookingIdentityAction,
@@ -37,6 +38,7 @@ import { MapsStatusBadge } from "./MapsStatusBadge"
 import { getMapsStatus, getPinRequestWhatsAppUrl } from "@/lib/viaticos/maps-status"
 import {
   DRESS_CODE_LABELS_MAP,
+  EVENT_TYPE_PRESETS,
   MUSICIAN_GIG_DEFAULT_TEMPLATE,
   deriveOperationalScheduleTimes,
   formatDressCodeLabel,
@@ -147,9 +149,50 @@ function resolveExpiryLabel(
 }
 
 function toDateInputValue(d: Date | string): string {
-  const parsed = new Date(d)
-  if (isNaN(parsed.getTime())) return ""
-  return parsed.toISOString().split("T")[0]
+  return formatMexicoDateKey(d)
+}
+
+function buildInitialFormState(props: {
+  clientName: string
+  clientPhone: string
+  clientEmail?: string | null
+  requestedDate: Date | string
+  startTime: string
+  endTime: string
+  arrivalTime?: string | null
+  setupTime?: string | null
+  dressCode?: string | null
+  musicianNotes?: string | null
+  address: string
+  city: string
+  state: string
+  mapsLink?: string | null
+  guestCount?: number | null
+  venueType: string
+}) {
+  const derived = deriveOperationalScheduleTimes({
+    startTime: props.startTime || "21:00",
+    arrivalTime: props.arrivalTime,
+    setupTime: props.setupTime,
+  })
+  return {
+    clientName: props.clientName || "",
+    clientPhone: props.clientPhone || "",
+    clientEmail: props.clientEmail || "",
+    requestedDate: toDateInputValue(props.requestedDate),
+    startTime: props.startTime || "21:00",
+    endTime: props.endTime || "23:00",
+    arrivalTime: derived.arrivalTime || "",
+    setupTime: derived.setupTime || "",
+    dressCode: props.dressCode || "",
+    musicianNotes: props.musicianNotes || "",
+    address: props.address || "",
+    city: props.city || "",
+    state: props.state || "Estado de México",
+    mapsLink: props.mapsLink || "",
+    guestCount: props.guestCount ? String(props.guestCount) : "",
+    venueType: props.venueType || "privado",
+  }
 }
 
 export function BookingIdentityLogisticsCard({
@@ -188,30 +231,53 @@ export function BookingIdentityLogisticsCard({
   const [copiedLink, setCopiedLink] = useState(false)
   const [showMusicianPreview, setShowMusicianPreview] = useState(false)
 
-  const initialTimes = deriveOperationalScheduleTimes({
-    startTime: startTime || "21:00",
+  const buildPropsForm = () =>
+    buildInitialFormState({
+      clientName,
+      clientPhone,
+      clientEmail,
+      requestedDate,
+      startTime,
+      endTime,
+      arrivalTime,
+      setupTime,
+      dressCode,
+      musicianNotes,
+      address,
+      city,
+      state,
+      mapsLink,
+      guestCount,
+      venueType,
+    })
+
+  const [form, setForm] = useState(buildPropsForm)
+
+  // Mantener sincronizados los datos cuando cambia el folio o tras router.refresh() sin pisar edición activa
+  useEffect(() => {
+    if (!isEditing) {
+      setForm(buildPropsForm())
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    bookingId,
+    clientName,
+    clientPhone,
+    clientEmail,
+    requestedDate,
+    startTime,
+    endTime,
     arrivalTime,
     setupTime,
-  })
-
-  const [form, setForm] = useState({
-    clientName: clientName || "",
-    clientPhone: clientPhone || "",
-    clientEmail: clientEmail || "",
-    requestedDate: toDateInputValue(requestedDate),
-    startTime: startTime || "21:00",
-    endTime: endTime || "23:00",
-    arrivalTime: initialTimes.arrivalTime || "",
-    setupTime: initialTimes.setupTime || "",
-    dressCode: dressCode || "",
-    musicianNotes: musicianNotes || "",
-    address: address || "",
-    city: city || "",
-    state: state || "Estado de México",
-    mapsLink: mapsLink || "",
-    guestCount: guestCount ? String(guestCount) : "",
-    venueType: venueType || "privado",
-  })
+    dressCode,
+    musicianNotes,
+    address,
+    city,
+    state,
+    mapsLink,
+    guestCount,
+    venueType,
+  ])
 
   const handleStartTimeChange = (newStart: string) => {
     setForm((f) => {
@@ -527,16 +593,25 @@ export function BookingIdentityLogisticsCard({
 
               <div className="space-y-1 min-w-0">
                 <Label className="text-[11px] font-bold text-muted-foreground">Vestimenta (Músicos)</Label>
-                <select
+                <Input
+                  list={`dress-code-presets-${bookingId}`}
                   value={form.dressCode}
                   onChange={(e) => setForm(f => ({ ...f, dressCode: e.target.value }))}
-                  className="flex h-9 w-full rounded-xl border border-input bg-background px-3 py-1 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                >
-                  <option value="">Por definir</option>
-                  {Object.entries(DRESS_CODE_LABELS_MAP).map(([val, label]) => (
-                    <option key={val} value={val}>{label}</option>
+                  placeholder="Formal Negro, Semi-formal, Temática 80s..."
+                  className="h-9 text-xs rounded-xl"
+                />
+                <datalist id={`dress-code-presets-${bookingId}`}>
+                  <option value="Formal Negro" />
+                  <option value="Semi-formal" />
+                  <option value="Temática 80s" />
+                  <option value="Formal" />
+                  <option value="Formal Casual" />
+                  <option value="Rock / Casual" />
+                  <option value="Concierto Nocturno" />
+                  {Object.keys(DRESS_CODE_LABELS_MAP).map((k) => (
+                    <option key={k} value={k} />
                   ))}
-                </select>
+                </datalist>
               </div>
 
               <div className="space-y-1 sm:col-span-2 min-w-0">
@@ -553,11 +628,17 @@ export function BookingIdentityLogisticsCard({
                 <div className="space-y-1">
                   <Label className="text-[11px] font-bold text-muted-foreground">Tipo Evento</Label>
                   <Input
+                    list={`event-type-presets-${bookingId}`}
                     value={form.venueType}
                     onChange={(e) => setForm(f => ({ ...f, venueType: e.target.value }))}
-                    placeholder="boda, privado..."
+                    placeholder="Boda, XV Años, Cumpleaños, Empresarial..."
                     className="h-9 text-xs rounded-xl"
                   />
+                  <datalist id={`event-type-presets-${bookingId}`}>
+                    {EVENT_TYPE_PRESETS.map((preset) => (
+                      <option key={preset} value={preset} />
+                    ))}
+                  </datalist>
                 </div>
                 <div className="space-y-1">
                   <Label className="text-[11px] font-bold text-muted-foreground">Aforo (pax)</Label>
@@ -618,7 +699,10 @@ export function BookingIdentityLogisticsCard({
                 size="sm"
                 variant="outline"
                 disabled={isPending}
-                onClick={() => setIsEditing(false)}
+                onClick={() => {
+                  setForm(buildPropsForm())
+                  setIsEditing(false)
+                }}
                 className="h-9 px-4 rounded-xl text-xs"
               >
                 <X className="w-3.5 h-3.5 mr-1" />
@@ -747,7 +831,7 @@ export function BookingIdentityLogisticsCard({
                   musicianName: "[Nombre Músico]",
                   confirmLink: "https://vendetta.mx/confirmar/[id-musico]/[id-evento]",
                   formattedDate: form.requestedDate
-                    ? formatDateMX(`${form.requestedDate}T12:00:00`, "d 'de' MMMM")
+                    ? formatDateMX(`${form.requestedDate}T12:00:00-06:00`, "d 'de' MMMM")
                     : "Por confirmar",
                   booking: {
                     shortId,
