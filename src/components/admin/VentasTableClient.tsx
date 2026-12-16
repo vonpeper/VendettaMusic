@@ -79,11 +79,11 @@ import { getMapsStatus } from "@/lib/viaticos/maps-status"
 export interface PendingInquiryItem {
   id: string
   name: string
-  phone: string
+  phone?: string | null
   email?: string | null
-  requestedDate?: string | null
+  requestedDate?: Date | string | null
   eventType?: string | null
-  message: string
+  message?: string | null
   status: string
   createdAt: Date | string
 }
@@ -887,14 +887,16 @@ export function VentasTableClient({
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {matchedInquiries.map(inq => {
-              const waUrl = getWhatsAppDirectUrl(inq.phone, inq.name)
+              const waUrl = getWhatsAppDirectUrl(inq.phone || "", inq.name)
               return (
                 <div key={inq.id} className="p-3 rounded-xl bg-muted/20 border border-border/30 flex flex-col justify-between gap-2.5 min-w-0">
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold text-sm text-foreground truncate">{inq.name}</span>
                       {inq.requestedDate && (
-                        <span className="text-[11px] font-mono text-blue-500 shrink-0">{inq.requestedDate}</span>
+                        <span className="text-[11px] font-mono text-blue-500 shrink-0">
+                          {formatDateMX(inq.requestedDate, "dd/MM/yyyy")}
+                        </span>
                       )}
                     </div>
                     <div className="text-xs font-mono text-muted-foreground truncate">

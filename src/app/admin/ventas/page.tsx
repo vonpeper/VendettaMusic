@@ -78,6 +78,14 @@ export default async function AdminVentasPage() {
     }
   })
 
+  const serializedPendingInquiries = pendingInquiries.map((inq) => ({
+    ...inq,
+    phone: inq.phone || "",
+    message: inq.message || "",
+    requestedDate: inq.requestedDate ? inq.requestedDate.toISOString() : null,
+    createdAt: inq.createdAt.toISOString(),
+  }))
+
   const confirmedCount = itemsWithNotifications.filter(b =>
     ["agendado", "confirmado", "completado"].includes((b.status || "").toLowerCase())
   ).length
@@ -163,7 +171,7 @@ export default async function AdminVentasPage() {
 
       <VentasTableClient
         items={itemsWithNotifications as any}
-        inquiries={pendingInquiries as any}
+        inquiries={serializedPendingInquiries}
         followUpTemplate={config?.msgTemplateFollowUp}
       />
 
