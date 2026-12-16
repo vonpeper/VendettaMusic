@@ -576,30 +576,28 @@ export function getShowPackageHourlyRate(packageName?: string | null): number {
 /**
  * Calcula el precio base del paquete musical según la duración en horas.
  * 
- * Reglas de Negocio Oficiales:
- * - Essential / Show Pop Rock:
- *   - Base 2 Horas: $8,500 MXN (Precio gancho competitivo en Toluca con 4 músicos, staff técnico y audio propio).
- *   - Horas adicionales: +$5,000 MXN / hora ($1,000 para CADA músico, $300 staff, $700 oficina/audio).
- *     2 hrs = $8,500 | 3 hrs = $13,500 | 4 hrs = $18,500 | 5 hrs = $23,500.
- * - Experience / Full Band:
- *   - Base 2 Horas: $15,500 MXN | Horas adicionales: +$7,750 MXN / hr.
- * - Festival Premium:
- *   - Base 2 Horas: $25,500 MXN | Horas adicionales: +$12,750 MXN / hr.
+ * Reglas de Negocio Oficiales (tarifa proporcional = base 2h / 2 * horas):
+ * - Essential / Show Pop Rock ($4,250/hr):
+ *   - Base 2 Horas: $8,500 MXN
+ *   - 3 hrs = $12,750 | 4 hrs = $17,000 | 5 hrs = $21,250.
+ * - Experience / Full Band ($7,750/hr):
+ *   - Base 2 Horas: $15,500 MXN | 3 hrs = $23,250 | 4 hrs = $31,000.
+ * - Festival Premium ($12,750/hr):
+ *   - Base 2 Horas: $25,500 MXN | 3 hrs = $38,250 | 4 hrs = $51,000.
  */
 export function calculateShowPackageBasePrice(packageName?: string | null, hours: number = 2): number {
   const h = Math.max(2, hours)
   const name = (packageName || "").toLowerCase()
 
   if (name.includes("festival")) {
-    return h <= 2 ? 25500 : 25500 + Math.round((h - 2) * 12750)
+    return h <= 2 ? 25500 : Math.round((25500 / 2) * h)
   }
   if (name.includes("experience") || name.includes("full")) {
-    return h <= 2 ? 15500 : 15500 + Math.round((h - 2) * 7750)
+    return h <= 2 ? 15500 : Math.round((15500 / 2) * h)
   }
 
-  // Essential / Show Pop Rock estándar
-  if (h <= 2) return 8500
-  return 8500 + Math.round((h - 2) * 5000)
+  // Essential / Show Pop Rock estándar: $8,500 / 2 * h ($4,250/hr)
+  return h <= 2 ? 8500 : Math.round((8500 / 2) * h)
 }
 
 export type CanonicalPackageKind = "essential" | "full_band" | "festival" | "custom"
@@ -626,7 +624,7 @@ export function detectCanonicalPackageKind(
     n.includes("personalizado") ||
     n.includes("show")
   ) {
-    if (amt === 8500 || amt === 13500 || amt === 18500 || amt === 23500) return "essential"
+    if (amt === 8500 || amt === 12750 || amt === 17000 || amt === 21250) return "essential"
     if (amt === 15500 || amt === 23250 || amt === 31000) return "full_band"
     if (amt === 25500 || amt === 38250 || amt === 51000) return "festival"
   }

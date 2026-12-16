@@ -127,11 +127,11 @@ describe("Motor Centralizado de Precios (pricing.ts)", () => {
     assert.equal(getShowPackageHourlyRate("Experience"), 7750)
     assert.equal(getShowPackageHourlyRate("Festival Premium"), 12750)
 
-    // Curva oficial de precios: Base 2h = $8,500 | Horas adicionales = +$5,000/hr ($1,000/hr x músico)
+    // Curva oficial de precios: Base 2h = $8,500 ($4,250/hr) -> (8500 / 2) * h
     assert.equal(calculateShowPackageBasePrice("Essential", 2), 8500)   // 2 horas = $8,500
-    assert.equal(calculateShowPackageBasePrice("Essential", 3), 13500)  // 3 horas = $13,500
-    assert.equal(calculateShowPackageBasePrice("Essential", 4), 18500)  // 4 horas = $18,500
-    assert.equal(calculateShowPackageBasePrice("Essential", 5), 23500)  // 5 horas = $23,500
+    assert.equal(calculateShowPackageBasePrice("Essential", 3), 12750)  // 3 horas = $12,750
+    assert.equal(calculateShowPackageBasePrice("Essential", 4), 17000)  // 4 horas = $17,000
+    assert.equal(calculateShowPackageBasePrice("Essential", 5), 21250)  // 5 horas = $21,250
 
     // Paquetes Experience y Festival
     assert.equal(calculateShowPackageBasePrice("Experience", 2), 15500)
@@ -141,7 +141,7 @@ describe("Motor Centralizado de Precios (pricing.ts)", () => {
 
     // Foráneo (+20%)
     const price5h = calculateShowPackageBasePrice("Essential", 5)
-    assert.equal(calculateShowBasePrice(price5h, true), 28200) // 23500 * 1.2 = 28200
+    assert.equal(calculateShowBasePrice(price5h, true), 25500) // 21250 * 1.2 = 25500
     assert.equal(calculateShowBasePrice(8500, true), 10200)   // 8500 * 1.2 = 10200
   })
 
@@ -157,23 +157,23 @@ describe("Motor Centralizado de Precios (pricing.ts)", () => {
     assert.equal(priv2h.audioAndOfficeProfit, 1900)
     assert.equal(priv2h.ownerTotalTakeHome, 3400)
 
-    // Privado 3 Horas ($13,500): Músicos $2,250 c/u ($750/hr), Staff $900, Vendetta $3,600, Dueño Total $5,850
+    // Privado 3 Horas ($12,750): Músicos $2,250 c/u ($750/hr), Staff $900, Vendetta $2,850, Dueño Total $5,100
     const priv3h = calculateEventCostBreakdown(3, "privado")
-    assert.equal(priv3h.totalPrice, 13500)
+    assert.equal(priv3h.totalPrice, 12750)
     assert.equal(priv3h.musicianPayEach, 2250)
     assert.equal(priv3h.musiciansTotal, 9000)
     assert.equal(priv3h.staffPay, 900)
-    assert.equal(priv3h.audioAndOfficeProfit, 3600)
-    assert.equal(priv3h.ownerTotalTakeHome, 5850)
+    assert.equal(priv3h.audioAndOfficeProfit, 2850)
+    assert.equal(priv3h.ownerTotalTakeHome, 5100)
 
-    // Privado 5 Horas ($23,500): Músicos $3,750 c/u ($750/hr), Staff $1,500, Vendetta $7,000, Dueño Total $10,750
+    // Privado 5 Horas ($21,250): Músicos $3,750 c/u ($750/hr), Staff $1,500, Vendetta $4,750, Dueño Total $8,500
     const priv5h = calculateEventCostBreakdown(5, "privado")
-    assert.equal(priv5h.totalPrice, 23500)
+    assert.equal(priv5h.totalPrice, 21250)
     assert.equal(priv5h.musicianPayEach, 3750)
     assert.equal(priv5h.musiciansTotal, 15000)
     assert.equal(priv5h.staffPay, 1500)
-    assert.equal(priv5h.audioAndOfficeProfit, 7000)
-    assert.equal(priv5h.ownerTotalTakeHome, 10750)
+    assert.equal(priv5h.audioAndOfficeProfit, 4750)
+    assert.equal(priv5h.ownerTotalTakeHome, 8500)
 
     // Bar 2 Horas ($3,800): Músicos $850 c/u, Staff $400, Vendetta $0 (0 comisión), Dueño Total $850
     const bar = calculateEventCostBreakdown(2, "bar")
@@ -558,7 +558,7 @@ describe("Motor Centralizado de Precios (pricing.ts)", () => {
     assert.equal(calculateShowPackageBasePrice("Show Vendetta - Full Band", 2), 15500)
     assert.equal(calculateShowPackageBasePrice("Show Vendetta - Full Band", 3), 23250)
 
-    // 1. Essential 2h Local ($8,500) -> 3h Local = $13,500
+    // 1. Essential 2h Local ($8,500) -> 3h Local = $12,750 ($4,250/hr)
     const essLocal3h = recalculateBasePriceForScheduleOrZoneChange({
       packageName: "Show Vendetta - Essential",
       currentShowBasePrice: 8500,
@@ -567,10 +567,10 @@ describe("Motor Centralizado de Precios (pricing.ts)", () => {
       oldIsForaneo: false,
       newIsForaneo: false,
     })
-    assert.equal(essLocal3h.newLocalBase, 13500)
-    assert.equal(essLocal3h.newShowBasePrice, 13500)
+    assert.equal(essLocal3h.newLocalBase, 12750)
+    assert.equal(essLocal3h.newShowBasePrice, 12750)
 
-    // 2. Essential 2h Local ($8,500) -> cambia a Foráneo y agrega +1h (3h) = 13,500 * 1.2 = $16,200
+    // 2. Essential 2h Local ($8,500) -> cambia a Foráneo y agrega +1h (3h) = 12,750 * 1.2 = $15,300
     const essForaneo3h = recalculateBasePriceForScheduleOrZoneChange({
       packageName: "Essential",
       currentShowBasePrice: 8500,
@@ -579,8 +579,8 @@ describe("Motor Centralizado de Precios (pricing.ts)", () => {
       oldIsForaneo: false,
       newIsForaneo: true,
     })
-    assert.equal(essForaneo3h.newLocalBase, 13500)
-    assert.equal(essForaneo3h.newShowBasePrice, 16200)
+    assert.equal(essForaneo3h.newLocalBase, 12750)
+    assert.equal(essForaneo3h.newShowBasePrice, 15300)
 
     // 3. Full Band ya Foráneo 2h ($18,600) -> agrega +1h (3h) manteniendo Foráneo (NO multiplica 1.2x doble!)
     const fbForaneo3h = recalculateBasePriceForScheduleOrZoneChange({
@@ -606,7 +606,7 @@ describe("Motor Centralizado de Precios (pricing.ts)", () => {
     })
     assert.equal(backLocal.newShowBasePrice, 8500)
 
-    // 5. Tarifa negociada ($8,000 Essential 2h) + 1 hora -> $13,000 preservando -$500 de descuento base
+    // 5. Tarifa negociada ($8,000 Essential 2h) + 1 hora -> $12,250 preservando -$500 de descuento base
     const negotiated = recalculateBasePriceForScheduleOrZoneChange({
       packageName: "Essential",
       currentShowBasePrice: 8000,
@@ -615,9 +615,9 @@ describe("Motor Centralizado de Precios (pricing.ts)", () => {
       oldIsForaneo: false,
       newIsForaneo: false,
     })
-    assert.equal(negotiated.newShowBasePrice, 13000)
+    assert.equal(negotiated.newShowBasePrice, 12250)
 
-    // 6. Nombre genérico ("Show Vendetta", "Paquete Personalizado") con tarifa $8,500 (2h) + 1h -> $13,500
+    // 6. Nombre genérico ("Show Vendetta", "Paquete Personalizado") con tarifa $8,500 (2h) + 1h -> $12,750
     const { detectCanonicalPackageKind } = await import("./pricing")
     assert.equal(detectCanonicalPackageKind("Show Vendetta", 8500), "essential")
     assert.equal(detectCanonicalPackageKind("Paquete Personalizado", 15500), "full_band")
@@ -629,7 +629,7 @@ describe("Motor Centralizado de Precios (pricing.ts)", () => {
       oldIsForaneo: false,
       newIsForaneo: false,
     })
-    assert.equal(genericEssential3h.newShowBasePrice, 13500)
+    assert.equal(genericEssential3h.newShowBasePrice, 12750)
   })
 })
 

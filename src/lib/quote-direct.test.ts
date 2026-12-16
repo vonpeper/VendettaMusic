@@ -3,15 +3,15 @@ import assert from "node:assert/strict"
 import { calculateEventHours, calculateShowPackageBasePrice, calculateShowBasePrice } from "./pricing"
 
 describe("Reglas de Cotizador Directo (Horas, Aforo > 100 y Producción)", () => {
-  it("debe calcular correctamente 5 horas con la curva oficial ($8,500 + $5,000/hr adicional = $23,500)", () => {
+  it("debe calcular correctamente 5 horas con la curva oficial ($8,500 / 2 * 5 = $21,250)", () => {
     const horas = calculateEventHours("04:00 PM", "09:00 PM")
     assert.equal(horas, 5)
 
     const localBase = calculateShowPackageBasePrice(null, horas) // Essential 5h
-    assert.equal(localBase, 23500) // $8,500 + 3 * $5,000 = $23,500 MXN
+    assert.equal(localBase, 21250) // ($8,500 / 2) * 5 = $21,250 MXN
 
     const showPrice = calculateShowBasePrice(localBase, false)
-    assert.equal(showPrice, 23500)
+    assert.equal(showPrice, 21250)
   })
 
   it("debe calcular correctamente 2 horas por defecto ($8,500 MXN)", () => {
@@ -22,12 +22,12 @@ describe("Reglas de Cotizador Directo (Horas, Aforo > 100 y Producción)", () =>
     assert.equal(localBase, 8500)
   })
 
-  it("debe calcular correctamente eventos nocturnos que cruzan medianoche (08:00 PM a 01:00 AM = 5h -> $23,500)", () => {
+  it("debe calcular correctamente eventos nocturnos que cruzan medianoche (08:00 PM a 01:00 AM = 5h -> $21,250)", () => {
     const horas = calculateEventHours("08:00 PM", "01:00 AM")
     assert.equal(horas, 5)
 
     const localBase = calculateShowPackageBasePrice("Essential", horas)
-    assert.equal(localBase, 23500)
+    assert.equal(localBase, 21250)
   })
 
   it("debe identificar cuando un evento califica para auto-landing o para prospecto/revisión", () => {
@@ -80,10 +80,10 @@ describe("Reglas de Cotizador Directo (Horas, Aforo > 100 y Producción)", () =>
 
   it("debe aplicar recargo foráneo (+20%) para eventos fuera de zona local", () => {
     const horas = 5
-    const local = calculateShowPackageBasePrice("Essential", horas) // 23500
+    const local = calculateShowPackageBasePrice("Essential", horas) // 21250
 
     const foraneo = calculateShowBasePrice(local, true)
-    assert.equal(foraneo, 28200) // 23500 * 1.2 = 28200
+    assert.equal(foraneo, 25500) // 21250 * 1.2 = 25500
   })
 
   it("debe calcular paquetes de mayor producción como Experience y Festival", () => {
