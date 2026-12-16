@@ -1,4 +1,5 @@
-FROM node:22-alpine AS base
+ARG BASE_NODE_IMAGE=public.ecr.aws/docker/library/node:22-alpine
+FROM ${BASE_NODE_IMAGE} AS base
 
 # Node 22 on Alpine (musl). The critical Image Optimizer SVG RCE
 # (GHSA-2464-fhr4-w9xw / CVE-2026-96889) is glibc-specific; musl is not
