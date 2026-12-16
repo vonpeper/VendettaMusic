@@ -3,6 +3,7 @@
 import { db } from "@/lib/db"
 import { autoCompleteConcludedEvents } from "@/lib/events-automation"
 import { formatMexicoDateKey } from "@/lib/financial-helpers"
+import { resolveVenueLocationFields } from "@/lib/locations"
 
 export interface AgendaEvent {
   id: string
@@ -39,7 +40,11 @@ export async function getAgendaEventsAction(): Promise<AgendaEvent[]> {
           location: true,
           package: true,
           client: { include: { user: true } },
-          bookingRequest: true,
+          bookingRequest: {
+            include: {
+              sourceInquiry: { select: { message: true } }
+            }
+          },
           musicians: {
             include: {
               musician: { include: { user: true } }
@@ -66,6 +71,22 @@ export async function getAgendaEventsAction(): Promise<AgendaEvent[]> {
       const end = e.performanceEnd || "23:00"
 
       const confirmedCount = e.musicians?.filter((m) => m.status === "confirmed").length || 0
+      const resolvedLoc = e.bookingRequest
+        ? resolveVenueLocationFields({
+            venueName: e.location?.name,
+            address: e.bookingRequest.address || e.location?.address,
+            calle: e.bookingRequest.calle,
+            numero: e.bookingRequest.numero,
+            colonia: e.bookingRequest.colonia,
+            municipio: e.bookingRequest.municipio,
+            city: e.location?.city || e.bookingRequest.city || e.client?.city,
+            state: e.location?.state || e.bookingRequest.state,
+            zipCode: e.bookingRequest.zipCode,
+            clientName: title,
+            shortId: e.bookingRequest.shortId,
+            inquiryMessage: e.bookingRequest.sourceInquiry?.message,
+          })
+        : null
 
       return {
         id: e.id,
@@ -77,8 +98,8 @@ export async function getAgendaEventsAction(): Promise<AgendaEvent[]> {
         endTime: end,
         arrivalTime: e.arrivalTime,
         setupTime: e.setupTime,
-        locationName: e.location?.name || e.bookingRequest?.address || (e.isPublic ? "Evento Público" : "Lugar Privado"),
-        locationAddress: e.location?.address || e.bookingRequest?.address || null,
+        locationName: resolvedLoc?.locationName || e.location?.name || e.bookingRequest?.address || (e.isPublic ? "Evento Público" : "Lugar Privado"),
+        locationAddress: resolvedLoc?.locationAddress || e.location?.address || e.bookingRequest?.address || null,
         city: e.location?.city || e.bookingRequest?.city || e.client?.city || null,
         mapsLink: e.mapsLink || e.location?.mapsLink || e.bookingRequest?.mapsLink || null,
         ceremonyType: e.ceremonyType || e.bookingRequest?.venueType || "Show",

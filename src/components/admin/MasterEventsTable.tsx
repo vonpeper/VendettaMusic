@@ -11,6 +11,7 @@ import { formatDateMX, cn } from "@/lib/utils"
 import Link from "next/link"
 import { MapsStatusBadge } from "./MapsStatusBadge"
 import { getMapsStatus } from "@/lib/viaticos/maps-status"
+import { resolveVenueLocationFields } from "@/lib/locations-shared"
 
 import {
   DropdownMenu,
@@ -170,6 +171,30 @@ export function MasterEventsTable({ events, clients, locations, packages, staff,
                                       eventDate.getUTCFullYear() === now.getFullYear()
                 const monthShort = isValidDate ? eventDate.toLocaleString("es-MX", { month: "short", timeZone: "UTC" }) : "---"
                 const dayNum = isValidDate ? eventDate.getUTCDate() : "--"
+                const resolvedVenue = resolveVenueLocationFields({
+                  venueName: evt.location?.name,
+                  address: evt.bookingRequest?.address || evt.location?.address,
+                  calle: evt.bookingRequest?.calle,
+                  numero: evt.bookingRequest?.numero,
+                  colonia: evt.bookingRequest?.colonia,
+                  municipio: evt.bookingRequest?.municipio,
+                  city: evt.location?.city || evt.bookingRequest?.city || evt.client?.city,
+                  state: evt.location?.state || evt.bookingRequest?.state,
+                  zipCode: evt.bookingRequest?.zipCode,
+                  clientName: evt.customName || evt.client?.user?.name,
+                  shortId: evt.bookingRequest?.shortId,
+                  inquiryMessage: evt.bookingRequest?.sourceInquiry?.message,
+                })
+                const displayVenueName = resolvedVenue.locationName
+                const displayVenueAddress =
+                  resolvedVenue.locationAddress &&
+                  resolvedVenue.locationAddress !== displayVenueName &&
+                  resolvedVenue.locationAddress !== "Dirección no especificada"
+                    ? resolvedVenue.locationAddress
+                    : evt.location?.city
+                      ? [evt.location.city, evt.location.state].filter(Boolean).join(", ")
+                      : null
+                const folioBadge = evt.bookingRequest?.shortId
                 
                 return (
                   <TableRow key={evt.id} className="flex flex-col lg:table-row bg-card lg:bg-transparent border border-border/40 lg:border-b lg:border-t-0 lg:border-x-0 rounded-2xl lg:rounded-none mb-6 lg:mb-0 align-top hover:bg-blue-600/5 transition-colors relative shadow-sm lg:shadow-none overflow-hidden">
@@ -185,8 +210,13 @@ export function MasterEventsTable({ events, clients, locations, packages, staff,
                           <div className="flex-1 min-w-0">
                             <div className="font-black text-foreground text-lg leading-tight truncate">
                               {evt.bookingRequest ? (
-                                <Link href={`/admin/ventas/${evt.bookingRequest.id}`} className="hover:text-blue-600 flex items-center gap-1.5 transition-colors">
+                                <Link href={`/admin/ventas/${evt.bookingRequest.id}`} className="hover:text-blue-600 flex flex-wrap items-center gap-1.5 transition-colors">
                                   <span className="truncate">{evt.customName || evt.client?.user?.name || "Sin nombre"}</span>
+                                  {folioBadge && (
+                                    <Badge variant="outline" className="text-[10px] font-mono font-bold px-1.5 py-0 border-primary/30 text-primary shrink-0">
+                                      {folioBadge}
+                                    </Badge>
+                                  )}
                                   <Info className="w-4 h-4 text-blue-500/50 shrink-0" />
                                 </Link>
                               ) : (
@@ -195,10 +225,13 @@ export function MasterEventsTable({ events, clients, locations, packages, staff,
                             </div>
                             <div className="mt-2 space-y-1.5 min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                                {evt.location && (
+                                {(displayVenueName || evt.location) && (
                                   <div className="text-sm text-muted-foreground flex items-center gap-1.5 truncate max-w-full">
                                     <MapPin className="w-3.5 h-3.5 opacity-50 shrink-0" />
-                                    <span className="truncate">{evt.location.name}</span>
+                                    <span className="truncate font-medium text-foreground/90">{displayVenueName || evt.location?.name}</span>
+                                    {displayVenueAddress && (
+                                      <span className="text-xs text-muted-foreground truncate">· {displayVenueAddress}</span>
+                                    )}
                                   </div>
                                 )}
                                 <MapsStatusBadge
@@ -305,9 +338,14 @@ export function MasterEventsTable({ events, clients, locations, packages, staff,
                         {evt.bookingRequest ? (
                           <Link 
                             href={`/admin/ventas/${evt.bookingRequest.id}`}
-                            className="hover:text-blue-600 transition-colors flex items-center gap-2"
+                            className="hover:text-blue-600 transition-colors flex flex-wrap items-center gap-2"
                           >
-                            {evt.customName || evt.client?.user?.name || "Sin nombre"}
+                            <span>{evt.customName || evt.client?.user?.name || "Sin nombre"}</span>
+                            {folioBadge && (
+                              <Badge variant="outline" className="text-[10px] font-mono font-bold px-1.5 py-0 border-primary/30 text-primary shrink-0">
+                                {folioBadge}
+                              </Badge>
+                            )}
                             <Info className="w-3.5 h-3.5 opacity-30" />
                           </Link>
                         ) : (
@@ -345,9 +383,13 @@ export function MasterEventsTable({ events, clients, locations, packages, staff,
 
                       <div className="mt-2 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          {evt.location && (
-                            <div className="text-xs text-muted-foreground flex items-center gap-1.5 font-medium">
-                              <span className="opacity-60">📍</span> {evt.location.name}
+                          {(displayVenueName || evt.location) && (
+                            <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-1 font-medium">
+                              <span className="opacity-60">📍</span>
+                              <span className="text-foreground/90 font-semibold">{displayVenueName || evt.location?.name}</span>
+                              {displayVenueAddress && (
+                                <span className="text-muted-foreground">({displayVenueAddress})</span>
+                              )}
                             </div>
                           )}
                           <MapsStatusBadge

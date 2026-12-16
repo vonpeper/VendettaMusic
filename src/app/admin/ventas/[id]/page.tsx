@@ -25,6 +25,7 @@ import Link from "next/link"
 import { formatDateMX } from "@/lib/utils"
 import { calculateEventHours } from "@/lib/pricing"
 import { countActiveBandMusicians } from "@/lib/musicians"
+import { isGenericLocationText, resolveVenueLocationFields } from "@/lib/locations-shared"
 
 export default async function DetalleSolicitudPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -225,6 +226,31 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
   const effectiveEndTime = booking.event?.performanceEnd || (booking.event as any)?.endTime || booking.endTime || "23:00"
   const dynamicHours = calculateEventHours(effectiveStartTime, effectiveEndTime)
 
+  const resolvedCity = booking.event?.location?.city || booking.city || ""
+  const resolvedState = booking.event?.location?.state || booking.state || "Estado de México"
+  const inquiryMessage = (booking as any).sourceInquiry?.message || ""
+  const resolvedVenue = resolveVenueLocationFields({
+    venueName: booking.event?.location?.name,
+    address:
+      !isGenericLocationText(booking.address, resolvedCity, resolvedState)
+        ? booking.address
+        : booking.event?.location?.address || booking.address,
+    calle: (booking as any).calle,
+    numero: (booking as any).numero,
+    colonia: (booking as any).colonia,
+    municipio: (booking as any).municipio,
+    city: resolvedCity,
+    state: resolvedState,
+    zipCode: (booking as any).zipCode,
+    clientName: finalClientName,
+    shortId: booking.shortId,
+    inquiryMessage,
+  })
+  const resolvedDisplayAddress =
+    !isGenericLocationText(booking.event?.location?.address, resolvedCity, resolvedState)
+      ? booking.event?.location?.address || resolvedVenue.locationAddress
+      : resolvedVenue.locationAddress
+
   const packagesMappedForModal = packages.map(p => ({
     id: p.id,
     name: p.name,
@@ -284,9 +310,9 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
           endTime={effectiveEndTime}
           venueType={booking.venueType || booking.ceremonyType || "privado"}
           guestCount={resolvedGuestCount}
-          address={booking.event?.location?.address || booking.address || ""}
-          city={booking.event?.location?.city || booking.city || ""}
-          state={booking.event?.location?.state || booking.state || "Estado de México"}
+          address={resolvedDisplayAddress}
+          city={resolvedCity}
+          state={resolvedState}
           mapsLink={booking.mapsLink || booking.event?.mapsLink || booking.event?.location?.mapsLink}
           expiresAt={booking.expiresAt}
           quoteSentAt={booking.quoteSentAt}
@@ -309,9 +335,9 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
               eventDate={booking.requestedDate}
               startTime={effectiveStartTime}
               endTime={effectiveEndTime}
-              city={booking.city}
-              state={booking.state}
-              address={booking.address}
+              city={resolvedCity}
+              state={resolvedState}
+              address={resolvedDisplayAddress}
               mapsLink={booking.mapsLink || booking.event?.mapsLink || undefined}
               venueType={booking.venueType || booking.ceremonyType}
               guestCount={resolvedGuestCount > 0 ? resolvedGuestCount : undefined}
@@ -455,7 +481,7 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
             )}
 
             {/* Notas del expediente */}
-            {(booking.adminNote || booking.musicianNotes) && (
+            {(booking.adminNote || booking.musicianNotes || inquiryMessage) && (
               <Card className="bg-card border-border shadow-xs rounded-2xl overflow-hidden min-w-0">
                 <CardHeader className="py-3 px-5 border-b border-border/40 bg-muted/20">
                   <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
@@ -464,14 +490,24 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
                 </CardHeader>
                 <CardContent className="p-4 space-y-3 min-w-0">
                   {booking.adminNote && (
-                    <p className="text-xs text-foreground/80 leading-relaxed bg-muted/30 p-3 rounded-xl border border-border/30 break-words">
+                    <p className="text-xs text-foreground/80 leading-relaxed bg-muted/30 p-3 rounded-xl border border-border/30 break-words whitespace-pre-line">
                       {booking.adminNote}
                     </p>
                   )}
                   {booking.musicianNotes && (
-                    <p className="text-xs text-foreground/80 leading-relaxed bg-amber-500/5 p-3 rounded-xl border border-amber-500/20 break-words">
+                    <p className="text-xs text-foreground/80 leading-relaxed bg-amber-500/5 p-3 rounded-xl border border-amber-500/20 break-words whitespace-pre-line">
                       {booking.musicianNotes}
                     </p>
+                  )}
+                  {inquiryMessage && (
+                    <div className="bg-blue-500/5 p-3 rounded-xl border border-blue-500/20 space-y-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 block">
+                        Solicitud original recibida
+                      </span>
+                      <p className="text-xs text-foreground/80 leading-relaxed break-words">
+                        {inquiryMessage}
+                      </p>
+                    </div>
                   )}
                 </CardContent>
               </Card>

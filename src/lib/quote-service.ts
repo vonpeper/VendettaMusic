@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client"
 import { calculateQuoteTotals, AdditionalLineItem } from "./pricing"
 import { findOrCreateClient } from "./clients"
-import { findOrCreateLocation } from "./locations"
+import { findOrCreateLocation, resolveVenueLocationFields } from "./locations"
 import { generateUniqueShortId } from "./folios"
 
 export interface CreateQuoteInput {
@@ -283,7 +283,7 @@ export async function convertQuoteToEvent(
 ) {
   const booking = await tx.bookingRequest.findUnique({
     where: { id: bookingId },
-    include: { lineItems: true }
+    include: { lineItems: true, sourceInquiry: { select: { message: true } } }
   })
 
   if (!booking) {
@@ -313,16 +313,23 @@ export async function convertQuoteToEvent(
 
   let finalLocationId: string | null = null
   if (booking.address || booking.city || booking.venueType) {
-    const locationName = booking.clientName
-      ? `Show - ${booking.clientName} (${booking.shortId || "Web"})`
-      : "Evento Vendetta"
-    const locationAddress = [booking.calle, booking.numero, booking.colonia, booking.municipio, booking.state, booking.zipCode]
-      .filter(Boolean)
-      .join(", ") || booking.address || "Dirección no especificada"
+    const resolvedLoc = resolveVenueLocationFields({
+      address: booking.address,
+      calle: booking.calle,
+      numero: booking.numero,
+      colonia: booking.colonia,
+      municipio: booking.municipio,
+      city: booking.city,
+      state: booking.state,
+      zipCode: booking.zipCode,
+      clientName: booking.clientName,
+      shortId: booking.shortId,
+      inquiryMessage: booking.sourceInquiry?.message,
+    })
 
     finalLocationId = await findOrCreateLocation({
-      name: locationName,
-      address: locationAddress,
+      name: resolvedLoc.locationName,
+      address: resolvedLoc.locationAddress,
       city: booking.city || null,
       state: booking.state || "México",
       mapsLink: booking.mapsLink || null,

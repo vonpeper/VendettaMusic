@@ -166,7 +166,10 @@ export async function PATCH(req: NextRequest) {
 
     const { bookingId, action, adminNote, musicianIds } = await req.json()
 
-    const booking = await db.bookingRequest.findUnique({ where: { id: bookingId } })
+    const booking = await db.bookingRequest.findUnique({
+      where: { id: bookingId },
+      include: { sourceInquiry: { select: { message: true } } },
+    })
     
     if (!booking) {
       // Intentar buscar en Quote (Legacy)
@@ -270,10 +273,23 @@ export async function PATCH(req: NextRequest) {
 
       if (!eventId) {
         // 1. Crear o Vincular Lugar (Location)
-        const { findOrCreateLocation } = await import("@/lib/locations")
+        const { findOrCreateLocation, resolveVenueLocationFields } = await import("@/lib/locations")
+        const resolvedLoc = resolveVenueLocationFields({
+          address: booking.address,
+          calle: booking.calle,
+          numero: booking.numero,
+          colonia: booking.colonia,
+          municipio: booking.municipio,
+          city: booking.city,
+          state: booking.state,
+          zipCode: booking.zipCode,
+          clientName: booking.clientName,
+          shortId: booking.shortId,
+          inquiryMessage: booking.sourceInquiry?.message,
+        })
         const locationId = await findOrCreateLocation({
-          name:     `Show - ${booking.clientName} (${booking.shortId || 'Web'})`,
-          address:  `${booking.calle || ""} ${booking.numero || ""}`.trim() || booking.address,
+          name:     resolvedLoc.locationName,
+          address:  resolvedLoc.locationAddress,
           colonia:  booking.colonia,
           municipio: booking.municipio || booking.city,
           city:      booking.city,

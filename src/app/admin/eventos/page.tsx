@@ -37,7 +37,8 @@ export default async function AdminEventosPage() {
         package:  true,
         bookingRequest: {
           include: {
-            lineItems: true
+            lineItems: true,
+            sourceInquiry: { select: { message: true } },
           }
         },
         musicians: true,

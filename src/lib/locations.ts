@@ -1,50 +1,19 @@
 import { db } from "./db"
 import { Prisma, PrismaClient } from "@prisma/client"
+import {
+  getValidMapsLink,
+  isGenericLocationText,
+  extractVenueFromInquiryMessage,
+  normalizeGeoToken,
+  normalizeStateToken,
+  resolveVenueLocationFields,
+} from "./locations-shared"
 
-function normalizeGeoToken(value?: string | null): string {
-  if (!value) return ""
-  return value
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\s+/g, " ")
-}
-
-function normalizeStateToken(value?: string | null): string {
-  const token = normalizeGeoToken(value)
-  if (!token || token === "edomex" || token === "estado de mexico" || token === "mexico") {
-    return "estado de mexico"
-  }
-  if (token === "cdmx" || token === "ciudad de mexico" || token === "df" || token === "distrito federal") {
-    return "ciudad de mexico"
-  }
-  return token
-}
-
-/**
- * Valida un link de Google Maps. Si es vacío o no es una URL válida,
- * genera automáticamente un enlace de búsqueda en Google Maps basado en la dirección.
- */
-export function getValidMapsLink(mapsLink?: string | null, address?: string | null): string {
-  const cleanLink = mapsLink?.trim()
-  if (cleanLink && (cleanLink.startsWith("http://") || cleanLink.startsWith("https://")) && !cleanLink.includes("vendetta.mx")) {
-    return cleanLink
-  }
-  const cleanAddr = address?.trim()
-  const isInvalidAddr =
-    !cleanAddr ||
-    cleanAddr.toLowerCase().includes("no especificada") ||
-    cleanAddr.toLowerCase().includes("pendiente") ||
-    cleanAddr.toLowerCase().includes("por confirmar") ||
-    cleanAddr.toLowerCase().includes("por definir") ||
-    cleanAddr === "null" ||
-    cleanAddr === "undefined"
-
-  if (!isInvalidAddr && cleanAddr.length > 3) {
-    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cleanAddr)}`
-  }
-  return ""
+export {
+  getValidMapsLink,
+  isGenericLocationText,
+  extractVenueFromInquiryMessage,
+  resolveVenueLocationFields,
 }
 
 /**
@@ -73,7 +42,6 @@ export async function findOrCreateLocation(
   const targetCityKey = normalizeGeoToken(cleanCity)
   const targetStateKey = normalizeStateToken(cleanState)
 
-  // Buscar candidatos por ciudad/estado o nombre y filtrar con clave normalizada (nombre + municipio + estado)
   const candidates = await prismaClient.location.findMany({
     where: {
       name: { equals: cleanName },
@@ -86,9 +54,7 @@ export async function findOrCreateLocation(
     const locCityKey = normalizeGeoToken(loc.city)
     const locStateKey = normalizeStateToken(loc.state)
     if (locNameKey !== targetNameKey) return false
-    // Exigir coincidencia exacta de ciudad/municipio (si viene vacío, solo coincide si el registro tampoco tiene ciudad)
     if (locCityKey !== targetCityKey) return false
-    // Exigir coincidencia de estado normalizado
     if (locStateKey !== targetStateKey) return false
     return true
   })
@@ -98,7 +64,11 @@ export async function findOrCreateLocation(
     if (validMapsLink && (!existing.mapsLink || existing.mapsLink.includes("vendetta.mx"))) {
       updates.mapsLink = validMapsLink
     }
-    if (cleanAddress && cleanAddress !== "No especificada" && (!existing.address || existing.address === "No especificada")) {
+    if (
+      cleanAddress &&
+      !isGenericLocationText(cleanAddress, cleanCity, cleanState) &&
+      isGenericLocationText(existing.address, existing.city, existing.state)
+    ) {
       updates.address = cleanAddress
     }
     if (Object.keys(updates).length > 0) {

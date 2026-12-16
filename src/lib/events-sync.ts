@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache"
 import { db } from "./db"
 import { computeEventFinancials, calculateEventHours, type EventFinancialLineItemInput } from "./pricing"
 import { normalizeClientEmail, normalizeClientPhone } from "./clients"
-import { findOrCreateLocation, getValidMapsLink } from "./locations"
+import { findOrCreateLocation, getValidMapsLink, isGenericLocationText, resolveVenueLocationFields } from "./locations"
 import { extractCoordinatesFromUrl, haversineKm } from "./viaticos/googleMaps"
 export * from "./financial-helpers"
 
@@ -165,6 +165,7 @@ export async function syncBookingLifecycle(
       },
       include: {
         client: { include: { user: true } },
+        sourceInquiry: { select: { message: true } },
         lineItems: { orderBy: { order: "asc" } },
         payments: true,
         event: { include: { contracts: true, location: true } },
@@ -533,22 +534,27 @@ export async function syncBookingLifecycle(
     let isNewEvent = false
 
     if (shouldSyncEvent) {
+      const resolvedLoc = resolveVenueLocationFields({
+        venueName: cleanVenueName,
+        address: nextAddress,
+        calle: existing.calle,
+        numero: existing.numero,
+        colonia: existing.colonia,
+        municipio: existing.municipio,
+        city: nextCity,
+        state: nextState,
+        zipCode: existing.zipCode,
+        clientName: cleanName,
+        shortId: existing.shortId,
+        inquiryMessage: existing.sourceInquiry?.message,
+      })
+
       // Garantizar Location para el Event si aún no hay locationId pero hay dirección/ciudad
       if (!finalLocationId && (nextAddress || nextCity || nextVenueType)) {
-        const fallbackLocName = cleanVenueName && !isPendingVenue
-          ? cleanVenueName
-          : `Show - ${cleanName} (${existing.shortId || "Web"})`
-        const fallbackAddress =
-          [existing.calle, existing.numero, existing.colonia, existing.municipio, nextState, existing.zipCode]
-            .filter(Boolean)
-            .join(", ") ||
-          nextAddress ||
-          "Dirección no especificada"
-
         finalLocationId = await findOrCreateLocation(
           {
-            name: fallbackLocName,
-            address: fallbackAddress,
+            name: resolvedLoc.locationName,
+            address: resolvedLoc.locationAddress,
             city: nextCity || null,
             state: nextState || "México",
             mapsLink: nextMapsLink || null,
@@ -560,6 +566,44 @@ export async function syncBookingLifecycle(
       const validLocation = finalLocationId
         ? await tx.location.findUnique({ where: { id: finalLocationId } })
         : null
+
+      // Si Location ya existía con datos genéricos o se editó explícitamente el recinto/dirección, sincronizarla
+      if (validLocation) {
+        const locUpdates: Record<string, string | null> = {}
+        const explicitVenueEdit = data.venueName !== undefined || data.venueAddress !== undefined
+        const isExistingSyntheticName = /^show\s*-\s*/i.test(validLocation.name || "")
+        if (
+          (explicitVenueEdit || isExistingSyntheticName || isGenericLocationText(validLocation.name, validLocation.city, validLocation.state)) &&
+          resolvedLoc.locationName &&
+          !/^show\s*-\s*/i.test(resolvedLoc.locationName) &&
+          resolvedLoc.locationName !== validLocation.name
+        ) {
+          locUpdates.name = resolvedLoc.locationName
+        }
+        if (
+          (explicitVenueEdit || isGenericLocationText(validLocation.address, validLocation.city, validLocation.state)) &&
+          resolvedLoc.locationAddress &&
+          !isGenericLocationText(resolvedLoc.locationAddress, nextCity, nextState) &&
+          resolvedLoc.locationAddress !== validLocation.address
+        ) {
+          locUpdates.address = resolvedLoc.locationAddress
+        }
+        if (data.venueCity !== undefined && nextCity && nextCity !== validLocation.city) {
+          locUpdates.city = nextCity
+        }
+        if (data.venueState !== undefined && nextState && nextState !== validLocation.state) {
+          locUpdates.state = nextState
+        }
+        if (data.mapsLink !== undefined && nextMapsLink && nextMapsLink !== validLocation.mapsLink) {
+          locUpdates.mapsLink = nextMapsLink
+        }
+        if (Object.keys(locUpdates).length > 0) {
+          await tx.location.update({
+            where: { id: validLocation.id },
+            data: locUpdates,
+          })
+        }
+      }
 
       const eventStatus = isCompleted ? "completado" : isCancelled ? "cancelado" : "agendado"
       const eventBalance = isCompleted ? 0 : financials.balanceDue

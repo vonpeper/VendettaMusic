@@ -56,6 +56,7 @@ export async function updateBookingStatusAction(bookingId: string, newStatus: st
         ]
       },
       include: {
+        sourceInquiry: { select: { message: true } },
         event: {
           include: {
             client: true,
@@ -181,9 +182,23 @@ export async function updateBookingStatusAction(bookingId: string, newStatus: st
 
       // 3. Crear o actualizar Location
       let locationId = brCheck.event?.locationId
-      if (brCheck.address || brCheck.venueType) {
-        const locationName = brCheck.clientName ? `Show - ${brCheck.clientName} (${brCheck.shortId || 'Web'})` : "Evento Vendetta"
-        const locationAddress = [brCheck.calle, brCheck.numero, brCheck.colonia, brCheck.municipio, brCheck.state, brCheck.zipCode].filter(Boolean).join(", ") || brCheck.address || "Dirección no especificada"
+      if (brCheck.address || brCheck.venueType || brCheck.city) {
+        const { resolveVenueLocationFields } = await import("@/lib/locations")
+        const resolvedLoc = resolveVenueLocationFields({
+          address: brCheck.address,
+          calle: brCheck.calle,
+          numero: brCheck.numero,
+          colonia: brCheck.colonia,
+          municipio: brCheck.municipio,
+          city: brCheck.city,
+          state: brCheck.state,
+          zipCode: brCheck.zipCode,
+          clientName: brCheck.clientName,
+          shortId: brCheck.shortId,
+          inquiryMessage: (brCheck as any).sourceInquiry?.message,
+        })
+        const locationName = resolvedLoc.locationName
+        const locationAddress = resolvedLoc.locationAddress
 
         if (locationId) {
           await db.location.update({
