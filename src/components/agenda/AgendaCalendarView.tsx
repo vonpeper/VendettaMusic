@@ -1,47 +1,45 @@
 "use client"
 
 import { useState, useMemo } from "react"
-import Link from "next/link"
 import { AgendaEvent } from "@/actions/agenda"
-import { 
-  Calendar as CalendarIcon, 
-  Clock, 
-  MapPin, 
-  Music, 
-  ChevronLeft, 
-  ChevronRight, 
-  Search, 
-  ExternalLink, 
-  Sparkles, 
-  CheckCircle2, 
-  Clock3, 
-  CalendarDays, 
-  Shirt, 
-  Info, 
-  Users, 
-  X, 
+import {
+  Calendar as CalendarIcon,
+  Clock,
+  MapPin,
+  Music,
+  ChevronLeft,
+  ChevronRight,
+  Search,
+  ExternalLink,
+  Sparkles,
+  CheckCircle2,
+  Clock3,
+  CalendarDays,
+  Shirt,
+  Info,
+  Users,
+  X,
   CalendarCheck,
   SlidersHorizontal,
   Filter,
   RotateCcw,
-  Calculator,
-  ArrowLeft
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { motion, AnimatePresence } from "framer-motion"
 import { PushNotificationButton } from "@/components/agenda/PushNotificationBanner"
-import { DirectQuoteForm } from "@/components/public/DirectQuoteForm"
+import { AgendaInstallPrompt } from "@/components/agenda/AgendaInstallPrompt"
 
 interface Props {
   events: AgendaEvent[]
-  adminWhatsapp?: string | null
+  mode?: "musician" | "admin"
+  musicianToken?: string
 }
 
 const MONTHS = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
-  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
 ]
 
 const DAYS_HEADER = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"]
@@ -61,36 +59,36 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; badge: strin
     color: "text-emerald-400 border-emerald-500/40 bg-emerald-950/40",
     badge: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
     bg: "bg-emerald-900/40 hover:bg-emerald-900/60 border-emerald-500/60 text-emerald-200",
-    dot: "bg-emerald-400"
+    dot: "bg-emerald-400",
   },
   confirmed: {
     label: "Confirmado",
     color: "text-emerald-400 border-emerald-500/40 bg-emerald-950/40",
     badge: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
     bg: "bg-emerald-900/40 hover:bg-emerald-900/60 border-emerald-500/60 text-emerald-200",
-    dot: "bg-emerald-400"
+    dot: "bg-emerald-400",
   },
   pendiente: {
     label: "Pendiente",
     color: "text-amber-400 border-amber-500/40 bg-amber-950/40",
     badge: "bg-amber-500/20 text-amber-300 border-amber-500/30",
     bg: "bg-amber-900/40 hover:bg-amber-900/60 border-amber-500/60 text-amber-200",
-    dot: "bg-amber-400"
+    dot: "bg-amber-400",
   },
   completado: {
     label: "Completado",
     color: "text-blue-400 border-blue-500/40 bg-blue-950/40",
     badge: "bg-blue-500/20 text-blue-300 border-blue-500/30",
     bg: "bg-blue-900/30 hover:bg-blue-900/50 border-blue-500/50 text-blue-200",
-    dot: "bg-blue-400"
+    dot: "bg-blue-400",
   },
   cancelado: {
     label: "Cancelado",
     color: "text-red-400 border-red-500/40 bg-red-950/40",
     badge: "bg-red-500/20 text-red-300 border-red-500/30",
     bg: "bg-red-900/25 hover:bg-red-900/40 border-red-500/40 text-red-300",
-    dot: "bg-red-400"
-  }
+    dot: "bg-red-400",
+  },
 }
 
 function formatDateString(isoString: string): string {
@@ -101,20 +99,16 @@ function formatDateString(isoString: string): string {
     day: "numeric",
     month: "long",
     year: "numeric",
-    timeZone: "UTC"
+    timeZone: "UTC",
   })
 }
 
-export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
-  const [currentView, setCurrentView] = useState<"agenda" | "cotizar">("agenda")
-  const [quoteInitialDate, setQuoteInitialDate] = useState<string | null>(null)
-
+export function AgendaCalendarView({ events, musicianToken }: Props) {
   const today = new Date()
   const todayISO = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
 
-  // Default month: if there are upcoming events, select month of next upcoming event, otherwise today
   const defaultDate = useMemo(() => {
-    const upcoming = events.find(e => e.date >= todayISO && e.status !== "cancelado")
+    const upcoming = events.find((e) => e.date >= todayISO && e.status !== "cancelado")
     if (upcoming) {
       const [y, m] = upcoming.date.split("-").map(Number)
       return { year: y, month: m - 1, selectedDate: upcoming.date }
@@ -132,32 +126,30 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
 
   const hasActiveFilters = searchQuery.trim().length > 0 || statusFilter !== "todos"
 
-  // Group all events by YYYY-MM-DD
   const eventsByDate = useMemo(() => {
     const map: Record<string, AgendaEvent[]> = {}
-    events.forEach(evt => {
+    events.forEach((evt) => {
       if (!map[evt.date]) map[evt.date] = []
       map[evt.date].push(evt)
     })
     return map
   }, [events])
 
-  // Navigation handlers
   const prevMonth = () => {
     if (viewMonth === 0) {
-      setViewYear(y => y - 1)
+      setViewYear((y) => y - 1)
       setViewMonth(11)
     } else {
-      setViewMonth(m => m - 1)
+      setViewMonth((m) => m - 1)
     }
   }
 
   const nextMonth = () => {
     if (viewMonth === 11) {
-      setViewYear(y => y + 1)
+      setViewYear((y) => y + 1)
       setViewMonth(0)
     } else {
-      setViewMonth(m => m + 1)
+      setViewMonth((m) => m + 1)
     }
   }
 
@@ -167,20 +159,17 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
     setSelectedDate(todayISO)
   }
 
-  // When clicking a day on the calendar: select it AND open the instant pop-up!
   const handleDayClick = (dateKey: string) => {
     setSelectedDate(dateKey)
     setIsModalOpen(true)
   }
 
-  // Days calculations for the visible month
   const firstDayOfWeek = new Date(viewYear, viewMonth, 1).getDay()
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate()
 
-  // Filtered events of the month for quick summary
   const monthEvents = useMemo(() => {
     const monthPrefix = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-`
-    return events.filter(e => {
+    return events.filter((e) => {
       if (!e.date.startsWith(monthPrefix)) return false
       if (statusFilter !== "todos" && e.status !== statusFilter) return false
       if (searchQuery.trim()) {
@@ -195,166 +184,54 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
     })
   }, [events, viewYear, viewMonth, statusFilter, searchQuery])
 
-  // Events of currently selected day
   const selectedDayEvents = useMemo(() => {
     const dayEvts = eventsByDate[selectedDate] || []
     if (statusFilter === "todos") return dayEvts
-    return dayEvts.filter(e => e.status === statusFilter)
+    return dayEvts.filter((e) => e.status === statusFilter)
   }, [eventsByDate, selectedDate, statusFilter])
 
-  // Count stats
-  const totalUpcoming = events.filter(e => e.date >= todayISO && (e.status === "agendado" || e.status === "confirmed")).length
+  const totalUpcoming = events.filter(
+    (e) => e.date >= todayISO && (e.status === "agendado" || e.status === "confirmed")
+  ).length
   const totalMonthEvents = monthEvents.length
 
-  // Render Cotizador view when selected by user/musician
-  if (currentView === "cotizar") {
-    return (
-      <div className="min-h-screen bg-[#070709] text-foreground pb-24">
-        {/* Header Cotizador */}
-        <header className="relative border-b border-white/10 bg-gradient-to-b from-black via-zinc-950 to-[#070709] pt-24 sm:pt-28 pb-8 overflow-hidden">
-          {/* Glow de fondo */}
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-96 md:w-[600px] h-32 bg-amber-500/15 blur-[100px] pointer-events-none rounded-full" />
-
-          <div className="container mx-auto px-4 max-w-4xl relative z-10">
-            {/* Top Navigation Bar: Back button & switcher */}
-            <div className="flex items-center justify-between gap-4 mb-6">
-              <button
-                type="button"
-                onClick={() => {
-                  setCurrentView("agenda")
-                  window.scrollTo({ top: 0, behavior: "smooth" })
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-gray-300 hover:text-white transition-all cursor-pointer shadow-sm active:scale-95"
-              >
-                <ArrowLeft className="w-4 h-4 text-primary" />
-                <span>Volver al Calendario</span>
-              </button>
-
-              {/* View Selector Pills */}
-              <div className="flex items-center gap-1.5 p-1 bg-white/5 border border-white/10 rounded-2xl">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCurrentView("agenda")
-                    window.scrollTo({ top: 0, behavior: "smooth" })
-                  }}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 text-gray-400 hover:text-white cursor-pointer"
-                >
-                  <CalendarIcon className="w-3.5 h-3.5" />
-                  <span>Agenda</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCurrentView("cotizar")}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 bg-amber-500 text-black font-black shadow-md shadow-amber-500/20"
-                >
-                  <Calculator className="w-3.5 h-3.5" />
-                  <span>Cotizador</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Title Section */}
-            <div className="text-center sm:text-left">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-[11px] font-black uppercase tracking-[0.25em] mb-3 shadow-sm">
-                <Sparkles className="w-3.5 h-3.5" /> Cotizador Oficial Vendetta
-              </div>
-              <h1 className="text-2xl sm:text-3xl md:text-4xl font-heading font-black text-white uppercase tracking-tight">
-                Cotizar Evento para <span className="text-amber-400 italic">Cliente</span>
-              </h1>
-              <p className="text-muted-foreground text-xs sm:text-sm mt-1.5 max-w-2xl leading-relaxed">
-                Personaliza la propuesta, selecciona paquetes y producción adicional, calcula viáticos en tiempo real y genera la propuesta lista para enviar al cliente por WhatsApp.
-              </p>
-            </div>
-          </div>
-        </header>
-
-        {/* Form Container */}
-        <main className="container mx-auto px-4 max-w-4xl mt-6 sm:mt-8 space-y-8">
-          <div className="bg-zinc-900/40 border border-white/10 rounded-3xl p-4 sm:p-7 md:p-9 shadow-2xl backdrop-blur-xl">
-            <DirectQuoteForm
-              adminWhatsapp={adminWhatsapp}
-              initialDate={quoteInitialDate}
-            />
-          </div>
-
-          {/* Footer Back Button */}
-          <div className="text-center pt-4">
-            <button
-              type="button"
-              onClick={() => {
-                setCurrentView("agenda")
-                window.scrollTo({ top: 0, behavior: "smooth" })
-              }}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-gray-300 hover:text-white transition-all cursor-pointer"
-            >
-              <ArrowLeft className="w-4 h-4 text-primary" />
-              <span>Regresar al Calendario de Shows</span>
-            </button>
-          </div>
-        </main>
-      </div>
-    )
-  }
-
   return (
-    <div className="min-h-screen bg-[#070709] text-foreground pb-20">
-      {/* Top Banner / Header - Sleek & Compact */}
-      <header className="relative border-b border-white/10 bg-gradient-to-b from-black via-zinc-950 to-[#070709] pt-24 sm:pt-28 pb-4 sm:pb-6 overflow-hidden">
-        {/* Glow FX */}
+    <div className="min-h-screen bg-[#070709] text-foreground pb-14 flex flex-col">
+      {/* Standalone App Header (No landing links, no admin links) */}
+      <header className="relative border-b border-white/10 bg-gradient-to-b from-black via-zinc-950 to-[#070709] pt-[max(1.25rem,env(safe-area-inset-top))] sm:pt-8 pb-4 sm:pb-6 overflow-hidden">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-96 md:w-[600px] h-32 bg-primary/20 blur-[100px] pointer-events-none rounded-full" />
 
         <div className="container mx-auto px-4 max-w-6xl relative z-10">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
-              <div className="flex flex-wrap items-center gap-2 mb-2">
-                <Link
-                  href="/?view=web"
-                  onClick={() => {
-                    try {
-                      sessionStorage.setItem('pwa_view_web', '1')
-                    } catch (e) {}
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] font-bold text-gray-200 hover:text-white transition-all shadow-sm active:scale-95 cursor-pointer"
-                >
-                  <ArrowLeft className="w-3 h-3 text-primary" />
-                  <span>Volver al sitio web</span>
-                </Link>
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-primary/40 bg-primary/10 text-primary text-[11px] font-black uppercase tracking-[0.25em] shadow-sm">
-                  <Sparkles className="w-3.5 h-3.5" /> Agenda Oficial Vendetta
+              <div className="flex flex-wrap items-center gap-3 mb-2">
+                <img
+                  src="/images/logo-vendetta-2026.webp"
+                  alt="Vendetta Agenda"
+                  className="h-9 sm:h-11 w-auto object-contain select-none"
+                />
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-primary/40 bg-primary/10 text-primary text-[10px] font-black uppercase tracking-[0.2em] shadow-sm">
+                  <Sparkles className="w-3 h-3" /> App Músicos
                 </div>
               </div>
               <h1 className="text-2xl sm:text-3xl md:text-4xl font-heading font-black text-white uppercase tracking-tight">
-                Calendario de <span className="text-primary italic">Fechas</span>
+                Agenda de <span className="text-primary italic">Shows</span>
               </h1>
               <p className="text-muted-foreground text-xs sm:text-sm mt-1 max-w-xl">
-                Toca cualquier fecha para abrir los detalles completos del show al instante.
+                Toca cualquier fecha para ver horarios de llamado, locación, mapas y vestimenta.
               </p>
             </div>
 
-            {/* Quick Stats Badges & Cotizar Action (Compact) */}
             <div className="flex items-center flex-wrap gap-2.5 sm:gap-3 shrink-0">
-              {/* Prominent Header Cotizar Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  setQuoteInitialDate(null)
-                  setCurrentView("cotizar")
-                  window.scrollTo({ top: 0, behavior: "smooth" })
-                }}
-                className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-black text-xs uppercase tracking-wider shadow-lg shadow-amber-500/20 active:scale-95 transition-all cursor-pointer shrink-0"
-              >
-                <Calculator className="w-4 h-4" />
-                <span>Cotizar Evento</span>
-              </button>
-
               <div className="bg-white/[0.03] border border-white/10 rounded-2xl px-3.5 py-2 flex items-center gap-2.5 shadow-inner">
                 <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
                   <CheckCircle2 className="w-4 h-4" />
                 </div>
                 <div>
                   <div className="text-[9px] text-muted-foreground uppercase font-black tracking-wider">Próximos</div>
-                  <div className="text-sm sm:text-base font-black text-white">{totalUpcoming} <span className="text-[10px] text-emerald-400 font-normal">shows</span></div>
+                  <div className="text-sm sm:text-base font-black text-white">
+                    {totalUpcoming} <span className="text-[10px] text-emerald-400 font-normal">shows</span>
+                  </div>
                 </div>
               </div>
 
@@ -364,7 +241,9 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                 </div>
                 <div>
                   <div className="text-[9px] text-muted-foreground uppercase font-black tracking-wider">Este Mes</div>
-                  <div className="text-sm sm:text-base font-black text-white">{totalMonthEvents} <span className="text-[10px] text-primary font-normal">fechas</span></div>
+                  <div className="text-sm sm:text-base font-black text-white">
+                    {totalMonthEvents} <span className="text-[10px] text-primary font-normal">fechas</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -372,13 +251,13 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
         </div>
       </header>
 
-      {/* Main Container - CALENDAR IS NOW THE FIRST ELEMENT! */}
-      <main className="container mx-auto px-4 max-w-6xl mt-4 sm:mt-6 space-y-6">
-        {/* Main Monthly Calendar Card */}
+      {/* Main Content */}
+      <main className="container mx-auto px-4 max-w-6xl mt-4 sm:mt-6 space-y-5 flex-1">
+        <AgendaInstallPrompt />
+
+        {/* Monthly Calendar Card */}
         <div className="bg-zinc-900/50 border border-white/10 rounded-3xl p-4 sm:p-6 md:p-8 shadow-2xl backdrop-blur-xl">
-          {/* Calendar Controls & Action Toolbar */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
-            {/* Left: Month and Year */}
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
                 <CalendarIcon className="w-5 h-5 sm:w-6 sm:h-6" />
@@ -393,9 +272,7 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
               </div>
             </div>
 
-            {/* Right: Actions (Filtros, Alertas, Navegación de Mes) */}
             <div className="flex items-center flex-wrap gap-2">
-              {/* Filtros Pop-up Button */}
               <button
                 type="button"
                 onClick={() => setIsFilterModalOpen(true)}
@@ -413,28 +290,10 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                 )}
               </button>
 
-              {/* Web Push Notification Pop-up Button */}
-              <PushNotificationButton />
+              <PushNotificationButton musicianToken={musicianToken} />
 
-              {/* Cotizar Show Button in Toolbar */}
-              <button
-                type="button"
-                onClick={() => {
-                  setQuoteInitialDate(null)
-                  setCurrentView("cotizar")
-                  window.scrollTo({ top: 0, behavior: "smooth" })
-                }}
-                title="Abrir cotizador de shows para clientes"
-                className="relative inline-flex items-center gap-1.5 h-9 sm:h-10 px-3 sm:px-3.5 rounded-xl border border-amber-500/40 bg-amber-950/30 text-amber-300 hover:bg-amber-900/50 hover:border-amber-400 text-xs font-bold transition-all cursor-pointer select-none shadow-sm shadow-amber-500/10"
-              >
-                <Calculator className="w-4 h-4 text-amber-400 shrink-0" />
-                <span className="hidden sm:inline">Cotizar</span>
-              </button>
-
-              {/* Subtle Divider */}
               <div className="w-px h-6 bg-white/10 mx-0.5 hidden sm:block" />
 
-              {/* Month Navigation */}
               <Button
                 variant="outline"
                 size="sm"
@@ -447,7 +306,7 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                 <button
                   type="button"
                   onClick={prevMonth}
-                  className="w-8 h-8 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center hover:bg-white/10 text-white transition-all cursor-pointer"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/10 text-white transition-all cursor-pointer"
                   title="Mes anterior"
                 >
                   <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -455,7 +314,7 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                 <button
                   type="button"
                   onClick={nextMonth}
-                  className="w-8 h-8 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center hover:bg-white/10 text-white transition-all cursor-pointer"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/10 text-white transition-all cursor-pointer"
                   title="Mes siguiente"
                 >
                   <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -464,7 +323,6 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
             </div>
           </div>
 
-          {/* Active Filters Summary Strip (Shown only when a filter is applied) */}
           {hasActiveFilters && (
             <div className="flex items-center justify-between gap-2 p-2.5 sm:px-4 bg-primary/10 border border-primary/20 rounded-2xl text-xs mb-5 animate-in fade-in">
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
@@ -488,7 +346,10 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
 
               <button
                 type="button"
-                onClick={() => { setSearchQuery(""); setStatusFilter("todos") }}
+                onClick={() => {
+                  setSearchQuery("")
+                  setStatusFilter("todos")
+                }}
                 className="text-primary hover:text-white hover:underline text-xs font-bold shrink-0 flex items-center gap-1 cursor-pointer ml-2"
               >
                 <X className="w-3.5 h-3.5" /> Limpiar
@@ -496,23 +357,19 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
             </div>
           )}
 
-          {/* Days Header */}
           <div className="grid grid-cols-7 mb-2 text-center">
-            {DAYS_HEADER.map(d => (
+            {DAYS_HEADER.map((d) => (
               <div key={d} className="text-[11px] md:text-xs font-black text-muted-foreground/80 uppercase py-2">
                 {d}
               </div>
             ))}
           </div>
 
-          {/* Calendar Days Matrix */}
           <div className="grid grid-cols-7 gap-1.5 sm:gap-2 md:gap-3">
-            {/* Empty cells before month start */}
             {Array.from({ length: firstDayOfWeek }).map((_, i) => (
               <div key={`empty-${i}`} className="aspect-square rounded-2xl bg-transparent" />
             ))}
 
-            {/* Month Days */}
             {Array.from({ length: daysInMonth }).map((_, i) => {
               const dayNumber = i + 1
               const dateKey = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(dayNumber).padStart(2, "0")}`
@@ -521,34 +378,37 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
               const isSelected = selectedDate === dateKey
               const isToday = todayISO === dateKey
 
-              // Determine dominant status color
               let statusCfg = STATUS_CONFIG.agendado
               if (hasEvents) {
                 const primaryEvt = dayEvents[0]
                 statusCfg = STATUS_CONFIG[primaryEvt.status] || STATUS_CONFIG.agendado
               }
 
-              let cellClass = "relative aspect-square rounded-2xl p-1 sm:p-2 flex flex-col justify-between items-center transition-all cursor-pointer select-none group "
+              let cellClass =
+                "relative aspect-square rounded-2xl p-1 sm:p-2 flex flex-col justify-between items-center transition-all cursor-pointer select-none group "
 
               if (hasEvents) {
                 cellClass += `${statusCfg.bg} border shadow-md hover:scale-105 active:scale-95 `
               } else if (isSelected) {
                 cellClass += "ring-2 ring-primary bg-primary/15 "
               } else {
-                cellClass += "bg-white/[0.02] border border-white/5 hover:border-white/20 hover:bg-white/[0.06] text-muted-foreground active:scale-95 "
+                cellClass +=
+                  "bg-white/[0.02] border border-white/5 hover:border-white/20 hover:bg-white/[0.06] text-muted-foreground active:scale-95 "
               }
 
               return (
                 <button
                   key={dateKey}
+                  type="button"
                   onClick={() => handleDayClick(dateKey)}
                   className={cellClass}
                 >
-                  {/* Day Number */}
                   <div className="w-full flex items-center justify-between">
-                    <span className={`text-xs sm:text-sm font-black ${
-                      hasEvents ? "text-white" : isToday ? "text-primary font-black" : "text-gray-400"
-                    }`}>
+                    <span
+                      className={`text-xs sm:text-sm font-black ${
+                        hasEvents ? "text-white" : isToday ? "text-primary font-black" : "text-gray-400"
+                      }`}
+                    >
                       {dayNumber}
                     </span>
 
@@ -557,10 +417,11 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                     )}
                   </div>
 
-                  {/* Event Indicator */}
                   {hasEvents && (
                     <div className="w-full flex flex-col items-center gap-0.5 mt-auto">
-                      <div className={`px-1 py-0.5 rounded-md text-[9px] sm:text-[10px] font-black uppercase tracking-tighter truncate max-w-full text-center ${statusCfg.badge}`}>
+                      <div
+                        className={`px-1 py-0.5 rounded-md text-[9px] sm:text-[10px] font-black uppercase tracking-tighter truncate max-w-full text-center ${statusCfg.badge}`}
+                      >
                         {dayEvents.length > 1 ? `${dayEvents.length} Shows` : dayEvents[0].startTime}
                       </div>
                     </div>
@@ -570,7 +431,6 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
             })}
           </div>
 
-          {/* Legend */}
           <div className="mt-6 pt-5 border-t border-white/10 flex flex-wrap items-center justify-center gap-4 text-xs font-bold">
             <div className="flex items-center gap-2">
               <div className="w-3 h-3 rounded-full bg-emerald-500 border border-emerald-400/50" />
@@ -578,7 +438,7 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
             </div>
             <div className="flex items-center gap-2">
               <div className="w-3 h-3 rounded-full bg-amber-500 border border-amber-400/50" />
-              <span className="text-gray-300">Solicitud Pendiente</span>
+              <span className="text-gray-300">Por Confirmar</span>
             </div>
             <div className="flex items-center gap-2">
               <div className="w-3 h-3 rounded-full bg-blue-500 border border-blue-400/50" />
@@ -591,7 +451,7 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
           </div>
         </div>
 
-        {/* BOTTOM: Full Month Events Cards List */}
+        {/* Full Month Events Cards List */}
         <section className="bg-zinc-900/40 border border-white/10 rounded-3xl p-6 md:p-8 backdrop-blur-xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
             <div>
@@ -599,7 +459,7 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                 Resumen de Shows
               </span>
               <h3 className="text-xl md:text-2xl font-heading font-black text-white uppercase tracking-tight">
-                Todos los eventos de {MONTHS[viewMonth]} {viewYear}
+                Eventos de {MONTHS[viewMonth]} {viewYear}
               </h3>
             </div>
             <div className="text-xs text-muted-foreground font-bold">
@@ -613,13 +473,14 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {monthEvents.map(evt => {
+              {monthEvents.map((evt) => {
                 const stCfg = STATUS_CONFIG[evt.status] || STATUS_CONFIG.agendado
                 return (
-                  <div
+                  <button
                     key={evt.id}
+                    type="button"
                     onClick={() => handleDayClick(evt.date)}
-                    className="p-5 rounded-2xl border bg-black/40 border-white/10 hover:border-primary/50 hover:bg-black/60 transition-all cursor-pointer text-left space-y-3 shadow-lg group relative overflow-hidden"
+                    className="p-5 rounded-2xl border bg-black/40 border-white/10 hover:border-primary/50 hover:bg-black/60 transition-all cursor-pointer text-left space-y-3 shadow-lg group relative overflow-hidden w-full"
                   >
                     <div className={`absolute top-0 left-0 bottom-0 w-1 ${stCfg.dot}`} />
 
@@ -652,7 +513,7 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                         </span>
                       )}
                     </div>
-                  </div>
+                  </button>
                 )
               })}
             </div>
@@ -660,11 +521,17 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
         </section>
       </main>
 
-      {/* POP-UP MODAL (Instant details on date click) */}
+      {/* Isolated App Footer (Zero links to Admin or Landing) */}
+      <footer className="container mx-auto px-4 max-w-6xl mt-8 pt-6 border-t border-white/10 text-center">
+        <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground/70 font-semibold">
+          Vendetta Live Music · Agenda Privada para Músicos y Staff Técnico
+        </p>
+      </footer>
+
+      {/* Event Details Modal */}
       <AnimatePresence>
         {isModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-            {/* Backdrop */}
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -673,7 +540,6 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
               className="fixed inset-0 bg-black/80 backdrop-blur-md"
             />
 
-            {/* Modal Dialog Content */}
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -681,7 +547,6 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
               transition={{ duration: 0.2, ease: "easeOut" }}
               className="relative w-full max-w-lg bg-zinc-950 border border-white/15 rounded-3xl p-5 sm:p-7 shadow-2xl z-10 max-h-[88vh] overflow-y-auto custom-scrollbar"
             >
-              {/* Modal Header */}
               <div className="flex items-start justify-between gap-4 pb-4 border-b border-white/10 mb-5">
                 <div>
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/30 text-primary text-[10px] font-black uppercase tracking-wider mb-1">
@@ -693,6 +558,7 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => setIsModalOpen(false)}
                   className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-all cursor-pointer shrink-0"
                 >
@@ -700,17 +566,16 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                 </button>
               </div>
 
-              {/* Event Cards inside Modal */}
               {selectedDayEvents.length === 0 ? (
                 <div className="py-10 text-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] p-6 space-y-3">
                   <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto">
                     <CheckCircle2 className="w-6 h-6" />
                   </div>
-                  <h4 className="text-base font-bold text-white">Fecha Disponible</h4>
+                  <h4 className="text-base font-bold text-white">Fecha Libre</h4>
                   <p className="text-xs text-muted-foreground max-w-xs mx-auto">
-                    No hay ningún show ni presentación registrada para este día.
+                    No hay ningún show ni llamado programado para este día.
                   </p>
-                  <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2">
+                  <div className="pt-2">
                     <Button
                       variant="outline"
                       onClick={() => setIsModalOpen(false)}
@@ -718,32 +583,19 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                     >
                       Cerrar
                     </Button>
-                    <Button
-                      onClick={() => {
-                        setQuoteInitialDate(selectedDate)
-                        setIsModalOpen(false)
-                        setCurrentView("cotizar")
-                        window.scrollTo({ top: 0, behavior: "smooth" })
-                      }}
-                      className="bg-amber-500 hover:bg-amber-400 text-black font-black text-xs uppercase tracking-wider gap-1.5 cursor-pointer shadow-lg shadow-amber-500/20 w-full sm:w-auto"
-                    >
-                      <Calculator className="w-3.5 h-3.5" /> Cotizar esta fecha
-                    </Button>
                   </div>
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {selectedDayEvents.map(evt => {
+                  {selectedDayEvents.map((evt) => {
                     const stCfg = STATUS_CONFIG[evt.status] || STATUS_CONFIG.agendado
                     return (
                       <div
                         key={evt.id}
                         className="bg-black/60 border border-white/10 rounded-2xl p-5 space-y-4 relative overflow-hidden shadow-xl"
                       >
-                        {/* Status bar */}
                         <div className={`absolute top-0 left-0 bottom-0 w-1.5 ${stCfg.dot}`} />
 
-                        {/* Title & Badge */}
                         <div className="flex items-start justify-between gap-3 pl-2">
                           <div>
                             <span className="text-[10px] text-muted-foreground uppercase font-black tracking-widest block mb-0.5">
@@ -759,11 +611,10 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                           </Badge>
                         </div>
 
-                        {/* Times */}
                         <div className="grid grid-cols-2 gap-2 pl-2 bg-white/[0.03] p-3 rounded-xl border border-white/5">
                           <div>
                             <div className="text-[9px] uppercase font-black tracking-widest text-muted-foreground flex items-center gap-1 mb-1">
-                              <Clock className="w-3.5 h-3.5 text-primary" /> Inicio Show
+                              <Clock className="w-3.5 h-3.5 text-primary" /> Show en Vivo
                             </div>
                             <div className="text-sm sm:text-base font-black text-white font-mono">
                               {evt.startTime} — {evt.endTime}
@@ -780,7 +631,6 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                           </div>
                         </div>
 
-                        {/* Location */}
                         <div className="pl-2 space-y-2.5">
                           <div className="flex items-start gap-2.5 text-sm">
                             <MapPin className="w-4 h-4 text-primary shrink-0 mt-0.5" />
@@ -788,6 +638,11 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                               <div className="font-bold text-white leading-tight">
                                 {evt.locationName || "Lugar por confirmar"}
                               </div>
+                              {evt.locationAddress && evt.locationAddress !== evt.locationName && (
+                                <div className="text-xs text-gray-400 mt-0.5">
+                                  {evt.locationAddress}
+                                </div>
+                              )}
                               {evt.city && (
                                 <div className="text-xs text-muted-foreground mt-0.5">
                                   {evt.city}
@@ -796,7 +651,6 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                             </div>
                           </div>
 
-                          {/* Map Action Button */}
                           {evt.mapsLink && (
                             <a
                               href={evt.mapsLink}
@@ -810,19 +664,23 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                           )}
                         </div>
 
-                        {/* Show Details */}
                         <div className="pl-2 pt-2 border-t border-white/10 space-y-2.5 text-xs">
                           {evt.packageName && (
                             <div className="flex items-center gap-2 text-gray-300">
                               <Music className="w-3.5 h-3.5 text-primary/70 shrink-0" />
-                              <span><strong className="text-white">Formato:</strong> {evt.packageName}</span>
+                              <span>
+                                <strong className="text-white">Formato:</strong> {evt.packageName}
+                              </span>
                             </div>
                           )}
 
                           {evt.dressCode && (
                             <div className="flex items-center gap-2 text-gray-300">
                               <Shirt className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                              <span><strong className="text-white">Vestimenta:</strong> {DRESS_LABELS[evt.dressCode] || evt.dressCode}</span>
+                              <span>
+                                <strong className="text-white">Vestimenta:</strong>{" "}
+                                {DRESS_LABELS[evt.dressCode] || evt.dressCode}
+                              </span>
                             </div>
                           )}
 
@@ -838,7 +696,12 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                           {evt.musiciansCount !== undefined && evt.musiciansCount > 0 && (
                             <div className="flex items-center gap-2 text-muted-foreground text-[11px]">
                               <Users className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                              <span><strong className="text-gray-200">{evt.confirmedMusiciansCount}/{evt.musiciansCount}</strong> músicos confirmados</span>
+                              <span>
+                                <strong className="text-gray-200">
+                                  {evt.confirmedMusiciansCount}/{evt.musiciansCount}
+                                </strong>{" "}
+                                músicos confirmados
+                              </span>
                             </div>
                           )}
                         </div>
@@ -851,10 +714,9 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
           </div>
         )}
 
-        {/* POP-UP MODAL (Filters and Search) */}
+        {/* Filters Modal */}
         {isFilterModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-            {/* Backdrop */}
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -863,7 +725,6 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
               className="fixed inset-0 bg-black/80 backdrop-blur-md"
             />
 
-            {/* Modal Dialog Content */}
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -871,7 +732,6 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
               transition={{ duration: 0.2, ease: "easeOut" }}
               className="relative w-full max-w-md bg-zinc-950 border border-white/15 rounded-3xl p-5 sm:p-7 shadow-2xl z-10 space-y-5"
             >
-              {/* Header */}
               <div className="flex items-start justify-between gap-4 pb-4 border-b border-white/10">
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-2xl bg-primary/10 border border-primary/30 flex items-center justify-center text-primary shrink-0">
@@ -896,7 +756,6 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                 </button>
               </div>
 
-              {/* Search Input */}
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-gray-300 uppercase tracking-wider block">
                   Buscar por texto
@@ -907,7 +766,7 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                     type="text"
                     placeholder="Evento, locación, ciudad o notas..."
                     value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
+                    onChange={(e) => setSearchQuery(e.target.value)}
                     className="pl-10 pr-9 bg-black/50 border-white/10 text-white placeholder:text-muted-foreground/60 h-11 rounded-xl text-sm focus:border-primary"
                   />
                   {searchQuery.trim() && (
@@ -922,7 +781,6 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                 </div>
               </div>
 
-              {/* Status Filter Chips */}
               <div className="space-y-2">
                 <label className="text-xs font-bold text-gray-300 uppercase tracking-wider block">
                   Estatus del evento
@@ -931,9 +789,9 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                   {[
                     { id: "todos", label: "Todos los estatus", icon: "✨" },
                     { id: "agendado", label: "Confirmados", icon: "🟢" },
-                    { id: "pendiente", label: "Pendientes", icon: "🟡" },
+                    { id: "pendiente", label: "Por Confirmar", icon: "🟡" },
                     { id: "completado", label: "Completados", icon: "🔵" },
-                  ].map(f => (
+                  ].map((f) => (
                     <button
                       key={f.id}
                       type="button"
@@ -951,7 +809,6 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                 </div>
               </div>
 
-              {/* Summary Count */}
               <div className="p-3 rounded-xl bg-white/[0.03] border border-white/5 text-xs text-muted-foreground flex items-center justify-between">
                 <span>Resultados en {MONTHS[viewMonth]}:</span>
                 <span className="font-bold text-white">
@@ -959,12 +816,14 @@ export function AgendaCalendarView({ events, adminWhatsapp }: Props) {
                 </span>
               </div>
 
-              {/* Actions */}
               <div className="pt-2 flex items-center gap-2.5">
                 {hasActiveFilters && (
                   <Button
                     variant="outline"
-                    onClick={() => { setSearchQuery(""); setStatusFilter("todos") }}
+                    onClick={() => {
+                      setSearchQuery("")
+                      setStatusFilter("todos")
+                    }}
                     className="border-white/10 text-xs font-bold h-11 rounded-xl px-4 text-gray-300 hover:bg-white/10 cursor-pointer gap-1.5"
                   >
                     <RotateCcw className="w-3.5 h-3.5" /> Limpiar

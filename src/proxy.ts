@@ -32,8 +32,8 @@ const authHandler = auth((req) => {
     if (role !== "ADMIN" && role !== "AGENTE") return NextResponse.redirect(new URL("/", nextUrl))
   }
 
-  // Rutas protegidas Músico
-  if (nextUrl.pathname.startsWith("/musico")) {
+  // Rutas protegidas Músico (/musico y /musico/*, excluyendo /musicos/[token] que usa token privado)
+  if (nextUrl.pathname === "/musico" || nextUrl.pathname.startsWith("/musico/")) {
     if (!isLoggedIn) return NextResponse.redirect(new URL("/auth/login", nextUrl))
     if (role !== "MUSICIAN" && role !== "ADMIN") return NextResponse.redirect(new URL("/", nextUrl))
   }
@@ -58,10 +58,10 @@ export default async function proxy(req: NextRequest, ctx: any) {
 
   const isAuthRoute = authRoutes.includes(nextUrl.pathname)
   const isAdminRoute = nextUrl.pathname.startsWith("/admin")
-  const isMusicianRoute = nextUrl.pathname.startsWith("/musico")
+  const isMusicianRoute = nextUrl.pathname === "/musico" || nextUrl.pathname.startsWith("/musico/")
 
   // Solo ejecutar NextAuth en rutas que requieran sesión activa o login/registro.
-  // Las rutas públicas (/, /cotizar, /status/*, etc.) pasan limpias, sin generar
+  // Las rutas públicas (/, /cotizar, /status/*, /musicos/*, etc.) pasan limpias, sin generar
   // cookies __Host-authjs.csrf-token ni forzar cache-control: no-store.
   if (isAdminRoute || isMusicianRoute || isAuthRoute) {
     return (authHandler as any)(req, ctx)
@@ -72,6 +72,6 @@ export default async function proxy(req: NextRequest, ctx: any) {
 
 export const config = {
   matcher: [
-    "/((?!api|_next/static|_next/image|images|assets|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico)$).*)",
+    "/((?!api|_next/static|_next/image|images|assets|sw\\.js|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico)$).*)",
   ],
 }

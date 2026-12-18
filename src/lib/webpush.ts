@@ -1,6 +1,7 @@
 import { db } from "@/lib/db"
 import crypto from "crypto"
 import webpush from "web-push"
+import { getMusicianAppPath } from "./musician-app"
 
 // Real NIST P-256 VAPID Keys for Vendetta Music
 export const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || "BNed5hz80wadrpiAoeOqHQ5SWOa5Fgw_OJepWU8zomvD9HLPObjZGM_oc4L219jhAicmbUiG4dgct3gRCm24R-U"
@@ -117,16 +118,43 @@ export async function getWebPushSubscriptions(): Promise<Array<{ id: string; end
 
 
 /**
+ * Counts currently registered Web Push subscribers.
+ */
+export async function getWebPushSubscribersCount(): Promise<number> {
+  await ensureWebPushTable()
+  try {
+    const rows = await db.$queryRawUnsafe<Array<{ total: number }>>(
+      `SELECT COUNT(*) as total FROM WebPushSubscription`
+    )
+    return Number(rows?.[0]?.total || 0)
+  } catch (err) {
+    console.error("Error counting web push subscriptions:", err)
+    return 0
+  }
+}
+
+/**
+ * Resolves the target click URL for musician push notifications.
+ */
+async function resolvePushTargetUrl(url?: string): Promise<string> {
+  if (url && url !== "/agenda") {
+    return url
+  }
+  return getMusicianAppPath()
+}
+
+/**
  * Sends a web push notification to a specific subscription using the official web-push engine.
  */
 export async function sendWebPush(subscription: WebSubscription, payload: PushNotificationPayload): Promise<{ success: boolean; error?: string }> {
   try {
+    const targetUrl = await resolvePushTargetUrl(payload.url)
     const payloadText = JSON.stringify({
       title: payload.title,
       body: payload.body,
       icon: payload.icon || "/icon.png",
       badge: payload.badge || "/icon.png",
-      url: payload.url || "/agenda",
+      url: targetUrl,
       data: payload.data || {}
     })
 
@@ -162,6 +190,8 @@ export async function sendWebPush(subscription: WebSubscription, payload: PushNo
  */
 export async function broadcastWebPush(payload: PushNotificationPayload) {
   const subscriptions = await getWebPushSubscriptions()
+  const targetUrl = await resolvePushTargetUrl(payload.url)
+  const resolvedPayload: PushNotificationPayload = { ...payload, url: targetUrl }
   console.log(`📡 [WebPush] Broadcasting to ${subscriptions.length} subscribers...`)
 
   let successCount = 0
@@ -176,7 +206,7 @@ export async function broadcastWebPush(payload: PushNotificationPayload) {
           auth: sub.auth
         }
       },
-      payload
+      resolvedPayload
     )
 
     if (res.success) {

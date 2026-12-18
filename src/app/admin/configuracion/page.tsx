@@ -19,6 +19,8 @@ import { GoogleSyncAllButton } from "@/components/admin/GoogleSyncAllButton"
 import { EvolutionStatusIndicator } from "@/components/admin/EvolutionStatusIndicator"
 import { EvolutionQrButton } from "@/components/admin/EvolutionQrButton"
 import { AgendaLinkShare } from "@/components/admin/AgendaLinkShare"
+import { getMusicianAppToken } from "@/lib/musician-app"
+import { getWebPushSubscribersCount } from "@/lib/webpush"
 
 interface Props {
   searchParams: Promise<{ tab?: string }>
@@ -33,7 +35,11 @@ export default async function AdminConfiguracionPage({ searchParams }: Props) {
     redirect("/admin")
   }
 
-  const config = await db.globalConfig.findUnique({ where: { id: "vendetta_config" } })
+  const [config, musicianToken, pushSubscribersCount] = await Promise.all([
+    db.globalConfig.findUnique({ where: { id: "vendetta_config" } }),
+    getMusicianAppToken(),
+    getWebPushSubscribersCount(),
+  ])
 
   return (
     <div className="p-4 md:p-8 max-w-5xl mx-auto pb-24 admin-deploy-v3 w-full">
@@ -964,7 +970,10 @@ export default async function AdminConfiguracionPage({ searchParams }: Props) {
 
         <TabsContent value="agenda" className="focus-visible:outline-none focus-visible:ring-0 mt-0">
           <section>
-            <AgendaLinkShare />
+            <AgendaLinkShare
+              initialToken={musicianToken}
+              initialSubscribersCount={pushSubscribersCount}
+            />
           </section>
         </TabsContent>
       </Tabs>

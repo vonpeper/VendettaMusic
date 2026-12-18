@@ -1,5 +1,5 @@
-// Vendetta Music — Web Push Service Worker
-const CACHE_NAME = 'vendetta-sw-v1';
+// Vendetta Music — Web Push Service Worker (Musician Agenda App)
+const CACHE_NAME = 'vendetta-sw-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -16,7 +16,7 @@ self.addEventListener('push', (event) => {
     body: '¡Hay una actualización en la agenda de shows!',
     icon: '/icon.png',
     badge: '/icon.png',
-    url: '/agenda'
+    url: '/musicos'
   };
 
   try {
@@ -38,7 +38,7 @@ self.addEventListener('push', (event) => {
     tag: data.tag || 'vendetta-' + Date.now(),
     renotify: true,
     data: {
-      url: data.url || '/agenda',
+      url: data.url || '/musicos',
       dateOfArrival: Date.now(),
     },
     actions: [
@@ -60,19 +60,22 @@ self.addEventListener('notificationclick', (event) => {
     return;
   }
 
-  const targetUrl = event.notification.data?.url || '/agenda';
+  const rawTargetUrl = event.notification.data?.url || '/musicos';
+  const fullTargetUrl = new URL(rawTargetUrl, self.location.origin).href;
+  const musiciansPrefix = new URL('/musicos/', self.location.origin).href;
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-      // If a window is already open, focus it and navigate
       for (const client of windowClients) {
-        if (client.url.includes(targetUrl) && 'focus' in client) {
+        if (client.url.startsWith(musiciansPrefix) && 'focus' in client) {
+          if ('navigate' in client && client.url !== fullTargetUrl) {
+            return client.navigate(fullTargetUrl).then((navigated) => (navigated ? navigated.focus() : null));
+          }
           return client.focus();
         }
       }
-      // Otherwise open a new window
       if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
+        return self.clients.openWindow(fullTargetUrl);
       }
     })
   );

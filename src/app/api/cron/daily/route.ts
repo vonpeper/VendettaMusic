@@ -365,6 +365,8 @@ async function handleCron(request: Request) {
         // Web Push reminder to all subscribed devices for today's events
         if (todayEvents.length > 0) {
           const { broadcastWebPush } = await import("@/lib/webpush")
+          const { getMusicianAppPath } = await import("@/lib/musician-app")
+          const musicianAgendaUrl = await getMusicianAppPath()
           for (const event of todayEvents) {
             const title = event.customName || "Show Vendetta"
             const time = event.performanceStart || "21:00"
@@ -374,7 +376,7 @@ async function handleCron(request: Request) {
             await broadcastWebPush({
               title: "⚡ VENDETTA | ¡HOY HAY SHOW!",
               body: `🎸 ${title} — ${time} hrs en ${location}${arrival}. Toca para ver los detalles.`,
-              url: "/agenda",
+              url: musicianAgendaUrl,
               data: { eventId: event.id }
             }).catch(e => console.error("WebPush broadcast error in cron:", e))
           }
@@ -410,6 +412,8 @@ async function handleCron(request: Request) {
 
         if (weekEvents.length > 0) {
           const { broadcastWebPush } = await import("@/lib/webpush")
+          const { getMusicianAppPath } = await import("@/lib/musician-app")
+          const musicianAgendaUrl = await getMusicianAppPath()
           const eventsList = weekEvents.map(e => {
             const dayName = new Intl.DateTimeFormat("es-MX", { timeZone: "America/Mexico_City", weekday: "short", day: "numeric", month: "short" }).format(e.date)
             return `${dayName}: ${e.customName || "Show Vendetta"}`
@@ -418,7 +422,7 @@ async function handleCron(request: Request) {
           await broadcastWebPush({
             title: "📅 VENDETTA | Shows de esta Semana",
             body: `🎸 Esta semana tenemos ${weekEvents.length} show(s): ${eventsList}. ¡Revisa tus horarios en la agenda!`,
-            url: "/agenda",
+            url: musicianAgendaUrl,
             data: { type: "weekly_reminder" }
           }).catch(e => console.error("WebPush weekly reminder error:", e))
 

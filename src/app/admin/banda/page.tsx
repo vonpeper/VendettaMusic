@@ -39,12 +39,20 @@ export default async function AdminBandaPage() {
           <h1 className="text-3xl font-heading font-bold text-foreground tracking-tight">Banda y Suplentes</h1>
           <p className="text-muted-foreground mt-1 text-sm">Dashboard operativo de disponibilidad y cobertura.</p>
         </div>
-        <Link
-          href="/admin/media#musicos-home"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 text-xs font-bold uppercase tracking-wider transition-colors self-start sm:self-auto"
-        >
-          Editar Tarjetas del Home <ExternalLink className="w-3.5 h-3.5" />
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          <Link
+            href="/admin/configuracion?tab=agenda"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-purple-500/40 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 text-xs font-bold uppercase tracking-wider transition-colors"
+          >
+            App Privada Músicos <ExternalLink className="w-3.5 h-3.5" />
+          </Link>
+          <Link
+            href="/admin/media#musicos-home"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 text-xs font-bold uppercase tracking-wider transition-colors"
+          >
+            Editar Tarjetas del Home <ExternalLink className="w-3.5 h-3.5" />
+          </Link>
+        </div>
       </div>
 
       {/* Metrics Dashboard */}

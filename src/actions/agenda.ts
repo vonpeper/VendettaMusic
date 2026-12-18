@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import { autoCompleteConcludedEvents } from "@/lib/events-automation"
 import { formatMexicoDateKey } from "@/lib/financial-helpers"
 import { resolveVenueLocationFields } from "@/lib/locations"
+import { sanitizeMusicianNotes } from "@/lib/notifications/musician-gig-payload"
 
 export interface AgendaEvent {
   id: string
@@ -105,7 +106,10 @@ export async function getAgendaEventsAction(): Promise<AgendaEvent[]> {
         ceremonyType: e.ceremonyType || e.bookingRequest?.venueType || "Show",
         packageName: e.package?.name || e.bookingRequest?.packageName || "Show Vendetta",
         dressCode: e.dressCode || e.bookingRequest?.dressCode || null,
-        musicianNotes: e.musicianNotes || e.bookingRequest?.adminNote || null,
+        musicianNotes: (() => {
+          const cleanNotes = sanitizeMusicianNotes(e.musicianNotes)
+          return cleanNotes === "Ninguna" ? null : cleanNotes
+        })(),
         isPublic: !!e.isPublic,
         musiciansCount: e.musicians?.length || 0,
         confirmedMusiciansCount: confirmedCount,

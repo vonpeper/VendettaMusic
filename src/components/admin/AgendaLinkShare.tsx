@@ -1,133 +1,242 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useTransition, useEffect } from "react"
 import { Button } from "@/components/ui/button"
-import { Copy, Check, ExternalLink, Calendar, Sparkles } from "lucide-react"
+import {
+  Copy,
+  Check,
+  ExternalLink,
+  Lock,
+  RefreshCw,
+  Bell,
+  Send,
+  Smartphone,
+  MessageCircle,
+  Loader2,
+} from "lucide-react"
 import { toast } from "sonner"
+import { regenerateMusicianLinkAction } from "@/actions/musician-app"
 
-export function AgendaLinkShare() {
-  const [copied, setCopied] = useState(false)
+interface AgendaLinkShareProps {
+  initialToken: string
+  initialSubscribersCount: number
+}
 
-  const getUrl = (path: string) => {
+export function AgendaLinkShare({
+  initialToken,
+  initialSubscribersCount,
+}: AgendaLinkShareProps) {
+  const [token, setToken] = useState(initialToken)
+  const [subscribersCount, setSubscribersCount] = useState(initialSubscribersCount)
+  const [copiedLink, setCopiedLink] = useState(false)
+  const [copiedInvite, setCopiedInvite] = useState(false)
+  const [isRotating, startRotate] = useTransition()
+  const [isSendingPush, setIsSendingPush] = useState(false)
+  const [origin, setOrigin] = useState("https://vendetta.mx")
+
+  useEffect(() => {
     if (typeof window !== "undefined") {
-      return `${window.location.origin}${path}`
+      setOrigin(window.location.origin)
     }
-    return `https://vendetta.mx${path}`
+  }, [])
+
+  const path = `/musicos/${token}`
+
+  const getFullUrl = (relPath: string) => `${origin}${relPath}`
+
+  const handleCopyLink = () => {
+    const url = getFullUrl(path)
+    navigator.clipboard.writeText(url)
+    setCopiedLink(true)
+    toast.success("Enlace privado de músicos copiado")
+    setTimeout(() => setCopiedLink(false), 2000)
   }
 
-  const handleCopy = (path: string) => {
-    const url = getUrl(path)
-    navigator.clipboard.writeText(url)
-    setCopied(true)
-    toast.success("Enlace copiado al portapapeles")
-    setTimeout(() => setCopied(false), 2000)
+  const handleCopyWhatsappInvite = () => {
+    const url = getFullUrl(path)
+    const message = [
+      "🎸 *App Oficial de Agenda Vendetta (Acceso Privado Músicos)*",
+      "",
+      "Abre este enlace privado en tu celular para consultar las fechas de shows, horarios de llamado y mapas:",
+      `👉 ${url}`,
+      "",
+      "📲 *Cómo instalarla como App (sin entrar a la web ni al panel):*",
+      "• *Android (Chrome):* Abre el link → Toca *Instalar App* (o menú ⋮ → Agregar a pantalla principal).",
+      "• *iPhone (Safari):* Abre el link → Toca *Compartir* → *Agregar a pantalla de inicio* → Ábrela desde el ícono.",
+      "",
+      "🔔 *Importante:* Una vez instalada, toca el botón *Alertas* dentro de la app para recibir recordatorios automáticos de cada show.",
+    ].join("\n")
+
+    navigator.clipboard.writeText(message)
+    setCopiedInvite(true)
+    toast.success("Invitación para WhatsApp copiada al portapapeles")
+    setTimeout(() => setCopiedInvite(false), 2500)
+  }
+
+  const handleRegenerate = () => {
+    const confirmed = window.confirm(
+      "¿Regenerar el enlace privado de músicos?\n\nEsto invalidará de inmediato el enlace anterior y desconectará las alertas push antiguas para que tengas que compartir el nuevo link en el grupo."
+    )
+    if (!confirmed) return
+
+    startRotate(async () => {
+      const res = await regenerateMusicianLinkAction()
+      if (res.success && "token" in res && res.token) {
+        setToken(res.token)
+        setSubscribersCount(0)
+        toast.success("Enlace privado regenerado y link anterior revocado")
+      } else {
+        toast.error(("error" in res && res.error) || "No se pudo regenerar el enlace")
+      }
+    })
   }
 
   return (
     <div className="space-y-6">
-      <div className="bg-gradient-to-r from-purple-950/30 to-indigo-950/20 border border-purple-500/30 rounded-2xl p-6">
-        <div className="flex items-center gap-3 text-purple-400 mb-2">
-          <Sparkles className="w-5 h-5" />
-          <span className="text-xs font-black uppercase tracking-widest">Acceso Directo Público</span>
-        </div>
-        <h3 className="text-xl font-heading font-black text-white mb-2">
-          Calendario Visual de Agenda (/agenda)
-        </h3>
-        <p className="text-xs md:text-sm text-gray-300 leading-relaxed mb-6">
-          Los músicos, técnicos, clientes y colaboradores pueden acceder directamente a este enlace sin necesidad de usuario ni contraseña para revisar las fechas confirmadas, horarios y locaciones de la banda.
-        </p>
+      <div className="bg-gradient-to-r from-purple-950/30 to-indigo-950/20 border border-purple-500/30 rounded-2xl p-6 space-y-5">
+        <div>
+          <div className="flex items-center justify-between gap-3 flex-wrap mb-2">
+            <div className="flex items-center gap-2 text-purple-400">
+              <Lock className="w-5 h-5" />
+              <span className="text-xs font-black uppercase tracking-widest">
+                Acceso Privado Exclusivo Músicos
+              </span>
+            </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Main Link Card */}
-          <div className="bg-black/50 border border-white/10 rounded-xl p-4 flex flex-col justify-between gap-3">
-            <div>
-              <div className="text-[10px] text-muted-foreground uppercase font-black tracking-wider mb-1">
-                Enlace Principal
-              </div>
-              <code className="text-sm font-black text-primary font-mono block truncate">
-                /agenda
-              </code>
-            </div>
-            <div className="flex items-center gap-2 pt-2 border-t border-white/5">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => handleCopy("/agenda")}
-                className="flex-1 border-white/10 hover:bg-white/10 text-xs font-bold gap-1.5 h-9"
-              >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied ? "¡Copiado!" : "Copiar Enlace"}
-              </Button>
-              <Button
-                size="sm"
-                asChild
-                className="bg-primary hover:bg-primary/90 text-white text-xs font-bold gap-1.5 h-9 px-3"
-              >
-                <a href="/agenda" target="_blank" rel="noopener noreferrer">
-                  <ExternalLink className="w-3.5 h-3.5" /> Abrir
-                </a>
-              </Button>
-            </div>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
+              <Smartphone className="w-3.5 h-3.5" />
+              {subscribersCount} {subscribersCount === 1 ? "dispositivo vinculado" : "dispositivos vinculados"}
+            </span>
           </div>
 
-          {/* Alias Fechas Card */}
-          <div className="bg-black/50 border border-white/10 rounded-xl p-4 flex flex-col justify-between gap-3">
-            <div>
-              <div className="text-[10px] text-muted-foreground uppercase font-black tracking-wider mb-1">
-                Enlace Corto Alternativo
-              </div>
-              <code className="text-sm font-black text-purple-400 font-mono block truncate">
-                /fechas
-              </code>
+          <h3 className="text-xl font-heading font-black text-white mb-2">
+            App Instalable de Agenda (Sin Admin ni Landing)
+          </h3>
+          <p className="text-xs md:text-sm text-gray-300 leading-relaxed">
+            Comparte este link privado con tus músicos para que instalen la app directamente en Android o iPhone. La app abre únicamente la agenda de shows y notificaciones push — sin acceso al panel administrativo ni a la página comercial.
+          </p>
+        </div>
+
+        {/* Link Card */}
+        <div className="bg-black/50 border border-white/10 rounded-xl p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-[10px] text-muted-foreground uppercase font-black tracking-wider">
+              Enlace Privado Activo
             </div>
-            <div className="flex items-center gap-2 pt-2 border-t border-white/5">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => handleCopy("/fechas")}
-                className="flex-1 border-white/10 hover:bg-white/10 text-xs font-bold gap-1.5 h-9"
-              >
-                <Copy className="w-3.5 h-3.5" /> Copiar Enlace
-              </Button>
-              <Button
-                size="sm"
-                asChild
-                className="bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold gap-1.5 h-9 px-3"
-              >
-                <a href="/fechas" target="_blank" rel="noopener noreferrer">
-                  <ExternalLink className="w-3.5 h-3.5" /> Abrir
-                </a>
-              </Button>
-            </div>
+            <span className="text-[10px] font-bold text-amber-400/90 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">
+              Token Secreto · No indexable
+            </span>
+          </div>
+
+          <code className="text-xs sm:text-sm font-black text-primary font-mono block truncate bg-black/60 border border-white/10 rounded-lg px-3 py-2.5 select-all">
+            {getFullUrl(path)}
+          </code>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleCopyLink}
+              className="border-white/15 hover:bg-white/10 text-xs font-bold gap-1.5 h-9 px-3.5 cursor-pointer"
+            >
+              {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedLink ? "¡Link Copiado!" : "Copiar Enlace"}
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleCopyWhatsappInvite}
+              className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold gap-1.5 h-9 px-3.5 cursor-pointer"
+            >
+              {copiedInvite ? <Check className="w-3.5 h-3.5" /> : <MessageCircle className="w-3.5 h-3.5" />}
+              {copiedInvite ? "¡Mensaje Copiado!" : "Copiar Invitación WhatsApp"}
+            </Button>
+
+            <Button
+              size="sm"
+              asChild
+              className="bg-primary hover:bg-primary/90 text-white text-xs font-bold gap-1.5 h-9 px-3.5"
+            >
+              <a href={path} target="_blank" rel="noopener noreferrer">
+                <ExternalLink className="w-3.5 h-3.5" /> Abrir App
+              </a>
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={isRotating}
+              onClick={handleRegenerate}
+              className="ml-auto text-xs font-bold text-amber-400 hover:text-amber-300 hover:bg-amber-500/10 gap-1.5 h-9 px-3 cursor-pointer"
+            >
+              {isRotating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+              Regenerar / Revocar Link
+            </Button>
           </div>
         </div>
 
-        {/* Broadcast Push Reminder Card */}
-        <div className="mt-4 pt-4 border-t border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        {/* Broadcast Push Reminder Controls */}
+        <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
             <div className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-1.5">
-              🔔 Notificaciones Push a Músicos
+              <Bell className="w-4 h-4 text-purple-400" /> Notificaciones Push a la Banda
             </div>
             <p className="text-[11px] text-muted-foreground mt-0.5">
-              Envía un recordatorio push a todos los dispositivos que hayan activado las notificaciones en la agenda.
+              Envía un recordatorio del próximo show o una prueba a todos los músicos que instalaron y activaron alertas.
             </p>
           </div>
 
-          <Button
-            size="sm"
-            onClick={async () => {
-              const { sendTodayShowReminderAction } = await import("@/actions/push")
-              const res = await sendTodayShowReminderAction()
-              if (res.success) {
-                toast.success(res.message)
-              } else {
-                toast.error(res.message)
-              }
-            }}
-            className="bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shrink-0 h-9 px-4 rounded-xl shadow-md cursor-pointer"
-          >
-            Enviar Recordatorio Ahora
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={isSendingPush}
+              onClick={async () => {
+                setIsSendingPush(true)
+                try {
+                  const { testPushBroadcastAction } = await import("@/actions/push")
+                  const res = await testPushBroadcastAction()
+                  if (res.success) {
+                    toast.success(res.message)
+                  } else {
+                    toast.error(res.message)
+                  }
+                } finally {
+                  setIsSendingPush(false)
+                }
+              }}
+              className="border-purple-500/40 text-purple-300 hover:bg-purple-500/10 text-xs font-bold h-9 px-3.5 rounded-xl cursor-pointer gap-1.5"
+            >
+              <Send className="w-3.5 h-3.5" /> Probar Push
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              disabled={isSendingPush}
+              onClick={async () => {
+                setIsSendingPush(true)
+                try {
+                  const { sendTodayShowReminderAction } = await import("@/actions/push")
+                  const res = await sendTodayShowReminderAction()
+                  if (res.success) {
+                    toast.success(res.message)
+                  } else {
+                    toast.error(res.message)
+                  }
+                } finally {
+                  setIsSendingPush(false)
+                }
+              }}
+              className="bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold h-9 px-4 rounded-xl shadow-md cursor-pointer"
+            >
+              Enviar Recordatorio Show
+            </Button>
+          </div>
         </div>
       </div>
     </div>

@@ -147,10 +147,12 @@ export async function notifyMusicians(eventId: string, gigDetails: any, db: any,
 
     // WebPush a todos los miembros de la banda suscritos en navegador/PWA
     const { broadcastWebPush } = await import("../webpush")
+    const { getMusicianAppPath } = await import("../musician-app")
+    const musicianAgendaUrl = await getMusicianAppPath()
     await broadcastWebPush({
       title: "⚡ VENDETTA | ¡Nuevo Show Confirmado!",
       body: `🎸 Show "${eventName}" confirmado para el ${eventDate}. ¡Toca para consultar los detalles en la agenda!`,
-      url: "/agenda",
+      url: musicianAgendaUrl,
       data: { eventId }
     }).catch(e => console.error("⚠️ Error enviando WebPush a la banda:", e))
   } catch (pushErr) {
