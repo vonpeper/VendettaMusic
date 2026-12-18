@@ -502,7 +502,7 @@ export function BookingIdentityLogisticsCard({
               asChild
               className="h-9 px-3 rounded-xl text-xs font-bold gap-1.5 border-red-500/30 text-red-600 hover:bg-red-500/10"
             >
-              <a href={`/api/admin/contract/${bookingId}?t=${Date.now()}${clientProvidesContract ? "&type=quote" : ""}`}>
+              <a href={`/api/admin/contract/${bookingId}?t=${Date.now()}${(clientProvidesContract || ["pendiente", "pendiente_aprobacion", "propuesta_enviada", "cotizado", "requiere_llamada", "llamada_agendada", "no_cerrado"].includes((status || "").toLowerCase())) ? "&type=quote" : ""}`}>
                 <FileText className="w-3.5 h-3.5" />
                 PDF
               </a>

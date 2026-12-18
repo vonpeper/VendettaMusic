@@ -417,6 +417,9 @@ export async function sendTodayReminderToMusicianAction(musicianId: string, even
     if (!event) return { success: false, error: "Evento no encontrado" }
 
     const { dispatchNotification } = await import("@/lib/notifications")
+    const { getAppUrl } = await import("@/lib/url")
+    const { buildShortConfirmLink } = await import("@/lib/short-links")
+    const confirmLink = buildShortConfirmLink(getAppUrl(), musician.id, event.id)
 
     const messageId = await dispatchNotification({
       type: "MUSICIAN_TODAY_REMINDER",
@@ -424,7 +427,8 @@ export async function sendTodayReminderToMusicianAction(musicianId: string, even
       eventId: eventId,
       forceResend: true,
       customData: {
-        musicianName: musician.user?.name || "Músico"
+        musicianName: musician.user?.name || "Músico",
+        confirmLink,
       }
     })
 

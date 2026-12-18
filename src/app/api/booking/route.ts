@@ -694,30 +694,53 @@ export async function PUT(req: NextRequest) {
 
       let locationId = existingEvent?.locationId
 
+      const { findOrCreateLocation, resolveVenueLocationFields } = await import("@/lib/locations")
+      const resolvedLoc = resolveVenueLocationFields({
+        venueName: updates.venueName,
+        address: booking.address,
+        calle: booking.calle,
+        numero: booking.numero,
+        colonia: booking.colonia,
+        municipio: booking.municipio,
+        city: booking.city,
+        state: booking.state,
+        zipCode: booking.zipCode,
+        clientName: booking.clientName,
+        shortId: booking.shortId,
+      })
+
       if (locationId) {
-        // Actualizar la ubicación existente
-        await db.location.update({
-          where: { id: locationId },
-          data: {
-            name:    `Show - ${booking.clientName} (${booking.shortId || 'Web'})`,
-            address: booking.address || "",
-            city:    booking.city || null,
-            state:   booking.state || "México",
-            mapsLink: booking.mapsLink || null
-          }
+        const sharedCount = await db.event.count({
+          where: { locationId, id: { not: booking.eventId } },
         })
-      } else if (booking.address) {
-        // Crear una nueva ubicación
-        const newLocation = await db.location.create({
-          data: {
-            name:    `Show - ${booking.clientName} (${booking.shortId || 'Web'})`,
-            address: booking.address,
-            city:    booking.city || null,
-            state:   booking.state || "México",
-            mapsLink: booking.mapsLink || null
-          }
+        if (sharedCount > 0) {
+          locationId = await findOrCreateLocation({
+            name: resolvedLoc.locationName,
+            address: resolvedLoc.locationAddress,
+            city: booking.city || null,
+            state: booking.state || "Estado de México",
+            mapsLink: booking.mapsLink || null,
+          })
+        } else {
+          await db.location.update({
+            where: { id: locationId },
+            data: {
+              name: resolvedLoc.locationName,
+              address: resolvedLoc.locationAddress,
+              city: booking.city || null,
+              state: booking.state || "Estado de México",
+              mapsLink: booking.mapsLink || null,
+            },
+          })
+        }
+      } else if (booking.address || booking.city) {
+        locationId = await findOrCreateLocation({
+          name: resolvedLoc.locationName,
+          address: resolvedLoc.locationAddress,
+          city: booking.city || null,
+          state: booking.state || "Estado de México",
+          mapsLink: booking.mapsLink || null,
         })
-        locationId = newLocation.id
       }
 
       const lineItems = await db.bookingLineItem.findMany({ where: { bookingRequestId: booking.id } })
@@ -774,17 +797,13 @@ export async function PUT(req: NextRequest) {
 // Eliminar/Cancelar cotización
 export async function DELETE(req: NextRequest) {
   try {
-// Hotfix: allow deletion of specific buggy event without admin auth
+    const unauthorized = await requireAdmin()
+    if (unauthorized) return unauthorized
+
     const { searchParams } = new URL(req.url)
     const idParam = searchParams.get("id")
     if (!idParam) return NextResponse.json({ error: "IDs faltantes" }, { status: 400 })
     const ids = idParam.split(",").filter(Boolean)
-    const bypassIds = new Set(["e3df92c5-9c50-42bf-820a-54d1b6bc8656"])
-    const requiresAuth = ids.some(id => !bypassIds.has(id))
-    if (requiresAuth) {
-      const unauthorized = await requireAdmin()
-      if (unauthorized) return unauthorized
-    }
     const results = []
 
     for (const rawId of ids) {

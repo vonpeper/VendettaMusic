@@ -184,9 +184,9 @@ export async function updateEventAction(id: string, _prev: unknown, formData: Fo
           calle,
           numero,
           colonia,
-          municipio: updatedEvent?.location?.city || "CDMX",
-          city: updatedEvent?.location?.city || "CDMX",
-          state: updatedEvent?.location?.state || "México",
+          municipio: updatedEvent?.location?.city || existingBooking.municipio || existingBooking.city || "",
+          city: updatedEvent?.location?.city || existingBooking.city || "",
+          state: updatedEvent?.location?.state || existingBooking.state || "Estado de México",
           mapsLink: updatedEvent?.location?.mapsLink || (data.mapsLink as string) || null,
           viaticosAmount: parsedViaticos,
           distanceKm: data.distanceKm !== undefined ? (parseFloat(data.distanceKm as string || "0") || null) : existingBooking.distanceKm,
@@ -237,8 +237,9 @@ export async function updateEventAction(id: string, _prev: unknown, formData: Fo
             status: evt.status,
             source: "manual",
             venueType: evt.ceremonyType || "salon",
-            address: evt.location?.name || "Dirección manual",
-            city: evt.location?.city || "CDMX",
+            address: evt.location?.name || "Por definir",
+            city: evt.location?.city || "",
+            state: evt.location?.state || "Estado de México",
             arrivalTime: evt.arrivalTime,
             setupTime: evt.setupTime,
             dressCode: evt.dressCode,
@@ -535,9 +536,9 @@ export async function createEventAction(_prev: unknown, formData: FormData) {
           calle,
           numero,
           colonia,
-          municipio: event.location?.city || "CDMX",
-          city: event.location?.city || "CDMX",
-          state: event.location?.state || "México",
+          municipio: event.location?.city || "",
+          city: event.location?.city || "",
+          state: event.location?.state || "Estado de México",
           mapsLink: event.location?.mapsLink || (data.mapsLink as string) || null,
           isPublic: event.isPublic,
           viaticosAmount: parseFloat(data.viaticosAmount as string || "0"),
@@ -587,9 +588,9 @@ export async function createEventAction(_prev: unknown, formData: FormData) {
           calle,
           numero,
           colonia,
-          municipio: event.location?.city || "CDMX",
-          city: event.location?.city || "CDMX",
-          state: event.location?.state || "México",
+          municipio: event.location?.city || "",
+          city: event.location?.city || "",
+          state: event.location?.state || "Estado de México",
           isPublic: event.isPublic,
           viaticosAmount: parseFloat(data.viaticosAmount as string || "0"),
           distanceKm: parseFloat(data.distanceKm as string || "0") || null,
@@ -830,8 +831,9 @@ export async function updateEventStatusAction(id: string, newStatus: string) {
               status: newStatus,
               source: "manual",
               venueType: evt.ceremonyType || "salon",
-              address: evt.location?.name || "Dirección manual",
-              city: evt.location?.city || "CDMX",
+              address: evt.location?.name || "Por definir",
+              city: evt.location?.city || "",
+              state: evt.location?.state || "Estado de México",
             }
           })
         }
@@ -912,7 +914,7 @@ export async function notifySingleMusicianAction(eventId: string, musicianId: st
 
 import { calculateQuoteTotals, calculateEventHours, AdditionalLineItem } from "@/lib/pricing"
 import { normalizeClientEmail, normalizeClientPhone } from "@/lib/clients"
-import { getValidMapsLink } from "@/lib/locations"
+import { getValidMapsLink, findOrCreateLocation } from "@/lib/locations"
 import { auth } from "@/lib/auth"
 import { createUnifiedQuote, convertQuoteToEvent } from "@/lib/quote-service"
 import { saveUnifiedEventQuoteSchema, type SaveUnifiedEventQuotePayload } from "@/lib/schemas/events"
@@ -1067,7 +1069,7 @@ export async function saveUnifiedEventQuoteAction(rawPayload: unknown) {
                 create: {
                   whatsapp: cleanPhone || val.clientPhone || null,
                   city: val.clientCity || null,
-                  state: "México",
+                  state: val.venueState?.trim() || "Estado de México",
                   type: "private"
                 }
               }
@@ -1084,24 +1086,16 @@ export async function saveUnifiedEventQuoteAction(rawPayload: unknown) {
       const isPendingVenue = !cleanVenueName || cleanVenueName === "Lugar por confirmar" || cleanVenueName === "Por confirmar" || cleanVenueName === "No especificada" || cleanVenueName === "Lugar aún no definido"
 
       if (!finalLocationId && !isPendingVenue && cleanVenueName) {
-        const existingLoc = await tx.location.findFirst({
-          where: { name: { equals: cleanVenueName } }
-        })
-
-        if (existingLoc) {
-          finalLocationId = existingLoc.id
-        } else {
-          const newLoc = await tx.location.create({
-            data: {
-              name: cleanVenueName,
-              address: val.venueAddress?.trim() || cleanVenueName,
-              city: val.venueCity?.trim() || null,
-              state: val.venueState?.trim() || "México",
-              mapsLink: getValidMapsLink(val.mapsLink, val.venueAddress)
-            }
-          })
-          finalLocationId = newLoc.id
-        }
+        finalLocationId = await findOrCreateLocation(
+          {
+            name: cleanVenueName,
+            address: val.venueAddress?.trim() || cleanVenueName,
+            city: val.venueCity?.trim() || null,
+            state: val.venueState?.trim() || "Estado de México",
+            mapsLink: val.mapsLink,
+          },
+          tx
+        )
       }
 
       // C. Modo Edición

@@ -61,8 +61,8 @@ export default async function ManualBookingPage({ searchParams }: ManualBookingP
       name: c.user.name || "Sin Nombre",
       phone: c.whatsapp || "",
       email: c.user.email || "",
-      city: c.city || "Toluca / CDMX",
-      state: c.state || "México"
+      city: c.city || "",
+      state: c.state || "Estado de México"
     }))
 
   const formattedVenues = locations.map(l => ({

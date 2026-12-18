@@ -240,7 +240,7 @@ async function handleCron(request: Request) {
 
       const eventsIn3Days = await db.event.findMany({
         where: {
-          status: { in: ["agendado", "confirmed"] },
+          status: { in: ["agendado", "confirmado", "confirmed", "scheduled"] },
           date: {
             gte: threeDaysFromNow,
             lte: threeDaysFromNowEnd
@@ -307,19 +307,11 @@ async function handleCron(request: Request) {
 
     if (msgTodayReminderActive) {
       try {
-        const cdmxDateStr = new Intl.DateTimeFormat("en-CA", {
-          timeZone: "America/Mexico_City",
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit"
-        }).format(new Date())
-
-        const startOfToday = new Date(`${cdmxDateStr}T00:00:00.000Z`)
-        const endOfToday = new Date(`${cdmxDateStr}T23:59:59.999Z`)
+        const { start: startOfToday, end: endOfToday } = getMexicoDayBounds(0, now)
 
         const todayEvents = await db.event.findMany({
           where: {
-            status: { in: ["agendado", "confirmed"] },
+            status: { in: ["agendado", "confirmado", "confirmed", "scheduled"] },
             date: {
               gte: startOfToday,
               lte: endOfToday
@@ -402,7 +394,7 @@ async function handleCron(request: Request) {
 
         const weekEvents = await db.event.findMany({
           where: {
-            status: { in: ["agendado", "confirmed"] },
+            status: { in: ["agendado", "confirmado", "confirmed", "scheduled"] },
             date: {
               gte: weekStart,
               lte: weekEnd

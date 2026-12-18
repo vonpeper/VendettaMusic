@@ -15,7 +15,10 @@ export async function confirmAttendanceAction(musicianId: string, eventId: strin
     if (!musician) return { success: false, error: "Músico no encontrado" }
 
     // Check if event exists
-    const event = await db.event.findUnique({ where: { id: eventId } })
+    const event = await db.event.findUnique({
+      where: { id: eventId },
+      include: { bookingRequest: { select: { id: true, shortId: true } } },
+    })
     if (!event) return { success: false, error: "Evento no encontrado" }
 
     // Find existing record
@@ -40,6 +43,11 @@ export async function confirmAttendanceAction(musicianId: string, eventId: strin
 
     revalidatePath("/admin/eventos")
     revalidatePath("/admin/banda")
+    revalidatePath("/admin/ventas")
+    revalidatePath("/agenda")
+    if (event.bookingRequest?.id) {
+      revalidatePath(`/admin/ventas/${event.bookingRequest.id}`)
+    }
     return { success: true }
   } catch (error) {
     console.error("Error confirming attendance:", error)
@@ -54,7 +62,10 @@ export async function rejectAttendanceAction(musicianId: string, eventId: string
   try {
     const [musician, event, config] = await Promise.all([
       db.musicianProfile.findUnique({ where: { id: musicianId }, include: { user: true } }),
-      db.event.findUnique({ where: { id: eventId } }),
+      db.event.findUnique({
+        where: { id: eventId },
+        include: { bookingRequest: { select: { id: true, shortId: true } } },
+      }),
       db.globalConfig.findUnique({ where: { id: "vendetta_config" } })
     ])
 
@@ -84,6 +95,11 @@ Favor de buscar un reemplazo.`
 
     revalidatePath("/admin/eventos")
     revalidatePath("/admin/banda")
+    revalidatePath("/admin/ventas")
+    revalidatePath("/agenda")
+    if (event.bookingRequest?.id) {
+      revalidatePath(`/admin/ventas/${event.bookingRequest.id}`)
+    }
     return { success: true }
   } catch (error) {
     console.error("Error rejecting attendance:", error)

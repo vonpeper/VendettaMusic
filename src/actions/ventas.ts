@@ -202,27 +202,39 @@ export async function updateBookingStatusAction(bookingId: string, newStatus: st
         const locationAddress = resolvedLoc.locationAddress
 
         if (locationId) {
-          await db.location.update({
-            where: { id: locationId },
-            data: {
+          const sharedCount = await db.event.count({
+            where: { locationId, ...(brCheck.eventId ? { id: { not: brCheck.eventId } } : {}) },
+          })
+          if (sharedCount > 0) {
+            const { findOrCreateLocation } = await import("@/lib/locations")
+            locationId = await findOrCreateLocation({
               name: locationName,
               address: locationAddress,
               mapsLink: brCheck.mapsLink,
               city: brCheck.city,
               state: brCheck.state,
-            }
-          })
+            })
+          } else {
+            await db.location.update({
+              where: { id: locationId },
+              data: {
+                name: locationName,
+                address: locationAddress,
+                mapsLink: brCheck.mapsLink,
+                city: brCheck.city,
+                state: brCheck.state,
+              }
+            })
+          }
         } else {
-          const newLoc = await db.location.create({
-            data: {
-              name: locationName,
-              address: locationAddress,
-              mapsLink: brCheck.mapsLink,
-              city: brCheck.city,
-              state: brCheck.state,
-            }
+          const { findOrCreateLocation } = await import("@/lib/locations")
+          locationId = await findOrCreateLocation({
+            name: locationName,
+            address: locationAddress,
+            mapsLink: brCheck.mapsLink,
+            city: brCheck.city,
+            state: brCheck.state,
           })
-          locationId = newLoc.id
         }
       }
 

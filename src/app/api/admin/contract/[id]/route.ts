@@ -81,7 +81,21 @@ export async function GET(
     }
 
     const isClientContract = Boolean(booking.clientProvidesContract || booking.event?.clientProvidesContract)
-    const isQuote = isClientContract || booking.status === "pendiente" || req.nextUrl.searchParams.get("type") === "quote"
+    const statusLower = String(booking.status || "").toLowerCase().trim()
+    const isUnconfirmedLead = new Set([
+      "pendiente",
+      "pendiente_aprobacion",
+      "propuesta_enviada",
+      "cotizado",
+      "requiere_llamada",
+      "llamada_agendada",
+      "no_cerrado",
+    ]).has(statusLower)
+    const requestedType = req.nextUrl.searchParams.get("type")
+    const isQuote =
+      requestedType === "quote" ||
+      isClientContract ||
+      (requestedType !== "contract" && isUnconfirmedLead && !booking.signedAt && !booking.clientSignature)
     // Se eliminó la validación estricta de datos legales para permitir generar y descargar el contrato con fallbacks genéricos
 
 

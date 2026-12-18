@@ -49,7 +49,8 @@ export async function repairOrphanedEvents() {
           adminNote: event.musicianNotes || "Sincronizado automáticamente",
           venueType: event.ceremonyType || "salon",
           address: event.location?.address || "Dirección recuperada",
-          city: event.location?.city || "CDMX",
+          city: event.location?.city || "",
+          state: event.location?.state || "Estado de México",
           isPublic: event.isPublic,
         }
       })
