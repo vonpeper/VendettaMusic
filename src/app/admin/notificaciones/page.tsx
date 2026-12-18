@@ -355,10 +355,10 @@ En *Vendetta* ya estamos preparando todo para que la música sea perfecta. ¿Hay
                       </div>
                       <p className="text-[10px] text-muted-foreground">
                         Se envía automáticamente a las <strong>9:00 AM hora México</strong> el día del evento a todos los músicos activos asignados al show.
-                        Variables: <code className="bg-muted/50 px-1 rounded">{"{{musicianName}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{date}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{clientName}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{ceremony}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{location}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{setupTime}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{arrivalTime}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{performanceStart}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{performanceEnd}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{dressCode}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{notes}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{confirmLink}}"}</code>
+                        Variables: <code className="bg-muted/50 px-1 rounded">{"{{musicianName}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{date}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{clientName}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{ceremony}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{location}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{setupTime}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{arrivalTime}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{performanceStart}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{performanceEnd}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{dressCode}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{notes}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{confirmLink}}"}</code> <code className="bg-muted/50 px-1 rounded">{"{{mapsSection}}"}</code>
                       </p>
                       <Textarea id="msgTemplateTodayReminder" name="msgTemplateTodayReminder" rows={14}
-                        defaultValue={config?.msgTemplateTodayReminder || `🎸 *RECORDATORIO DE SHOW HOY — VENDETTA* 🎸\n¡Hola {{musicianName}}! Hoy tenemos show. Aquí tienes la información y horarios de la convocatoria:\n\n📅 *Fecha:* {{date}}\n🎉 *Evento:* {{ceremony}} — {{clientName}}\n📍 *Lugar:* {{location}}\n⏰ *Cita y Montaje:* {{arrivalTime}} hrs\n🎛️ *Soundcheck:* {{setupTime}} hrs\n🎤 *Show en Vivo:* {{performanceStart}} - {{performanceEnd}} hrs\n👔 *Vestimenta:* {{dressCode}}\n\n📝 *Notas:* {{notes}}\n\n👉 *Confirma tu asistencia y abre el mapa aquí:*\n{{confirmLink}}`} 
+                        defaultValue={config?.msgTemplateTodayReminder || `🎸 *RECORDATORIO DE SHOW HOY — VENDETTA* 🎸\n¡Hola {{musicianName}}! Hoy tenemos show. Aquí tienes la información y horarios de la convocatoria:\n\n📅 *Fecha:* {{date}}\n🎉 *Evento:* {{ceremony}} — {{clientName}}\n📍 *Lugar:* {{location}}\n⏰ *Cita y Montaje:* {{arrivalTime}} hrs\n🎛️ *Soundcheck:* {{setupTime}} hrs\n🎤 *Show en Vivo:* {{performanceStart}} - {{performanceEnd}} hrs\n👔 *Vestimenta:* {{dressCode}}\n\n📝 *Notas:* {{notes}}\n\n👉 *Confirma tu asistencia aquí:*\n{{confirmLink}}{{mapsSection}}`} 
                         className="bg-muted/30 border-border/40 text-foreground font-mono text-sm leading-relaxed" />
                     </div>
 
@@ -381,8 +381,8 @@ En *Vendetta* ya estamos preparando todo para que la música sea perfecta. ¿Hay
 
 📝 *Notas:* {{notes}}
 
-👉 *Confirma tu asistencia y abre el mapa aquí:*
-{{confirmLink}}`} 
+👉 *Confirma tu asistencia aquí:*
+{{confirmLink}}{{mapsSection}}`} 
                         className="bg-muted/30 border-border/40 text-foreground font-mono text-sm leading-relaxed" />
                     </div>
                   </div>

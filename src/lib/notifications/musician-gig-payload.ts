@@ -1,5 +1,6 @@
 import { addMinutesToTime, normalizeTimeTo24h } from "../inquiry-parser"
 import { getValidMapsLink, resolveVenueLocationFields } from "../locations-shared"
+import { buildShortMapsLink, formatWhatsappMapsSection } from "../short-links"
 
 export const EVENT_TYPE_PRESETS = [
   "Boda",
@@ -48,8 +49,8 @@ export const MUSICIAN_GIG_DEFAULT_TEMPLATE = `¡Hola {{musicianName}}! 🎸 Te c
 
 📝 *Notas:* {{notes}}
 
-👉 *Confirma tu asistencia y abre el mapa aquí:*
-{{confirmLink}}`
+👉 *Confirma tu asistencia aquí:*
+{{confirmLink}}{{mapsSection}}`
 
 /**
  * Formatea una fecha de evento con día de semana en español y zona America/Mexico_City
@@ -148,9 +149,11 @@ export function formatCeremonyLabel(raw?: string | null): string {
 export interface ResolveMusicianGigInput {
   musicianName?: string | null
   confirmLink?: string | null
+  baseUrl?: string | null
   formattedDate?: string | null
   gigDetails?: Record<string, any> | null
   event?: {
+    id?: string | null
     customName?: string | null
     ceremonyType?: string | null
     venueType?: string | null
@@ -299,6 +302,14 @@ export function resolveMusicianGigTemplateData(input: ResolveMusicianGigInput): 
     booking?.musicianNotes
   )
 
+  const shortMapsLink = validMaps
+    ? buildShortMapsLink(input.baseUrl || "https://vendetta.mx", {
+        shortId: booking?.shortId,
+        eventId: event?.id,
+      })
+    : ""
+  const mapsSection = formatWhatsappMapsSection(shortMapsLink)
+
   return {
     eventName,
     date: input.formattedDate || "Por confirmar",
@@ -306,6 +317,8 @@ export function resolveMusicianGigTemplateData(input: ResolveMusicianGigInput): 
     location: resolvedLoc.locationName || "Por confirmar",
     address: resolvedLoc.locationAddress || "Por confirmar",
     mapsLink: validMaps || "Por confirmar",
+    shortMapsLink,
+    mapsSection,
     setupTime: setupTime || "Por confirmar",
     arrivalTime: arrivalTime || "Por confirmar",
     performanceStart: performanceStart || "Por confirmar",

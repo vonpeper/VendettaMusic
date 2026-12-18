@@ -70,6 +70,8 @@ export function parseTemplate(template: string, data: Record<string, any>): stri
     ceremony:      data.ceremony || data.eventType || "Por confirmar",
     address:       data.address || data.locationAddress || "Por confirmar",
     mapsLink:      data.mapsLink || "Por confirmar",
+    shortMapsLink: data.shortMapsLink ?? "",
+    mapsSection:   data.mapsSection ?? "",
     arrivalTime:   data.arrivalTime || "Por confirmar",
     setupTime:     data.setupTime || "Por confirmar",
     performanceStart: data.performanceStart || data.startTime || "Por confirmar",
@@ -196,8 +198,13 @@ https://vendetta.mx/status/{{shortId}}
 Visita *vendetta.mx* y consulta nuestro aviso de privacidad en: _vendetta.mx/privacidad_`
       }
 
-    case "MUSICIAN_REMINDER_3DAYS":
-      return config?.msgTemplateReminder3Days || `¡Hola {{musicianName}}! ⚠️ Recordatorio de *Vendetta Live Music*:
+    case "MUSICIAN_REMINDER_3DAYS": {
+      const dbReminder3 = config?.msgTemplateReminder3Days
+      const isLegacyReminder3 =
+        !dbReminder3 ||
+        dbReminder3.includes("{{mapsLink}}") ||
+        !dbReminder3.includes("{{mapsSection}}")
+      return !isLegacyReminder3 ? dbReminder3 : `¡Hola {{musicianName}}! ⚠️ Recordatorio de *Vendetta Live Music*:
 
 Tienes una fecha programada en *3 días* y aún no has confirmado tu asistencia:
 
@@ -211,10 +218,11 @@ Tienes una fecha programada en *3 días* y aún no has confirmado tu asistencia:
 
 📝 *Notas:* {{notes}}
 
-👉 *Confirma tu asistencia y abre el mapa aquí:*
-{{confirmLink}}
+👉 *Confirma tu asistencia aquí:*
+{{confirmLink}}{{mapsSection}}
 
 _(Es indispensable confirmar hoy para coordinar un suplente a tiempo si no puedes asistir)._`
+    }
 
     case "CLIENT_THANKS":
       return config?.msgTemplateThanks || `¡Hola {{clientName}}! 🎉 Todavía seguimos emocionados por lo de ayer.
@@ -234,7 +242,8 @@ Fue un honor ser parte de tu evento. Nos encantaría que nos regales una reseña
         dbTemplate.includes("{{mapsLink}}") ||
         dbTemplate.includes("Dirección:") ||
         dbTemplate.includes("Hora de Montaje:") ||
-        dbTemplate.includes("🔗 *Por favor confirma")
+        dbTemplate.includes("🔗 *Por favor confirma") ||
+        !dbTemplate.includes("{{mapsSection}}")
 
       return isLegacyMusicianTemplate ? `¡Hola {{musicianName}}! 🎸 Te convocamos al próximo show de Vendetta Live Music:
 
@@ -248,8 +257,8 @@ Fue un honor ser parte de tu evento. Nos encantaría que nos regales una reseña
 
 📝 *Notas:* {{notes}}
 
-👉 *Confirma tu asistencia y abre el mapa aquí:*
-{{confirmLink}}` : dbTemplate
+👉 *Confirma tu asistencia aquí:*
+{{confirmLink}}{{mapsSection}}` : dbTemplate
 
     case "MUSICIAN_REHEARSAL":
       return `🥁 *NUEVO ENSAYO — VENDETTA* 🥁
@@ -287,7 +296,8 @@ Por favor, toma tus precauciones y libera la fecha en tu agenda.
       const isLegacyToday =
         !dbToday ||
         dbToday.includes("{{mapsLink}}") ||
-        !dbToday.includes("{{confirmLink}}")
+        !dbToday.includes("{{confirmLink}}") ||
+        !dbToday.includes("{{mapsSection}}")
       return !isLegacyToday ? dbToday : `🎸 *RECORDATORIO DE SHOW HOY — VENDETTA* 🎸
 ¡Hola {{musicianName}}! Hoy tenemos show. Aquí tienes la información y horarios de la convocatoria:
 
@@ -301,8 +311,8 @@ Por favor, toma tus precauciones y libera la fecha en tu agenda.
 
 📝 *Notas:* {{notes}}
 
-👉 *Confirma tu asistencia y abre el mapa aquí:*
-{{confirmLink}}`
+👉 *Confirma tu asistencia aquí:*
+{{confirmLink}}{{mapsSection}}`
     }
 
     default:

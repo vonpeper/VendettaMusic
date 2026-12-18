@@ -1,13 +1,10 @@
 import { ImageResponse } from "next/og"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
+import sharp from "sharp"
 import { db } from "@/lib/db"
-import {
-  formatEventWeekdayDateMX,
-  resolveMusicianGigTemplateData,
-} from "@/lib/notifications/musician-gig-payload"
 
-export const alt = "Convocatoria Oficial | Vendetta Live Music"
+export const alt = "Notificación | Vendetta Live Music"
 export const size = {
   width: 1200,
   height: 630,
@@ -15,10 +12,61 @@ export const size = {
 export const contentType = "image/png"
 export const dynamic = "force-dynamic"
 
-function truncateText(text: string, maxLen: number): string {
-  const clean = text.trim()
-  if (clean.length <= maxLen) return clean
-  return `${clean.slice(0, maxLen - 1).trim()}…`
+async function readLocalPhotoBuffer(rawImageUrl?: string | null): Promise<Buffer | null> {
+  const clean = (rawImageUrl || "").trim()
+  if (!clean) return null
+
+  const candidatePaths: string[] = []
+  if (clean.startsWith("/api/uploads/")) {
+    const filename = clean.replace(/^\/api\/uploads\//, "").split("?")[0]
+    if (filename && !filename.includes("..")) {
+      candidatePaths.push(join(process.cwd(), "public", "images", "uploads", filename))
+    }
+  } else if (clean.startsWith("/")) {
+    const relPath = clean.replace(/^\/+/, "").split("?")[0]
+    if (relPath && !relPath.includes("..")) {
+      candidatePaths.push(join(process.cwd(), "public", relPath))
+    }
+  } else if (clean.startsWith("http://") || clean.startsWith("https://")) {
+    try {
+      const res = await fetch(clean, { signal: AbortSignal.timeout(2500) })
+      if (res.ok) {
+        const arr = await res.arrayBuffer()
+        return Buffer.from(arr)
+      }
+    } catch {
+      return null
+    }
+  }
+
+  for (const pathCandidate of candidatePaths) {
+    try {
+      const buf = await readFile(pathCandidate)
+      if (buf.length > 0) return buf
+    } catch {
+      // probar siguiente ruta candidata
+    }
+  }
+  return null
+}
+
+async function preparePortraitDataUri(rawImageUrl?: string | null): Promise<string | null> {
+  const rawBuffer =
+    (await readLocalPhotoBuffer(rawImageUrl)) ||
+    (await readFile(join(process.cwd(), "public", "images", "og-vendetta.jpg")).catch(() => null))
+
+  if (!rawBuffer) return null
+
+  try {
+    const normalizedJpeg = await sharp(rawBuffer)
+      .rotate()
+      .resize(936, 1132, { fit: "cover", position: "top" })
+      .jpeg({ quality: 88 })
+      .toBuffer()
+    return `data:image/jpeg;base64,${normalizedJpeg.toString("base64")}`
+  } catch {
+    return null
+  }
 }
 
 export default async function Image({
@@ -26,61 +74,30 @@ export default async function Image({
 }: {
   params: Promise<{ musicianId: string; eventId: string }>
 }) {
-  const { musicianId, eventId } = await params
+  const { musicianId } = await params
 
-  const [logoBuffer, fontBold, fontRegular, musician, event] = await Promise.all([
+  const [logoBuffer, fontBold, musician] = await Promise.all([
     readFile(join(process.cwd(), "public", "images", "logo-vendetta-horizontal.png")).catch(() => null),
     readFile(join(process.cwd(), "public", "fonts", "Montserrat-Bold.ttf")).catch(() => null),
-    readFile(join(process.cwd(), "public", "fonts", "Montserrat-Regular.ttf")).catch(() => null),
     db.musicianProfile
       .findUnique({
         where: { id: musicianId },
         include: { user: true },
       })
       .catch(() => null),
-    db.event
-      .findUnique({
-        where: { id: eventId },
-        include: {
-          location: true,
-          client: { include: { user: true } },
-          bookingRequest: {
-            include: { sourceInquiry: { select: { message: true } } },
-          },
-        },
-      })
-      .catch(() => null),
   ])
 
-  const logoSrc = logoBuffer ? `data:image/png;base64,${logoBuffer.toString("base64")}` : null
-  const musicianName = musician?.user?.name || "Músico Vendetta"
-  const formattedDate = formatEventWeekdayDateMX(event?.date)
-
-  const gigSummary = resolveMusicianGigTemplateData({
-    musicianName,
-    formattedDate,
-    event,
-    booking: event?.bookingRequest || null,
-  })
-
-  const rawTitle =
-    gigSummary.ceremony && gigSummary.clientName && gigSummary.clientName !== "Sin Nombre"
-      ? `${gigSummary.ceremony.replace(/^[\p{Emoji}\u200d\ufe0f\s]+/u, "")} — ${gigSummary.clientName}`
-      : gigSummary.eventName
-
-  const headline = truncateText(rawTitle || "Show Vendetta Live Music", 56)
-  const locationText = truncateText(gigSummary.location || "Por confirmar", 42)
-  const scheduleText = `${gigSummary.arrivalTime} hrs Montaje • ${gigSummary.performanceStart} - ${gigSummary.performanceEnd} hrs Show`
+  const [logoSrc, photoSrc] = await Promise.all([
+    Promise.resolve(logoBuffer ? `data:image/png;base64,${logoBuffer.toString("base64")}` : null),
+    preparePortraitDataUri(musician?.user?.image),
+  ])
 
   const fonts: Array<{
     name: string
     data: Buffer
     style: "normal"
-    weight: 400 | 700
+    weight: 700
   }> = []
-  if (fontRegular) {
-    fonts.push({ name: "Montserrat", data: fontRegular, style: "normal", weight: 400 })
-  }
   if (fontBold) {
     fonts.push({ name: "Montserrat", data: fontBold, style: "normal", weight: 700 })
   }
@@ -92,172 +109,108 @@ export default async function Image({
           width: "1200px",
           height: "630px",
           display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          padding: "52px 60px",
-          background: "linear-gradient(135deg, #09090b 0%, #1d0710 52%, #0b0b0f 100%)",
+          position: "relative",
+          backgroundColor: "#07070a",
           color: "#ffffff",
           fontFamily: fonts.length > 0 ? "Montserrat" : "sans-serif",
-          position: "relative",
+          overflow: "hidden",
         }}
       >
-        {/* Top Bar: Official Logo & Convocatoria Pill */}
+        {/* Fondo oscuro Vendetta */}
         <div
           style={{
+            position: "absolute",
+            inset: 0,
             display: "flex",
+            background: "linear-gradient(135deg, #07070a 0%, #190713 55%, #07070a 100%)",
+          }}
+        />
+
+        {/* Halo sutil púrpura/carmesí detrás del logo */}
+        <div
+          style={{
+            position: "absolute",
+            top: "-60px",
+            left: "40px",
+            width: "600px",
+            height: "600px",
+            borderRadius: "9999px",
+            background:
+              "radial-gradient(circle, rgba(168, 85, 247, 0.24) 0%, rgba(185, 28, 72, 0.12) 45%, rgba(7, 7, 10, 0) 72%)",
+            display: "flex",
+          }}
+        />
+
+        {/* Izquierda: únicamente Logo Oficial Vendetta + NOTIFICACIÓN */}
+        <div
+          style={{
+            position: "relative",
+            width: "680px",
+            height: "630px",
+            display: "flex",
+            flexDirection: "column",
             alignItems: "center",
-            justifyContent: "space-between",
-            width: "100%",
+            justifyContent: "center",
+            padding: "48px",
+            gap: "12px",
           }}
         >
           {logoSrc ? (
             <img
               src={logoSrc}
               alt="Vendetta Live Music"
-              width={200}
-              height={112}
+              width={420}
+              height={235}
               style={{ objectFit: "contain" }}
             />
           ) : (
-            <div style={{ fontSize: 34, fontWeight: 700, letterSpacing: "0.08em", color: "#ffffff" }}>
-              VENDETTA LIVE MUSIC
+            <div style={{ fontSize: 42, fontWeight: 700, letterSpacing: "0.08em", color: "#ffffff" }}>
+              VENDETTA
             </div>
           )}
-
           <div
             style={{
               display: "flex",
-              alignItems: "center",
-              backgroundColor: "rgba(185, 28, 72, 0.22)",
-              border: "2px solid #e11d48",
-              borderRadius: "999px",
-              padding: "12px 28px",
-              fontSize: 20,
+              fontSize: 44,
               fontWeight: 700,
-              letterSpacing: "0.14em",
-              color: "#fda4af",
-            }}
-          >
-            CONVOCATORIA OFICIAL
-          </div>
-        </div>
-
-        {/* Center Hero: Musician & Show Title */}
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: "16px",
-            marginTop: "8px",
-            marginBottom: "8px",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              fontSize: 22,
-              fontWeight: 700,
-              color: "#fda4af",
-              letterSpacing: "0.06em",
-              textTransform: "uppercase",
-            }}
-          >
-            PASE DE LISTA PARA: {truncateText(musicianName, 34)}
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              fontSize: 50,
-              fontWeight: 700,
-              lineHeight: 1.15,
+              letterSpacing: "0.34em",
               color: "#ffffff",
+              marginTop: "-8px",
+              paddingLeft: "14px",
             }}
           >
-            {headline}
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              fontSize: 22,
-              fontWeight: 400,
-              color: "#d4d4d8",
-            }}
-          >
-            {scheduleText}
+            NOTIFICACIÓN
           </div>
         </div>
 
-        {/* Bottom Metadata Row */}
+        {/* Derecha: únicamente Foto del Músico sin texto encima */}
         <div
           style={{
+            position: "relative",
+            width: "520px",
+            height: "630px",
             display: "flex",
-            alignItems: "stretch",
-            justifyContent: "space-between",
-            gap: "20px",
-            width: "100%",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "32px 36px 32px 0px",
           }}
         >
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              flex: 1,
-              backgroundColor: "rgba(255, 255, 255, 0.06)",
-              border: "1px solid rgba(255, 255, 255, 0.14)",
-              borderRadius: "20px",
-              padding: "20px 24px",
-              gap: "6px",
-            }}
-          >
-            <div style={{ fontSize: 15, fontWeight: 700, color: "#a1a1aa", letterSpacing: "0.1em" }}>
-              FECHA DEL SHOW
-            </div>
-            <div style={{ fontSize: 26, fontWeight: 700, color: "#ffffff" }}>
-              {formattedDate}
-            </div>
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              flex: 1.25,
-              backgroundColor: "rgba(255, 255, 255, 0.06)",
-              border: "1px solid rgba(255, 255, 255, 0.14)",
-              borderRadius: "20px",
-              padding: "20px 24px",
-              gap: "6px",
-            }}
-          >
-            <div style={{ fontSize: 15, fontWeight: 700, color: "#a1a1aa", letterSpacing: "0.1em" }}>
-              LUGAR
-            </div>
-            <div style={{ fontSize: 26, fontWeight: 700, color: "#ffffff" }}>
-              {locationText}
-            </div>
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "center",
-              alignItems: "center",
-              backgroundColor: "#e11d48",
-              borderRadius: "20px",
-              padding: "20px 30px",
-              gap: "4px",
-            }}
-          >
-            <div style={{ fontSize: 22, fontWeight: 700, color: "#ffffff", textAlign: "center" }}>
-              Confirma tu
-            </div>
-            <div style={{ fontSize: 22, fontWeight: 700, color: "#ffffff", textAlign: "center" }}>
-              asistencia
-            </div>
-          </div>
+          {photoSrc && (
+            <img
+              src={photoSrc}
+              alt="Músico Vendetta"
+              width={468}
+              height={566}
+              style={{
+                width: "468px",
+                height: "566px",
+                objectFit: "cover",
+                objectPosition: "50% 14%",
+                borderRadius: "28px",
+                border: "2px solid rgba(255, 255, 255, 0.14)",
+              }}
+            />
+          )}
         </div>
       </div>
     ),

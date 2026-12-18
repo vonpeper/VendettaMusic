@@ -848,7 +848,7 @@ export function BookingIdentityLogisticsCard({
               {(() => {
                 const vars = resolveMusicianGigTemplateData({
                   musicianName: "[Nombre Músico]",
-                  confirmLink: "https://vendetta.mx/confirmar/[id-musico]/[id-evento]",
+                  confirmLink: "https://vendetta.mx/c/[musico]-[evento]",
                   formattedDate: form.requestedDate
                     ? formatEventWeekdayDateMX(`${form.requestedDate}T12:00:00-06:00`)
                     : "Por confirmar",

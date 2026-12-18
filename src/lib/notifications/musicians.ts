@@ -3,6 +3,7 @@ import { getAppUrl } from "../url"
 import { parseTemplate } from "./templates"
 import { dispatchNotification } from "./dispatcher"
 import { toWhatsAppJid } from "../phone"
+import { buildShortConfirmLink } from "../short-links"
 import {
   MUSICIAN_GIG_DEFAULT_TEMPLATE,
   formatEventWeekdayDateMX,
@@ -169,7 +170,7 @@ export async function notifyMusicians(eventId: string, gigDetails: any, db: any,
       continue
     }
 
-    const confirmLink = `${baseUrl}/confirmar/${r.id}/${eventId}`
+    const confirmLink = buildShortConfirmLink(baseUrl, r.id, eventId)
 
     // Determinar destinatario real (respetando sandbox)
     const realRecipient = isSandbox
@@ -198,7 +199,7 @@ export async function notifyMusicians(eventId: string, gigDetails: any, db: any,
       console.log(`📤 Enviando convocatoria a ${r.name} (${r.instrument}) -> ${realRecipient}`)
     }
 
-    // Obtener template de la DB o actualizar si usa estructura heredada (con enlace Maps, Dirección duplicada o Montaje antiguo)
+    // Obtener template de la DB o actualizar si usa estructura heredada (con enlace Maps largo, Dirección duplicada o sin sección corta de mapa)
     const dbTemplate = config?.msgTemplateGig
     const isLegacyMusicianTemplate =
       !dbTemplate ||
@@ -207,13 +208,15 @@ export async function notifyMusicians(eventId: string, gigDetails: any, db: any,
       dbTemplate.includes("{{mapsLink}}") ||
       dbTemplate.includes("Dirección:") ||
       dbTemplate.includes("Hora de Montaje:") ||
-      dbTemplate.includes("🔗 *Por favor confirma")
+      dbTemplate.includes("🔗 *Por favor confirma") ||
+      !dbTemplate.includes("{{mapsSection}}")
     const template = isLegacyMusicianTemplate ? MUSICIAN_GIG_DEFAULT_TEMPLATE : dbTemplate
 
     // Sustituir variables usando el resolvedor centralizado (incluye fallback de Evento/Booking + horarios derivados)
     const templateData = resolveMusicianGigTemplateData({
       musicianName: r.name,
       confirmLink,
+      baseUrl,
       formattedDate: eventDate,
       gigDetails,
       event,

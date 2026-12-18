@@ -8,6 +8,7 @@ import { getAppUrl } from "@/lib/url"
 import { autoCompleteConcludedEvents } from "@/lib/events-automation"
 import { autoExpireInactiveLeads } from "@/lib/lead-lifecycle"
 import { runQuoteFollowUpLifecycle } from "@/lib/quote-followup"
+import { buildShortConfirmLink } from "@/lib/short-links"
 
 export const dynamic = "force-dynamic"
 
@@ -274,10 +275,11 @@ async function handleCron(request: Request) {
 
           try {
             const dateStr = formatEventWeekdayDateMX(event.date)
-            const confirmLink = `${baseUrl}/confirmar/${musician.id}/${event.id}`
+            const confirmLink = buildShortConfirmLink(baseUrl, musician.id, event.id)
             const reminderPayload = resolveMusicianGigTemplateData({
               musicianName: musician.user?.name || "Músico",
               confirmLink,
+              baseUrl,
               formattedDate: dateStr,
               event,
               booking: event.bookingRequest || null,
@@ -344,7 +346,7 @@ async function handleCron(request: Request) {
 
             try {
               const recipientPhone = musician.whatsapp
-              const confirmLink = `${todayBaseUrl}/confirmar/${musician.id}/${event.id}`
+              const confirmLink = buildShortConfirmLink(todayBaseUrl, musician.id, event.id)
               
               await dispatchNotification({
                 type: "MUSICIAN_TODAY_REMINDER",

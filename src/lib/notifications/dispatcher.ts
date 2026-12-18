@@ -175,6 +175,7 @@ export async function dispatchNotification({
     if (event) {
       const gigData = resolveMusicianGigTemplateData({
         formattedDate: formatDateMX(event.date, "d 'de' MMMM"),
+        baseUrl,
         event,
         booking: event.bookingRequest || null,
         gigDetails: payload,
