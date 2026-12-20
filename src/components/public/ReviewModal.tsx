@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 
-export function ReviewModal() {
+export function ReviewModal({ compact = false }: { compact?: boolean }) {
   const [isOpen, setIsOpen] = useState(false)
   const [stars, setStars] = useState(5)
   const [hoveredStar, setHoveredStar] = useState<number | null>(null)
@@ -39,11 +39,15 @@ export function ReviewModal() {
   return (
     <>
       <button
+        type="button"
         onClick={() => setIsOpen(true)}
-        className="mt-12 group relative overflow-hidden rounded-full font-bold focus:outline-none focus:ring-4 focus:ring-[#FF5A5F]/20 
-          bg-gradient-to-r from-[#6F0D2B] via-[#A91D4D] to-[#FF5A5F] text-[#F2F0EB] hover:opacity-95 shadow-lg shadow-[#6F0D2B]/30 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 w-full sm:w-auto h-14 px-8 text-sm uppercase tracking-widest flex items-center justify-center gap-2 mx-auto cursor-pointer"
+        className={
+          compact
+            ? "group relative overflow-hidden rounded-full font-bold focus:outline-none focus:ring-4 focus:ring-[#FF5A5F]/20 bg-gradient-to-r from-[#6F0D2B] via-[#A91D4D] to-[#FF5A5F] text-[#F2F0EB] hover:opacity-95 shadow-lg shadow-[#6F0D2B]/30 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 w-full sm:w-auto h-11 px-6 text-xs uppercase tracking-widest inline-flex items-center justify-center gap-2 cursor-pointer border border-white/15"
+            : "mt-12 group relative overflow-hidden rounded-full font-bold focus:outline-none focus:ring-4 focus:ring-[#FF5A5F]/20 bg-gradient-to-r from-[#6F0D2B] via-[#A91D4D] to-[#FF5A5F] text-[#F2F0EB] hover:opacity-95 shadow-lg shadow-[#6F0D2B]/30 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 w-full sm:w-auto h-14 px-8 text-sm uppercase tracking-widest flex items-center justify-center gap-2 mx-auto cursor-pointer"
+        }
       >
-         <MessageSquareHeart className="w-5 h-5" /> Déjanos una reseña
+         <MessageSquareHeart className={compact ? "w-4 h-4" : "w-5 h-5"} /> Déjanos una reseña
       </button>
 
       <AnimatePresence>
@@ -52,12 +56,14 @@ export function ReviewModal() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4"
+            onClick={() => !loading && setIsOpen(false)}
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/85 backdrop-blur-md p-4"
           >
             <motion.div
               initial={{ scale: 0.95, opacity: 0, y: 20 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.95, opacity: 0, y: 20 }}
+              onClick={(e) => e.stopPropagation()}
               className="bg-gradient-to-b from-[#15152B] via-[#0E0E1A] to-[#07080D] border border-white/15 rounded-3xl w-full max-w-lg p-6 md:p-8 relative shadow-2xl shadow-black/90"
             >
               <button
@@ -72,7 +78,7 @@ export function ReviewModal() {
                 <div className="flex flex-col items-center justify-center p-8 text-center h-64">
                   <CheckCircle2 className="w-16 h-16 text-[#FF5A5F] mb-4" />
                   <h3 className="text-2xl font-black text-white uppercase tracking-tight mb-2">¡Mil gracias!</h3>
-                  <p className="text-[#F2F0EB]/70">Tu testimonio ha sido publicado. Significa el mundo para nosotros.</p>
+                  <p className="text-[#F2F0EB]/70">Tu opinión ha sido recibida y en breve aparecerá publicada. Significa el mundo para nosotros.</p>
                 </div>
               ) : (
                 <>

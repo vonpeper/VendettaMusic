@@ -17,6 +17,7 @@ import { PaquetesSection } from "@/components/public/PaquetesSection"
 import { NeonBorder } from "@/components/public/NeonBorder"
 import { TrackedCtaLink } from "@/components/public/TrackedCtaLink"
 import { PublicFaqSection } from "@/components/public/PublicFaqSection"
+import { ReviewModal } from "@/components/public/ReviewModal"
 import {
   ConcertAtmosphere,
   VinylShowcase,
@@ -316,6 +317,16 @@ export default async function HomePage() {
                 <span className="text-[11px] font-bold text-[#FF5A5F]">{rev.name}</span>
               </div>
             ))}
+          </div>
+
+          <div
+            id="testimoniales"
+            className="scroll-mt-28 flex flex-col sm:flex-row items-center justify-center gap-3 pt-2"
+          >
+            <span className="text-xs text-[#F2F0EB]/65 font-medium">
+              ¿Viviste un evento con Vendetta?
+            </span>
+            <ReviewModal compact />
           </div>
         </div>
       </section>

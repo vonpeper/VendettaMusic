@@ -27,6 +27,8 @@ export async function submitReviewAction(formData: FormData) {
     })
     
     revalidatePath("/") // Refresca el home
+    revalidatePath("/admin/testimoniales")
+    revalidatePath("/admin")
     return { success: true }
   } catch (error) {
     console.error("Error submitting review:", error)
