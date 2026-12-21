@@ -22,15 +22,6 @@ const nextConfig: NextConfig = {
       { protocol: 'https', hostname: 'i.ytimg.com' },
     ],
   },
-  async redirects() {
-    return [
-      {
-        source: '/repertorio',
-        destination: '/',
-        permanent: false,
-      },
-    ];
-  },
   async headers() {
     const cspHeader = `
       default-src 'self';
@@ -48,6 +39,12 @@ const nextConfig: NextConfig = {
     `.replace(/\s{2,}/g, ' ').trim();
 
     return [
+      {
+        source: '/repertorio',
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' }
+        ],
+      },
       {
         source: '/(.*)',
         headers: [
