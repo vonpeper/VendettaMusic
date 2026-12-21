@@ -113,8 +113,8 @@ Para eliminar definitivamente credenciales y secretos de commits antiguos antes 
 
 2. Crear archivo de reemplazo de expresiones sensibles (`expressions.txt`):
    ```text
-   regex:(?i)Pp55202104#==>REDACTED_PASSWORD
-   regex:(?i)BvJhdx2S77NOv3Oqx62UwsX/==>REDACTED_SUDO_PASS
+   regex:(?i)<LEGACY_PASSWORD_1>==>REDACTED_PASSWORD
+   regex:(?i)<LEGACY_PASSWORD_2>==>REDACTED_PASSWORD
    regex:012 700 02996376576 4==>REDACTED_CLABE
    regex:072 180 01127840168 2==>REDACTED_CLABE
    regex:527222417045==>REDACTED_PHONE

@@ -15,7 +15,7 @@ Este proyecto corre en producción utilizando contenedores gestionados por syste
 3. **Flujo de Despliegue / Actualización:**
    - La configuración de variables de entorno reside en archivos `.env` protegidos fuera del repositorio de código.
    - Las units de servicio se gestionan mediante systemd.
-   - **Ventana obligatoria de despliegues en producción:** `propodvps1` únicamente después de las **22:15 hora CDMX** (y `propodvps2` después de las **23:15 hora CDMX**). No desplegar en producción fuera de esta ventana sin autorización explícita.
+   - **Flujo oficial de despliegue (`propodvps3`):** Push a `main` dispara `.github/workflows/build.yml` (`deploy-vps3`), que publica `ghcr.io/vonpeper/vendettamusic:sha-<7>` y ejecuta el comando forzado SSH con llave Ed25519 dedicada (`StrictHostKeyChecking=yes`). Los workflows legacy de Dokploy fueron retirados.
    - **Acceso SSH & CrowdSec:** Usar llaves Ed25519 en puerto `2226` (`IdentitiesOnly yes`), nunca incluir contraseñas en comandos (`sudo -S` prohibido). Para revisar o liberar clientes bloqueados usar `ssh csops-vps1 buscar <IP>`, `ssh csops-vps1 alertas <horas>` y `ssh csops-vps1 desbanear <IP> <motivo>`.
 
 ## 2. Reglas para Agentes al Modificar Código
