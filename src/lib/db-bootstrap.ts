@@ -1,6 +1,10 @@
 import path from "path"
 import { createClient } from "@libsql/client"
-import { OFFICIAL_GENRES, planLegacyCatalogNormalization } from "./repertoire"
+import {
+  hasWhitelistSeedRun,
+  OFFICIAL_REPERTOIRE_WHITELIST_ID,
+  syncOfficialRepertoireStrictWithClient,
+} from "./official-repertoire-whitelist"
 
 export function resolveDbUrl(): string {
   const env = process.env.DATABASE_URL?.trim()
@@ -111,66 +115,29 @@ export async function ensureSqliteSchemaReady(): Promise<void> {
           }
         }
 
-        // Saneamiento único idempotente del catálogo heredado de Song -> 5 géneros oficiales
+        // Sincronización única e idempotente (lista blanca oficial 163 canciones)
         try {
-          const officialListSql = OFFICIAL_GENRES.map((g) => `'${g}'`).join(", ")
-          const countRes = await client.execute(
-            `SELECT COUNT(*) AS total, SUM(CASE WHEN genre IN (${officialListSql}) THEN 1 ELSE 0 END) AS officialCount FROM "Song";`
+          const songTableRes = await client.execute(
+            `SELECT 1 AS existsFlag FROM sqlite_master WHERE type = 'table' AND name = 'Song' LIMIT 1;`
           )
-          const total = Number((countRes.rows[0] as Record<string, unknown>)?.total ?? 0)
-          const officialCount = Number(
-            (countRes.rows[0] as Record<string, unknown>)?.officialCount ?? 0
-          )
+          if (songTableRes.rows.length > 0) {
+            const countRes = await client.execute(`SELECT COUNT(*) AS total FROM "Song";`)
+            const totalSongs = Number((countRes.rows[0] as Record<string, unknown>)?.total ?? 0)
+            const shouldSeed = process.env.NODE_ENV === "production" || totalSongs > 0
 
-          if (total >= 10 && officialCount <= 1) {
-            const [songsRes, refsRes] = await Promise.all([
-              client.execute(
-                `SELECT id, title, artist, genre, era, status FROM "Song" ORDER BY createdAt ASC, id ASC;`
-              ),
-              client
-                .execute(
-                  `SELECT DISTINCT songId FROM "SetlistSong" UNION SELECT DISTINCT songId FROM "RehearsalSong";`
-                )
-                .catch(() => ({ rows: [] as Array<Record<string, unknown>> })),
-            ])
-
-            const referencedIds = new Set(
-              refsRes.rows.map((r) => String((r as Record<string, unknown>).songId ?? ""))
-            )
-            const plan = planLegacyCatalogNormalization(
-              songsRes.rows.map((r) => {
-                const row = r as Record<string, unknown>
-                const id = String(row.id)
-                return {
-                  id,
-                  title: String(row.title ?? ""),
-                  artist: String(row.artist ?? ""),
-                  genre: row.genre ? String(row.genre) : null,
-                  era: row.era ? String(row.era) : null,
-                  status: row.status ? String(row.status) : "active",
-                  isReferenced: referencedIds.has(id),
-                }
+            if (shouldSeed && !(await hasWhitelistSeedRun(client, OFFICIAL_REPERTOIRE_WHITELIST_ID))) {
+              const syncRes = await syncOfficialRepertoireStrictWithClient(client, {
+                dbUrl,
+                recordHistory: true,
+                seedId: OFFICIAL_REPERTOIRE_WHITELIST_ID,
               })
-            )
-
-            for (const u of plan.updates) {
-              await client.execute({
-                sql: `UPDATE "Song" SET title = ?, artist = ?, genre = ?, era = ?, status = ? WHERE id = ?;`,
-                args: [u.title, u.artist, u.genre, u.era, u.status, u.id],
-              })
+              console.log(
+                `[DB Bootstrap] Official whitelist synced (${syncRes.activeTotal} active, ${syncRes.deleted.length} deleted, ${syncRes.deactivated.length} archived)`
+              )
             }
-            for (const delId of plan.deleteIds) {
-              await client.execute({
-                sql: `DELETE FROM "Song" WHERE id = ?;`,
-                args: [delId],
-              })
-            }
-            console.log(
-              `[DB Bootstrap] Normalized legacy Song catalog: ${plan.updates.length} updated, ${plan.deleteIds.length} duplicates removed`
-            )
           }
         } catch (songErr) {
-          console.warn("[DB Bootstrap] Skipped legacy Song catalog normalization:", songErr)
+          console.warn("[DB Bootstrap] Skipped official Song whitelist sync:", songErr)
         }
       } catch (err: unknown) {
         const code = (err as { code?: string } | null)?.code

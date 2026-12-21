@@ -10,7 +10,7 @@ import {
   sanitizeMusicPreferencesInput,
   type CatalogSongLite,
 } from "@/lib/repertoire"
-import { parseOfficialRepertoireCsv } from "../../scripts/seed-official-repertoire"
+import { parseOfficialRepertoireCsv } from "@/lib/official-repertoire-whitelist"
 import {
   appendMandatoryLegalClauses,
   CLIENT_AUDIO_CLAUSE_TITLE,
