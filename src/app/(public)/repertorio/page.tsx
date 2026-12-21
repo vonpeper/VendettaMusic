@@ -3,7 +3,7 @@ import Link from "next/link"
 import { Music2, ArrowRight } from "lucide-react"
 import { db } from "@/lib/db"
 import { ensureSqliteSchemaReady } from "@/lib/db-bootstrap"
-import { normalizeOfficialGenre } from "@/lib/repertoire"
+import { normalizeOfficialGenre, OFFICIAL_GENRES } from "@/lib/repertoire"
 import { RockBackground } from "@/components/funnel/RockBackground"
 import { OfficialRepertoireContent } from "@/components/quote/OfficialRepertoireDialogs"
 import { Button } from "@/components/ui/button"
@@ -29,7 +29,10 @@ export const metadata: Metadata = {
 export default async function PublicRepertorioPage() {
   await ensureSqliteSchemaReady()
   const rawActiveSongs = await db.song.findMany({
-    where: { status: "active" },
+    where: {
+      status: "active",
+      genre: { in: [...OFFICIAL_GENRES] },
+    },
     orderBy: [{ genre: "asc" }, { title: "asc" }],
     select: { id: true, title: true, artist: true, genre: true, era: true },
   })

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { getMobileUser } from "@/lib/mobile-auth"
-import { normalizeOfficialGenre } from "@/lib/repertoire"
+import { normalizeOfficialGenre, OFFICIAL_GENRES } from "@/lib/repertoire"
 
 export async function GET(req: Request) {
   try {
@@ -16,6 +16,7 @@ export async function GET(req: Request) {
     const rawSongs = await db.song.findMany({
       where: {
         status: "active",
+        genre: { in: [...OFFICIAL_GENRES] },
         OR: query ? [
           { title: { contains: query } },
           { artist: { contains: query } },

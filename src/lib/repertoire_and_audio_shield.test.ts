@@ -10,6 +10,7 @@ import {
   sanitizeMusicPreferencesInput,
   type CatalogSongLite,
 } from "@/lib/repertoire"
+import { parseOfficialRepertoireCsv } from "../../scripts/seed-official-repertoire"
 import {
   appendMandatoryLegalClauses,
   CLIENT_AUDIO_CLAUSE_TITLE,
@@ -285,5 +286,21 @@ describe("Blindaje de Identidad Pop & Rock, Repertorio Oficial y Audio por Clien
     assert.equal(plan.toCreate[0].title, "Take On Me")
     assert.deepEqual(plan.toDeleteIds, ["old-unref"])
     assert.deepEqual(plan.toDeactivateIds, ["old-ref"])
+  })
+
+  it("parseOfficialRepertoireCsv valida las 163 canciones oficiales en UTF-8 y conserva Take On Me intacto", () => {
+    const rows = parseOfficialRepertoireCsv()
+    assert.equal(rows.length, 163)
+
+    const takeOnMe = rows.find((r) => r.title === "Take On Me")
+    assert.ok(takeOnMe)
+    assert.equal(takeOnMe.artist, "a-ha")
+    assert.equal(takeOnMe.genre, "80s/90s")
+    assert.equal(takeOnMe.internalSet, "Pop 80s Inglés")
+
+    for (const row of rows) {
+      assert.ok(OFFICIAL_GENRES.includes(row.genre))
+      assert.ok(row.internalSet.length > 0)
+    }
   })
 })

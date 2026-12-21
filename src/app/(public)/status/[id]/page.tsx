@@ -6,7 +6,7 @@ import { formatDateMX } from "@/lib/utils"
 import { generateResourceToken } from "@/lib/security"
 import { PremiumClientQuoteView } from "@/components/quote/PremiumClientQuoteView"
 import { PUBLIC_GLOBAL_CONFIG_SELECT, sanitizeBookingForPublicView } from "@/lib/public-quote-sanitizer"
-import { normalizeOfficialGenre } from "@/lib/repertoire"
+import { normalizeOfficialGenre, OFFICIAL_GENRES } from "@/lib/repertoire"
 import type { Metadata } from "next"
 
 export const dynamic = 'force-dynamic'
@@ -214,7 +214,10 @@ export default async function StatusDetailPage({ params }: { params: Promise<{ i
       select: PUBLIC_GLOBAL_CONFIG_SELECT,
     }),
     db.song.findMany({
-      where: { status: "active" },
+      where: {
+        status: "active",
+        genre: { in: [...OFFICIAL_GENRES] },
+      },
       orderBy: [{ genre: "asc" }, { title: "asc" }],
       select: { id: true, title: true, artist: true, genre: true, era: true },
     }),

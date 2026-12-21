@@ -3,7 +3,7 @@
 import { db } from "@/lib/db"
 import { dispatchAdminAlert } from "@/lib/notifications/admin"
 import { revalidatePath } from "next/cache"
-import { sanitizeMusicPreferencesInput } from "@/lib/repertoire"
+import { OFFICIAL_GENRES, sanitizeMusicPreferencesInput } from "@/lib/repertoire"
 
 const BASE_VENDETTA = 35000
 const BASE_PRODUCCION = 43770
@@ -310,7 +310,10 @@ export async function saveClientMusicPreferencesAction(input: {
     }
 
     const activeSongs = await db.song.findMany({
-      where: { status: "active" },
+      where: {
+        status: "active",
+        genre: { in: [...OFFICIAL_GENRES] },
+      },
       select: { id: true, title: true, artist: true, genre: true, status: true },
     })
 

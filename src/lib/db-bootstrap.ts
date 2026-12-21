@@ -48,6 +48,7 @@ const REQUIRED_COLUMNS: ColumnMigration[] = [
   { table: "GlobalConfig", column: "googleAnalyticsMeasurementId", definition: "TEXT" },
   { table: "GlobalConfig", column: "googleSearchConsoleSiteUrl", definition: "TEXT" },
   { table: "GlobalConfig", column: "googleSiteVerification", definition: "TEXT" },
+  { table: "Song", column: "internalSet", definition: "TEXT" },
 ]
 
 const globalForBootstrap = globalThis as unknown as {
