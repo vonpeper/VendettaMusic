@@ -397,6 +397,7 @@ export function AdminSidebar({ user, pendingLeads = 0, pendingReviews = 0 }: Adm
                             <Link
                               key={item.href}
                               href={item.href}
+                              prefetch={false}
                               onClick={() => setExpandedSections((prev) => ({ ...prev, mobile: false }))}
                               className={cn(
                                 "flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-xl transition-all group relative",
@@ -466,6 +467,7 @@ export function AdminSidebar({ user, pendingLeads = 0, pendingReviews = 0 }: Adm
             <Link
               key={item.href}
               href={item.href}
+              prefetch={false}
               onClick={() => setExpandedSections((prev) => ({ ...prev, mobile: false }))}
               className={cn(
                 "relative flex flex-col items-center justify-center py-1.5 px-1 rounded-xl text-[10px] font-bold transition-colors min-w-0",

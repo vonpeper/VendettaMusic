@@ -206,7 +206,7 @@ export async function PublicFooter() {
              <Link href="/terminos-condiciones" className="inline-block py-2 px-2 text-[10px] font-normal uppercase tracking-[0.25em] hover:text-[#FF5A5F] transition-colors">
                Términos y Condiciones
              </Link>
-             <Link href="/auth/login" className="inline-block py-2 px-2 text-[10px] font-normal uppercase tracking-[0.25em] hover:text-[#FF5A5F] transition-colors">
+             <Link href="/auth/login" prefetch={false} className="inline-block py-2 px-2 text-[10px] font-normal uppercase tracking-[0.25em] hover:text-[#FF5A5F] transition-colors">
                Acceso Staff
              </Link>
           </div>

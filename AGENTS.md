@@ -15,10 +15,17 @@ Este proyecto corre en producción utilizando contenedores gestionados por syste
 3. **Flujo de Despliegue / Actualización:**
    - La configuración de variables de entorno reside en archivos `.env` protegidos fuera del repositorio de código.
    - Las units de servicio se gestionan mediante systemd.
+   - **Ventana obligatoria de despliegues en producción:** `propodvps1` únicamente después de las **22:15 hora CDMX** (y `propodvps2` después de las **23:15 hora CDMX**). No desplegar en producción fuera de esta ventana sin autorización explícita.
+   - **Acceso SSH & CrowdSec:** Usar llaves Ed25519 en puerto `2226` (`IdentitiesOnly yes`), nunca incluir contraseñas en comandos (`sudo -S` prohibido). Para revisar o liberar clientes bloqueados usar `ssh csops-vps1 buscar <IP>`, `ssh csops-vps1 alertas <horas>` y `ssh csops-vps1 desbanear <IP> <motivo>`.
 
 ## 2. Reglas para Agentes al Modificar Código
 1. **Lee antes de escribir.** Revisa el contexto antes de editar y sigue las convenciones existentes.
 2. **Cambios mínimos y enfocados.** Toca solo lo necesario para la tarea.
 3. **Secrets y entorno.** Nunca hardcodees claves, contraseñas, teléfonos ni credenciales en el código; usa variables de entorno debidamente tipadas y aisladas.
-4. **Verificación obligatoria.** Asegura que `npm run ts-check` y `npm run build` compilen sin errores antes de entregar.
+4. **Higiene CrowdSec (Anti-Bloqueos):**
+   - Nunca reintentar peticiones HTTP 401, 403 o 404 en bucle (solo reintentos con backoff en 5xx/red, máx 3).
+   - Usar `prefetch={false}` en `<Link>` hacia rutas de `/admin` o `/auth/*` para evitar ráfagas `?_rsc=`.
+   - Mantener activos (`200`) `/favicon.ico`, `/robots.txt`, `/apple-touch-icon.png` y `/site.webmanifest` / `/manifest.webmanifest`.
+   - No invocar endpoints `/api/admin/*` sin token/sesión desde páginas públicas.
+5. **Verificación obligatoria.** Asegura que `npm run ts-check` y `npm run build` compilen sin errores antes de entregar.
 <!-- END:operations-directive -->
