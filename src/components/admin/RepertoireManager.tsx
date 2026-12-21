@@ -38,6 +38,7 @@ import {
   swapSongTitleArtistAction,
   deduplicateSongsAction,
   bulkAssignGenreAction,
+  autoNormalizeCatalogAction,
 } from "@/actions/repertoire"
 import { normalizeOfficialGenre, OFFICIAL_GENRES } from "@/lib/repertoire"
 import { toast } from "sonner"
@@ -222,6 +223,28 @@ export function RepertoireManager({
     })
   }
 
+  const handleAutoNormalize = async () => {
+    if (
+      !confirm(
+        "Se clasificarán las canciones sin normalizar en los 5 géneros oficiales, corrigiendo Título ↔ Artista y depurando duplicados. ¿Continuar?"
+      )
+    )
+      return
+    startTransition(async () => {
+      const res = await autoNormalizeCatalogAction()
+      if (res.success) {
+        setSelectedSongs([])
+        setGenreFilter("all")
+        toast.success(
+          `Catálogo normalizado (${res.updatedCount} actualizadas, ${res.removedCount} duplicadas eliminadas)`
+        )
+        router.refresh()
+      } else {
+        toast.error(res.error)
+      }
+    })
+  }
+
   const toggleAll = () => {
     if (selectedSongs.length === filteredSongs.length) {
       setSelectedSongs([])
@@ -291,6 +314,18 @@ export function RepertoireManager({
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
+            {unnormalizedCount > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={isPending}
+                onClick={handleAutoNormalize}
+                className="h-8 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white"
+              >
+                <Sparkles className="w-3.5 h-3.5 mr-1.5" />
+                Auto-normalizar Catálogo ({unnormalizedCount})
+              </Button>
+            )}
             {unnormalizedCount > 0 && (
               <Button
                 type="button"

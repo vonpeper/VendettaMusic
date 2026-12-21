@@ -5,6 +5,7 @@ import {
   OFFICIAL_GENRES,
   normalizeOfficialGenre,
   parseBulkSongsInput,
+  planLegacyCatalogNormalization,
   sanitizeMusicPreferencesInput,
   type CatalogSongLite,
 } from "@/lib/repertoire"
@@ -222,5 +223,43 @@ describe("Blindaje de Identidad Pop & Rock, Repertorio Oficial y Audio por Clien
     assert.ok(msg.includes("PROVISTO POR EL CLIENTE"))
     assert.ok(msg.includes("Persiana Americana (Soda Stereo)"))
     assert.ok(!msg.includes("Pendiente de aprobación técnica"))
+  })
+
+  it("planLegacyCatalogNormalization corrige Título <-> Artista, clasifica en 5 géneros oficiales y depura duplicados/cumbia", () => {
+    const plan = planLegacyCatalogNormalization([
+      { id: "1", title: "Caifanes", artist: "Afuera", genre: "Pop", era: "Actual", status: "active" },
+      { id: "2", title: "Take on me", artist: "A ha", genre: "Pop", era: "80's", status: "active" },
+      { id: "3", title: "Canned Heat", artist: "Jamiroquai", genre: "", era: null, status: "active" },
+      { id: "4", title: "Canned Heat", artist: "Jamiroquai", genre: "", era: null, status: "active" },
+      { id: "5", title: "Selena", artist: "Como la flor", genre: "Pop", era: "Actual", status: "active" },
+      { id: "6", title: "Panteón Rococó", artist: "La dosis perfecta", genre: "Pop", era: "Actual", status: "active" },
+    ])
+
+    assert.equal(plan.deleteIds.length, 1)
+    assert.equal(plan.deleteIds[0], "4")
+
+    const caifanes = plan.updates.find((u) => u.id === "1")!
+    assert.equal(caifanes.title, "Afuera")
+    assert.equal(caifanes.artist, "Caifanes")
+    assert.equal(caifanes.genre, "Rock en tu Idioma")
+    assert.equal(caifanes.status, "active")
+
+    const aha = plan.updates.find((u) => u.id === "2")!
+    assert.equal(aha.title, "Take On Me")
+    assert.equal(aha.artist, "a-ha")
+    assert.equal(aha.genre, "80s/90s")
+
+    const canned = plan.updates.find((u) => u.id === "3")!
+    assert.equal(canned.title, "Canned Heat")
+    assert.equal(canned.artist, "Jamiroquai")
+    assert.equal(canned.genre, "Disco")
+
+    const selenaCumbia = plan.updates.find((u) => u.id === "5")!
+    assert.equal(selenaCumbia.status, "inactive")
+
+    const panteon = plan.updates.find((u) => u.id === "6")!
+    assert.equal(panteon.title, "La dosis perfecta")
+    assert.equal(panteon.artist, "Panteón Rococó")
+    assert.equal(panteon.genre, "Ska")
   })
 })

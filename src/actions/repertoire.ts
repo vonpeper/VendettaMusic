@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache"
 import {
   normalizeOfficialGenre,
   parseBulkSongsInput,
+  planLegacyCatalogNormalization,
   type OfficialGenre,
 } from "@/lib/repertoire"
 
@@ -19,6 +20,7 @@ async function requireAdminRepertoire() {
 
 function revalidateRepertoirePaths() {
   revalidatePath("/admin/repertorio")
+  revalidatePath("/repertorio")
   revalidatePath("/propuesta")
   revalidatePath("/status")
 }
@@ -332,5 +334,61 @@ export async function deleteSongsAction(ids: string[]) {
     return { success: true }
   } catch {
     return { success: false, error: "Error al eliminar canciones" }
+  }
+}
+
+export async function autoNormalizeCatalogAction() {
+  const unauth = await requireAdminRepertoire()
+  if (unauth) return { success: false, error: unauth.error }
+
+  try {
+    const songs = await db.song.findMany({
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      include: {
+        _count: { select: { setlistSongs: true, rehearsalSongs: true } },
+      },
+    })
+
+    const plan = planLegacyCatalogNormalization(
+      songs.map((s) => ({
+        id: s.id,
+        title: s.title,
+        artist: s.artist,
+        genre: s.genre,
+        era: s.era,
+        status: s.status,
+        isReferenced: s._count.setlistSongs + s._count.rehearsalSongs > 0,
+      }))
+    )
+
+    await db.$transaction(async (tx) => {
+      for (const u of plan.updates) {
+        await tx.song.update({
+          where: { id: u.id },
+          data: {
+            title: u.title,
+            artist: u.artist,
+            genre: u.genre,
+            era: u.era,
+            status: u.status,
+          },
+        })
+      }
+      if (plan.deleteIds.length > 0) {
+        await tx.song.deleteMany({
+          where: { id: { in: plan.deleteIds } },
+        })
+      }
+    })
+
+    revalidateRepertoirePaths()
+    return {
+      success: true,
+      updatedCount: plan.updates.length,
+      removedCount: plan.deleteIds.length,
+    }
+  } catch (error) {
+    console.error("Error normalizing repertoire catalog:", error)
+    return { success: false, error: "No se pudo normalizar el catálogo." }
   }
 }

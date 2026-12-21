@@ -44,28 +44,37 @@ export function normalizeOfficialGenre(raw?: string | null): OfficialGenre | nul
  * Nunca asigna Reguetón, Tropical ni Pop genérico fuera del catálogo oficial.
  */
 export function classifyOfficialGenreHeuristic(text: string): OfficialGenre {
-  const full = text.toLowerCase()
+  const full = text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
   if (
     full.includes("disco") ||
     full.includes("bee gees") ||
     full.includes("abba") ||
     full.includes("jamiroquai") ||
+    full.includes("canned heat") ||
     full.includes("donna summer") ||
     full.includes("earth, wind") ||
     full.includes("earth wind") ||
     full.includes("kool & the gang") ||
-    full.includes("gloria gaynor")
+    full.includes("gloria gaynor") ||
+    full.includes("don't start now") ||
+    full.includes("dua lipa") ||
+    full.includes("blinding lights") ||
+    full.includes("the weeknd") ||
+    full.includes("amigos invisibles")
   ) {
     return "Disco"
   }
   if (
     full.includes("ska") ||
     full.includes("cadillacs") ||
-    full.includes("panteón") ||
     full.includes("panteon") ||
     full.includes("inspector") ||
     full.includes("decadentes") ||
-    full.includes("maldita vecindad")
+    full.includes("maldita vecindad") ||
+    full.includes("plastiko")
   ) {
     return "Ska"
   }
@@ -74,19 +83,44 @@ export function classifyOfficialGenreHeuristic(text: string): OfficialGenre {
     full.includes("caifanes") ||
     full.includes("enanitos") ||
     full.includes("hombres g") ||
-    full.includes("maná") ||
     full.includes("mana") ||
     full.includes("aterciopelados") ||
     full.includes("fobia") ||
-    full.includes("café tacvba") ||
+    full.includes("cafe tacuba") ||
     full.includes("cafe tacvba") ||
     full.includes("zoe") ||
-    full.includes("zoé") ||
     full.includes("molotov") ||
     full.includes("miguel mateos") ||
     full.includes("duncan dhu") ||
     full.includes("alejandra guzm") ||
-    full.includes("rock en tu idioma")
+    full.includes("rock en tu idioma") ||
+    full.includes("dld") ||
+    full.includes("division minuscula") ||
+    full.includes("elefante") ||
+    full.includes("heroes del silencio") ||
+    full.includes("amantes de lola") ||
+    full.includes("rostros ocultos") ||
+    full.includes("gusana ciega") ||
+    full.includes("la cuca") ||
+    full.includes("jumbo") ||
+    full.includes("genitallica") ||
+    full.includes("pxndx") ||
+    full.includes("moderatto") ||
+    full.includes("pito perez") ||
+    full.includes("jarabe de palo") ||
+    full.includes("la union") ||
+    full.includes("lobo hombre") ||
+    full.includes("los bunkers") ||
+    full.includes("benny ibarra") ||
+    full.includes("erick rubin") ||
+    full.includes("flans") ||
+    full.includes("timbiriche") ||
+    full.includes("emmanuel") ||
+    full.includes("magneto") ||
+    full.includes("ov7") ||
+    full.includes("luis miguel") ||
+    full.includes("gloria trevi") ||
+    full.includes("medley chicas cocodrilo")
   ) {
     return "Rock en tu Idioma"
   }
@@ -97,12 +131,54 @@ export function classifyOfficialGenreHeuristic(text: string): OfficialGenre {
     full.includes("coldplay") ||
     full.includes("audioslave") ||
     full.includes("belanova") ||
-    full.includes("dua lipa") ||
     full.includes("bruno mars") ||
+    full.includes("locked out of heaven") ||
     full.includes("franz ferdinand") ||
     full.includes("stroke") ||
     full.includes("amy winehouse") ||
-    full.includes("foo fighters")
+    full.includes("foo fighters") ||
+    full.includes("blink 182") ||
+    full.includes("evanescence") ||
+    full.includes("hoobastank") ||
+    full.includes("keane") ||
+    full.includes("kings of leon") ||
+    full.includes("linkin park") ||
+    full.includes("muse") ||
+    full.includes("rhcp") ||
+    full.includes("red hot") ||
+    full.includes("robbie williams") ||
+    full.includes("the rasmus") ||
+    full.includes("the calling") ||
+    full.includes("queens of the stone age") ||
+    full.includes("system of a down") ||
+    full.includes("weezer") ||
+    full.includes("gorillaz") ||
+    full.includes("alien ant farm") ||
+    full.includes("creed") ||
+    full.includes("jet") ||
+    full.includes("santana") ||
+    full.includes("maneskin") ||
+    full.includes("miley cyrus") ||
+    full.includes("sia") ||
+    full.includes("shakira") ||
+    full.includes("bacilos") ||
+    full.includes("jesse & joy") ||
+    full.includes("oreja de van gogh") ||
+    full.includes("quinta estacion") ||
+    full.includes("paty cantu") ||
+    full.includes("maria jose") ||
+    full.includes("paulina rubio") ||
+    full.includes("nikki clan") ||
+    full.includes("rbd") ||
+    full.includes("reik") ||
+    full.includes("ricky martin") ||
+    full.includes("sin bandera") ||
+    full.includes("mon laferte") ||
+    full.includes("lasso") ||
+    full.includes("sebastian yatra") ||
+    full.includes("yuridia") ||
+    full.includes("ha ash") ||
+    full.includes("medley juanes")
   ) {
     return "2000s"
   }
@@ -369,4 +445,141 @@ export function formatMusicPreferencesSummary(
     hasAny,
     whatsappBlock,
   }
+}
+
+export interface LegacySongRow {
+  id: string
+  title: string
+  artist: string
+  genre?: string | null
+  era?: string | null
+  status?: string | null
+  isReferenced?: boolean
+}
+
+export interface NormalizedSongUpdate {
+  id: string
+  title: string
+  artist: string
+  genre: OfficialGenre
+  era: string
+  status: "active" | "inactive"
+}
+
+const NON_SWAPPED_TITLE_PREFIXES = [
+  "canned heat",
+  "take on me",
+  "estés en donde estés",
+  "estes en donde estes",
+  "all the love",
+]
+
+function isExcludedVersatileOrBrokenRow(title: string, artist: string): boolean {
+  const combined = `${title} ${artist}`.toLowerCase()
+  if (combined.includes("como la flor")) return true // Cumbia fuera de Pop & Rock
+  if (title.trim().toLowerCase() === "ha" && artist.trim().toLowerCase() === "ash") return true
+  if (artist.trim().toLowerCase() === "desconocido") return true
+  return false
+}
+
+function cleanLegacyArtistSongOrder(rawTitle: string, rawArtist: string): { title: string; artist: string } {
+  const t = (rawTitle || "").trim()
+  const a = (rawArtist || "").trim()
+  if (!t || !a) return { title: t, artist: a }
+
+  const lowerT = t.toLowerCase()
+  const lowerA = a.toLowerCase()
+
+  if (
+    lowerT.startsWith("medley") ||
+    lowerA.includes("vendetta") ||
+    lowerA === "desconocido" ||
+    NON_SWAPPED_TITLE_PREFIXES.some((prefix) => lowerT.startsWith(prefix))
+  ) {
+    return {
+      title: lowerT === "take on me" && lowerA === "a ha" ? "Take On Me" : t,
+      artist: lowerA === "a ha" ? "a-ha" : a,
+    }
+  }
+
+  // En el catálogo heredado de Vendetta, la importación original guardó Artista en title y Canción en artist
+  return {
+    title: a,
+    artist: t,
+  }
+}
+
+/**
+ * Planifica de forma pura e idempotente el saneamiento de canciones heredadas:
+ * 1) Corrige filas con Artista guardado en `title` y Canción en `artist`.
+ * 2) Asigna uno de los 5 géneros oficiales y marca como `inactive` temas ajenos (ej. cumbia).
+ * 3) Detecta IDs duplicados seguros para eliminar (conservando referencias si existen).
+ */
+export function planLegacyCatalogNormalization(rows: LegacySongRow[]): {
+  updates: NormalizedSongUpdate[]
+  deleteIds: string[]
+} {
+  const updates: NormalizedSongUpdate[] = []
+  const deleteIds: string[] = []
+  const seenKeys = new Set<string>()
+
+  for (const row of rows) {
+    const fixedOrder =
+      normalizeOfficialGenre(row.genre) && row.title !== "Selena"
+        ? { title: row.title.trim(), artist: row.artist.trim() }
+        : cleanLegacyArtistSongOrder(row.title, row.artist)
+
+    const dedupeKey = `${fixedOrder.title
+      .toLowerCase()
+      .replace(/[.,&]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()}::${fixedOrder.artist
+      .toLowerCase()
+      .replace(/[.,&]/g, " ")
+      .replace(/\band\b/g, "")
+      .replace(/\s+/g, " ")
+      .trim()}`
+
+    if (seenKeys.has(dedupeKey)) {
+      if (!row.isReferenced) {
+        deleteIds.push(row.id)
+      } else {
+        updates.push({
+          id: row.id,
+          title: fixedOrder.title,
+          artist: fixedOrder.artist,
+          genre:
+            normalizeOfficialGenre(row.genre) ||
+            classifyOfficialGenreHeuristic(`${fixedOrder.title} ${fixedOrder.artist}`),
+          era: row.era || defaultEraForGenre(classifyOfficialGenreHeuristic(`${fixedOrder.title} ${fixedOrder.artist}`)),
+          status: "inactive",
+        })
+      }
+      continue
+    }
+    seenKeys.add(dedupeKey)
+
+    const genre =
+      normalizeOfficialGenre(row.genre) ||
+      classifyOfficialGenreHeuristic(`${fixedOrder.title} ${fixedOrder.artist}`)
+    const status: "active" | "inactive" = isExcludedVersatileOrBrokenRow(
+      fixedOrder.title,
+      fixedOrder.artist
+    )
+      ? "inactive"
+      : row.status === "inactive"
+        ? "inactive"
+        : "active"
+
+    updates.push({
+      id: row.id,
+      title: fixedOrder.title,
+      artist: fixedOrder.artist,
+      genre,
+      era: row.era && row.era !== "Actual" ? row.era : defaultEraForGenre(genre),
+      status,
+    })
+  }
+
+  return { updates, deleteIds }
 }
