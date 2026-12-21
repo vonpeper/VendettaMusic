@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache"
 import {
   normalizeOfficialGenre,
   parseBulkSongsInput,
+  planBulkCatalogReplacement,
   planLegacyCatalogNormalization,
   type OfficialGenre,
 } from "@/lib/repertoire"
@@ -27,7 +28,7 @@ function revalidateRepertoirePaths() {
 
 export async function importSongsAction(
   songsRaw: string,
-  options?: { defaultGenre?: string; swapTitleArtist?: boolean }
+  options?: { defaultGenre?: string; swapTitleArtist?: boolean; replaceExisting?: boolean }
 ) {
   const unauth = await requireAdminRepertoire()
   if (unauth) return { success: false, error: unauth.error }
@@ -41,6 +42,79 @@ export async function importSongsAction(
 
     if (parsedSongs.length === 0) {
       return { success: false, error: "No se detectaron canciones válidas en el texto." }
+    }
+
+    if (options?.replaceExisting) {
+      const existingRows = await db.song.findMany({
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        include: {
+          _count: { select: { setlistSongs: true, rehearsalSongs: true } },
+        },
+      })
+
+      const plan = planBulkCatalogReplacement(
+        existingRows.map((s) => ({
+          id: s.id,
+          title: s.title,
+          artist: s.artist,
+          genre: s.genre,
+          era: s.era,
+          status: s.status,
+          isReferenced: s._count.setlistSongs + s._count.rehearsalSongs > 0,
+        })),
+        parsedSongs
+      )
+
+      await db.$transaction(async (tx) => {
+        for (const u of plan.toUpdate) {
+          await tx.song.update({
+            where: { id: u.id },
+            data: {
+              title: u.title,
+              artist: u.artist,
+              genre: u.genre,
+              era: u.era,
+              status: "active",
+            },
+          })
+        }
+
+        for (const s of plan.toCreate) {
+          await tx.song.create({
+            data: {
+              title: s.title,
+              artist: s.artist,
+              genre: s.genre,
+              era: s.era,
+              status: "active",
+            },
+          })
+        }
+
+        if (plan.toDeactivateIds.length > 0) {
+          await tx.song.updateMany({
+            where: { id: { in: plan.toDeactivateIds } },
+            data: { status: "inactive" },
+          })
+        }
+
+        if (plan.toDeleteIds.length > 0) {
+          await tx.song.deleteMany({
+            where: { id: { in: plan.toDeleteIds } },
+          })
+        }
+      })
+
+      revalidateRepertoirePaths()
+      return {
+        success: true,
+        replaced: true,
+        count: plan.toCreate.length,
+        updatedCount: plan.toUpdate.length,
+        deletedCount: plan.toDeleteIds.length,
+        archivedCount: plan.toDeactivateIds.length,
+        skippedDuplicates: plan.skippedDuplicates,
+      }
     }
 
     const existing = await db.song.findMany({
@@ -74,7 +148,7 @@ export async function importSongsAction(
     }
 
     revalidateRepertoirePaths()
-    return { success: true, count: importedCount, skippedDuplicates }
+    return { success: true, replaced: false, count: importedCount, skippedDuplicates }
   } catch (error) {
     console.error("Error crítico en importación de repertorio:", error)
     return { success: false, error: "Error interno al procesar la lista" }

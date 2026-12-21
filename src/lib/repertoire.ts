@@ -583,3 +583,92 @@ export function planLegacyCatalogNormalization(rows: LegacySongRow[]): {
 
   return { updates, deleteIds }
 }
+
+function catalogSongKey(title: string, artist: string): string {
+  return `${title.trim().replace(/\s+/g, " ").toLowerCase()}::${artist.trim().replace(/\s+/g, " ").toLowerCase()}`
+}
+
+export interface BulkReplacementPlan {
+  toUpdate: Array<{
+    id: string
+    title: string
+    artist: string
+    genre: OfficialGenre
+    era: string
+  }>
+  toCreate: ParsedBulkSong[]
+  toDeactivateIds: string[]
+  toDeleteIds: string[]
+  skippedDuplicates: number
+}
+
+/**
+ * Planifica un reemplazo total del catálogo a partir de una lista nueva:
+ * conserva IDs existentes que coinciden con la lista nueva, da de baja/elimina
+ * las canciones anteriores que ya no aparecen y agrega las nuevas.
+ */
+export function planBulkCatalogReplacement(
+  existingRows: LegacySongRow[],
+  incomingSongs: ParsedBulkSong[]
+): BulkReplacementPlan {
+  const existingByKey = new Map<string, LegacySongRow[]>()
+  for (const row of existingRows) {
+    const key = catalogSongKey(row.title, row.artist)
+    const bucket = existingByKey.get(key)
+    if (bucket) {
+      bucket.push(row)
+    } else {
+      existingByKey.set(key, [row])
+    }
+  }
+
+  const seenIncomingKeys = new Set<string>()
+  const keptIds = new Set<string>()
+  const toUpdate: BulkReplacementPlan["toUpdate"] = []
+  const toCreate: ParsedBulkSong[] = []
+  let skippedDuplicates = 0
+
+  for (const song of incomingSongs) {
+    const key = catalogSongKey(song.title, song.artist)
+    if (seenIncomingKeys.has(key)) {
+      skippedDuplicates++
+      continue
+    }
+    seenIncomingKeys.add(key)
+
+    const matches = existingByKey.get(key)
+    if (matches && matches.length > 0) {
+      const keeper = matches.find((m) => m.isReferenced) || matches[0]
+      keptIds.add(keeper.id)
+      toUpdate.push({
+        id: keeper.id,
+        title: song.title.trim(),
+        artist: song.artist.trim(),
+        genre: song.genre,
+        era: song.era,
+      })
+    } else {
+      toCreate.push(song)
+    }
+  }
+
+  const toDeactivateIds: string[] = []
+  const toDeleteIds: string[] = []
+
+  for (const row of existingRows) {
+    if (keptIds.has(row.id)) continue
+    if (row.isReferenced) {
+      toDeactivateIds.push(row.id)
+    } else {
+      toDeleteIds.push(row.id)
+    }
+  }
+
+  return {
+    toUpdate,
+    toCreate,
+    toDeactivateIds,
+    toDeleteIds,
+    skippedDuplicates,
+  }
+}

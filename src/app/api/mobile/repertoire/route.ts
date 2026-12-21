@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { getMobileUser } from "@/lib/mobile-auth"
+import { normalizeOfficialGenre } from "@/lib/repertoire"
 
 export async function GET(req: Request) {
   try {
@@ -12,7 +13,7 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url)
     const query = searchParams.get("q") || ""
 
-    const songs = await db.song.findMany({
+    const rawSongs = await db.song.findMany({
       where: {
         status: "active",
         OR: query ? [
@@ -25,8 +26,15 @@ export async function GET(req: Request) {
         { artist: "asc" },
         { title: "asc" }
       ],
-      take: 250 // Limit results to keep mobile performance snappy
+      take: 300
     })
+
+    const songs = rawSongs
+      .map((s) => {
+        const officialGenre = normalizeOfficialGenre(s.genre)
+        return officialGenre ? { ...s, genre: officialGenre } : null
+      })
+      .filter((s): s is NonNullable<typeof s> => s !== null)
 
     // Also get suggestions suggested by this musician
     let suggestions: any[] = []

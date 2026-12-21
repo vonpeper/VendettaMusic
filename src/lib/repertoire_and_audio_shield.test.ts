@@ -5,6 +5,7 @@ import {
   OFFICIAL_GENRES,
   normalizeOfficialGenre,
   parseBulkSongsInput,
+  planBulkCatalogReplacement,
   planLegacyCatalogNormalization,
   sanitizeMusicPreferencesInput,
   type CatalogSongLite,
@@ -261,5 +262,28 @@ describe("Blindaje de Identidad Pop & Rock, Repertorio Oficial y Audio por Clien
     assert.equal(panteon.title, "La dosis perfecta")
     assert.equal(panteon.artist, "Panteón Rococó")
     assert.equal(panteon.genre, "Ska")
+  })
+
+  it("planBulkCatalogReplacement elimina canciones fuera de la nueva lista y conserva/archiva referencias históricas", () => {
+    const incoming = parseBulkSongsInput([
+      "Persiana Americana,Soda Stereo,Rock en tu Idioma",
+      "Take On Me,a-ha,80s/90s",
+    ].join("\n"))
+
+    const plan = planBulkCatalogReplacement(
+      [
+        { id: "keep-1", title: "Persiana Americana", artist: "Soda Stereo", genre: "Rock en tu Idioma", era: "80s", status: "inactive", isReferenced: false },
+        { id: "old-unref", title: "Prende la luz", artist: "Plástiko", genre: "Ska", era: "2000s", status: "active", isReferenced: false },
+        { id: "old-ref", title: "Tema Histórico", artist: "Banda X", genre: "80s/90s", era: "80s", status: "active", isReferenced: true },
+      ],
+      incoming
+    )
+
+    assert.equal(plan.toUpdate.length, 1)
+    assert.equal(plan.toUpdate[0].id, "keep-1")
+    assert.equal(plan.toCreate.length, 1)
+    assert.equal(plan.toCreate[0].title, "Take On Me")
+    assert.deepEqual(plan.toDeleteIds, ["old-unref"])
+    assert.deepEqual(plan.toDeactivateIds, ["old-ref"])
   })
 })

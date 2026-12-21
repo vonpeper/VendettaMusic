@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useMemo } from "react"
+import Link from "next/link"
 import { AgendaEvent } from "@/actions/agenda"
 import {
   Calendar as CalendarIcon,
@@ -246,6 +247,26 @@ export function AgendaCalendarView({ events, musicianToken }: Props) {
                   </div>
                 </div>
               </div>
+
+              <Link
+                href="/repertorio"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="bg-primary/15 hover:bg-primary/25 border border-primary/40 rounded-2xl px-3.5 py-2 flex items-center gap-2.5 shadow-inner transition-colors no-underline group"
+                title="Consultar Repertorio Oficial en Vivo"
+              >
+                <div className="w-8 h-8 rounded-xl bg-primary/20 border border-primary/40 flex items-center justify-center text-primary group-hover:scale-105 transition-transform">
+                  <Music className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-[9px] text-primary uppercase font-black tracking-wider flex items-center gap-1">
+                    Oficial <ExternalLink className="w-2.5 h-2.5" />
+                  </div>
+                  <div className="text-sm sm:text-base font-black text-white leading-tight">
+                    Repertorio
+                  </div>
+                </div>
+              </Link>
             </div>
           </div>
         </div>

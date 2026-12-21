@@ -106,14 +106,21 @@ export function RepertoireManager({
     const raw = formData.get("songs") as string
     const defaultGenre = (formData.get("defaultGenre") as string) || ""
     const swapTitleArtist = formData.get("swapTitleArtist") === "on"
+    const replaceExisting = formData.get("replaceExisting") === "on"
 
     startTransition(async () => {
-      const res = await importSongsAction(raw, { defaultGenre, swapTitleArtist })
+      const res = await importSongsAction(raw, { defaultGenre, swapTitleArtist, replaceExisting })
       if (res.success) {
         setImportOpen(false)
-        toast.success(
-          `Importadas ${res.count} canciones${res.skippedDuplicates ? ` (${res.skippedDuplicates} duplicadas omitidas)` : ""}`
-        )
+        if (res.replaced) {
+          toast.success(
+            `Catálogo reemplazado: ${res.count} nuevas, ${res.updatedCount} conservadas, ${res.deletedCount} eliminadas${res.archivedCount ? `, ${res.archivedCount} archivadas` : ""}`
+          )
+        } else {
+          toast.success(
+            `Importadas ${res.count} canciones${res.skippedDuplicates ? ` (${res.skippedDuplicates} duplicadas omitidas)` : ""}`
+          )
+        }
         router.refresh()
       } else {
         toast.error(res.error)
@@ -471,6 +478,17 @@ export function RepertoireManager({
                     Invertir (si viene Artista - Título)
                   </label>
                 </div>
+
+                <label className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    name="replaceExisting"
+                    className="w-4 h-4 mt-0.5 rounded accent-red-600 shrink-0"
+                  />
+                  <span className="leading-relaxed">
+                    <strong className="font-bold text-foreground">Reemplazar catálogo completo:</strong> elimina las canciones anteriores que no estén en esta nueva lista (o las archiva si ya pertenecen a un ensayo/setlist).
+                  </span>
+                </label>
 
                 <textarea
                   name="songs"
