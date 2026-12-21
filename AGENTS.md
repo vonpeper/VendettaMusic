@@ -16,6 +16,7 @@ Este proyecto corre en producción utilizando contenedores gestionados por syste
    - La configuración de variables de entorno reside en archivos `.env` protegidos fuera del repositorio de código.
    - Las units de servicio se gestionan mediante systemd.
    - **Flujo oficial de despliegue (`propodvps3`):** Push a `main` dispara `.github/workflows/build.yml` (`deploy-vps3`), que publica `ghcr.io/vonpeper/vendettamusic:sha-<7>` y ejecuta el comando forzado SSH con llave Ed25519 dedicada (`StrictHostKeyChecking=yes`). Los workflows legacy de Dokploy fueron retirados.
+   - **Cero despliegues manuales ni `ssh -t` al usuario:** Prohibido pedir al usuario correr comandos `ssh -t`, `sudo`, ni scripts en `propodvps1` o `propodvps3`. Toda migración de columnas SQLite o sincronización única de datos debe ir en `prisma/migrations` y de forma idempotente en `src/lib/db-bootstrap.ts` (`ensureSqliteSchemaReady()` con respaldo previo `VACUUM INTO` y registro en `_VendettaSeedHistory`), para que un simple `git push origin main` aplique código y base de datos de punta a punta de forma 100% automática.
    - **Acceso SSH & CrowdSec:** Usar llaves Ed25519 en puerto `2226` (`IdentitiesOnly yes`), nunca incluir contraseñas en comandos (`sudo -S` prohibido). Para revisar o liberar clientes bloqueados usar `ssh csops-vps1 buscar <IP>`, `ssh csops-vps1 alertas <horas>` y `ssh csops-vps1 desbanear <IP> <motivo>`.
 
 ## 2. Reglas para Agentes al Modificar Código
