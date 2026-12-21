@@ -46,6 +46,14 @@ export default async function AdminRepertorioPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
+            href="/repertorio"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3 py-1.5 rounded-xl border border-primary/30 bg-primary/10 text-primary text-xs font-bold hover:bg-primary/20 transition-colors"
+          >
+            Ver Link Público (/repertorio)
+          </Link>
+          <Link
             href="/admin/ensayos"
             className="px-3 py-1.5 rounded-xl border border-border/40 bg-card text-xs font-bold hover:bg-muted transition-colors"
           >

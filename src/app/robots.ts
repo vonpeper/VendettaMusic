@@ -6,7 +6,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: '/',
-        disallow: ['/admin/', '/api/', '/agenda', '/fechas', '/calendario', '/musicos/'],
+        disallow: ['/admin/', '/api/', '/agenda', '/fechas', '/calendario', '/musicos/', '/repertorio'],
       },
       {
         userAgent: 'facebookexternalhit',

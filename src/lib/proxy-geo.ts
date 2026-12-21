@@ -9,7 +9,7 @@ const PUBLIC_SHARE_AND_OG_PREFIXES = [
   "/mapa/",
 ]
 
-const PUBLIC_SHARE_EXACT = new Set(["/c", "/confirmar", "/propuesta", "/status", "/mapa"])
+const PUBLIC_SHARE_EXACT = new Set(["/c", "/confirmar", "/propuesta", "/status", "/mapa", "/repertorio"])
 
 export function isPublicShareOrOgPath(pathname: string): boolean {
   if (!pathname) return false

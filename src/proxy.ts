@@ -63,6 +63,12 @@ export default async function proxy(req: NextRequest, ctx: any) {
     return (authHandler as any)(req, ctx)
   }
 
+  if (nextUrl.pathname === "/repertorio" || nextUrl.pathname.startsWith("/repertorio/")) {
+    const res = NextResponse.next()
+    res.headers.set("X-Robots-Tag", "noindex, nofollow")
+    return res
+  }
+
   return NextResponse.next()
 }
 

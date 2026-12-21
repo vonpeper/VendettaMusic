@@ -25,6 +25,140 @@ export interface OfficialRepertoireSong {
   era?: string | null
 }
 
+interface OfficialRepertoireContentProps {
+  songs: OfficialRepertoireSong[]
+}
+
+export function OfficialRepertoireContent({ songs }: OfficialRepertoireContentProps) {
+  const [selectedGenre, setSelectedGenre] = useState<OfficialGenre | "ALL">("ALL")
+  const [searchQuery, setSearchQuery] = useState("")
+
+  const groupedByGenre = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    const map = new Map<OfficialGenre, OfficialRepertoireSong[]>()
+    for (const g of OFFICIAL_GENRES) {
+      map.set(g, [])
+    }
+    for (const song of songs) {
+      const g = normalizeOfficialGenre(song.genre)
+      if (!g) continue
+      if (q && !song.title.toLowerCase().includes(q) && !song.artist.toLowerCase().includes(q)) {
+        continue
+      }
+      map.get(g)!.push(song)
+    }
+    return map
+  }, [songs, searchQuery])
+
+  const visibleGenres = selectedGenre === "ALL" ? [...OFFICIAL_GENRES] : [selectedGenre]
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-700 leading-relaxed space-y-1.5">
+        <p>
+          <strong className="text-slate-950">Catálogo de referencia en vivo:</strong> nuestro repertorio es dinámico y se adapta al ritmo de tu evento (sin compromiso de setlist fijo canción por canción).
+        </p>
+        <p className="text-[11px] text-slate-600">
+          <strong className="text-red-700">No ejecutamos géneros ajenos:</strong>{" "}
+          {NON_VERSATILE_EXCLUSIONS.join(" • ")}.
+        </p>
+      </div>
+
+      <div className="space-y-3">
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar canción o artista en el catálogo oficial..."
+            className="pl-9 h-10 bg-white border-slate-200 text-sm rounded-xl text-slate-950"
+          />
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSelectedGenre("ALL")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+              selectedGenre === "ALL"
+                ? "bg-red-600 text-white border-red-600"
+                : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+            }`}
+          >
+            Los 5 Géneros ({songs.length})
+          </button>
+          {OFFICIAL_GENRES.map((genre) => {
+            const count = groupedByGenre.get(genre)?.length || 0
+            return (
+              <button
+                key={genre}
+                type="button"
+                onClick={() => setSelectedGenre(genre)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                  selectedGenre === genre
+                    ? "bg-red-600 text-white border-red-600"
+                    : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                }`}
+              >
+                {genre} ({count})
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        {visibleGenres.map((genre) => {
+          const genreSongs = groupedByGenre.get(genre) || []
+          return (
+            <section
+              key={genre}
+              className="rounded-2xl border border-slate-200/90 bg-white p-4 space-y-2.5"
+            >
+              <div className="flex items-baseline justify-between gap-2 border-b border-slate-100 pb-2">
+                <div>
+                  <h3 className="text-sm font-black text-slate-950 flex items-center gap-1.5">
+                    <Disc3 className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                    {genre}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {OFFICIAL_GENRE_DESCRIPTIONS[genre]}
+                  </p>
+                </div>
+                <span className="text-[11px] font-mono font-bold text-slate-500 shrink-0">
+                  {genreSongs.length} temas
+                </span>
+              </div>
+
+              {genreSongs.length === 0 ? (
+                <p className="text-xs text-slate-500 italic py-1">
+                  {searchQuery.trim()
+                    ? "Sin coincidencias en este género."
+                    : "Catálogo curado de este género disponible en la programación en vivo."}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {genreSongs.map((song) => (
+                    <div
+                      key={song.id}
+                      className="flex items-baseline justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 text-xs"
+                    >
+                      <span className="font-bold text-slate-900 truncate">{song.title}</span>
+                      <span className="text-slate-500 truncate shrink-0 max-w-[45%]">
+                        {song.artist}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 interface OfficialRepertoireModalProps {
   open: boolean
   onClose: () => void
@@ -34,8 +168,6 @@ interface OfficialRepertoireModalProps {
 export function OfficialRepertoireModal({ open, onClose, songs }: OfficialRepertoireModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const pressedOutsideRef = useRef(false)
-  const [selectedGenre, setSelectedGenre] = useState<OfficialGenre | "ALL">("ALL")
-  const [searchQuery, setSearchQuery] = useState("")
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -58,25 +190,6 @@ export function OfficialRepertoireModal({ open, onClose, songs }: OfficialRepert
       e.clientY > rect.bottom
     )
   }
-
-  const groupedByGenre = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    const map = new Map<OfficialGenre, OfficialRepertoireSong[]>()
-    for (const g of OFFICIAL_GENRES) {
-      map.set(g, [])
-    }
-    for (const song of songs) {
-      const g = normalizeOfficialGenre(song.genre)
-      if (!g) continue
-      if (q && !song.title.toLowerCase().includes(q) && !song.artist.toLowerCase().includes(q)) {
-        continue
-      }
-      map.get(g)!.push(song)
-    }
-    return map
-  }, [songs, searchQuery])
-
-  const visibleGenres = selectedGenre === "ALL" ? [...OFFICIAL_GENRES] : [selectedGenre]
 
   return (
     <dialog
@@ -120,108 +233,8 @@ export function OfficialRepertoireModal({ open, onClose, songs }: OfficialRepert
       </div>
 
       {open && (
-        <div className="flex-1 overflow-y-auto p-5 space-y-5 custom-scrollbar-slate">
-          <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-700 leading-relaxed space-y-1.5">
-            <p>
-              <strong className="text-slate-950">Catálogo de referencia en vivo:</strong> nuestro repertorio es dinámico y se adapta al ritmo de tu evento (sin compromiso de setlist fijo canción por canción).
-            </p>
-            <p className="text-[11px] text-slate-600">
-              <strong className="text-red-700">No ejecutamos géneros ajenos:</strong>{" "}
-              {NON_VERSATILE_EXCLUSIONS.join(" • ")}.
-            </p>
-          </div>
-
-          <div className="space-y-3">
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar canción o artista en el catálogo oficial..."
-                className="pl-9 h-10 bg-white border-slate-200 text-sm rounded-xl"
-              />
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSelectedGenre("ALL")}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
-                  selectedGenre === "ALL"
-                    ? "bg-red-600 text-white border-red-600"
-                    : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                }`}
-              >
-                Los 5 Géneros ({songs.length})
-              </button>
-              {OFFICIAL_GENRES.map((genre) => {
-                const count = groupedByGenre.get(genre)?.length || 0
-                return (
-                  <button
-                    key={genre}
-                    type="button"
-                    onClick={() => setSelectedGenre(genre)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
-                      selectedGenre === genre
-                        ? "bg-red-600 text-white border-red-600"
-                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                    }`}
-                  >
-                    {genre} ({count})
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {visibleGenres.map((genre) => {
-              const genreSongs = groupedByGenre.get(genre) || []
-              return (
-                <section
-                  key={genre}
-                  className="rounded-2xl border border-slate-200/90 bg-white p-4 space-y-2.5"
-                >
-                  <div className="flex items-baseline justify-between gap-2 border-b border-slate-100 pb-2">
-                    <div>
-                      <h3 className="text-sm font-black text-slate-950 flex items-center gap-1.5">
-                        <Disc3 className="w-3.5 h-3.5 text-red-600 shrink-0" />
-                        {genre}
-                      </h3>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
-                        {OFFICIAL_GENRE_DESCRIPTIONS[genre]}
-                      </p>
-                    </div>
-                    <span className="text-[11px] font-mono font-bold text-slate-500 shrink-0">
-                      {genreSongs.length} temas
-                    </span>
-                  </div>
-
-                  {genreSongs.length === 0 ? (
-                    <p className="text-xs text-slate-500 italic py-1">
-                      {searchQuery.trim()
-                        ? "Sin coincidencias en este género."
-                        : "Catálogo curado de este género disponible en la programación en vivo."}
-                    </p>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                      {genreSongs.map((song) => (
-                        <div
-                          key={song.id}
-                          className="flex items-baseline justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 text-xs"
-                        >
-                          <span className="font-bold text-slate-900 truncate">{song.title}</span>
-                          <span className="text-slate-500 truncate shrink-0 max-w-[45%]">
-                            {song.artist}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </section>
-              )
-            })}
-          </div>
+        <div className="flex-1 overflow-y-auto p-5 custom-scrollbar-slate">
+          <OfficialRepertoireContent songs={songs} />
         </div>
       )}
     </dialog>
