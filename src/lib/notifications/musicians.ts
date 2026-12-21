@@ -4,6 +4,7 @@ import { parseTemplate } from "./templates"
 import { dispatchNotification } from "./dispatcher"
 import { toWhatsAppJid } from "../phone"
 import { buildShortConfirmLink } from "../short-links"
+import { resolveEvolutionConfig } from "./evolution-config"
 import {
   MUSICIAN_GIG_DEFAULT_TEMPLATE,
   formatEventWeekdayDateMX,
@@ -104,7 +105,16 @@ export async function notifyMusicians(eventId: string, gigDetails: any, db: any,
   console.log("📋 PASE DE LISTA PARA CONVOCATORIA:", allRecipients.map((r: any) => `${r.name} (${r.instrument})`).join(", "))
 
   // Obtenemos la configuración para el número del Admin (Sandbox)
-  const config = await db.globalConfig.findUnique({ where: { id: "vendetta_config" } })
+  const [config, activeSongs] = await Promise.all([
+    db.globalConfig.findUnique({ where: { id: "vendetta_config" } }),
+    db.song.findMany({
+      where: { status: "active" },
+      select: { id: true, title: true, artist: true },
+    }),
+  ])
+  const songsById = new Map<string, { title: string; artist: string }>(
+    activeSongs.map((s: any) => [s.id, { title: s.title, artist: s.artist }])
+  )
   const sandboxRows: any[] = await db.$queryRaw`SELECT isSandbox FROM GlobalConfig WHERE id = 'vendetta_config' LIMIT 1`
   const isSandbox = sandboxRows.length > 0 ? Boolean(sandboxRows[0].isSandbox) : false
 
@@ -221,14 +231,13 @@ export async function notifyMusicians(eventId: string, gigDetails: any, db: any,
       gigDetails,
       event,
       booking: event?.bookingRequest || null,
+      songsById,
     })
     
     const message = parseTemplate(template, templateData)
 
-    // Enviar directamente via Evolution sin pasar por dispatchNotification
-    const evolutionUrl = (config as any)?.evolutionUrl || process.env.EVOLUTION_BASE_URL
-    const evolutionKey = (config as any)?.evolutionApiKey || process.env.EVOLUTION_API_KEY
-    const evolutionInstance = (config as any)?.evolutionInstance || process.env.EVOLUTION_INSTANCE || "vendetta_admin"
+    const { baseUrl: evolutionUrl, apiKey: evolutionKey, instance: evolutionInstance } =
+      resolveEvolutionConfig(config as any)
 
     if (!evolutionUrl || !evolutionKey || !evolutionInstance) {
       console.error(`❌ Evolution API no configurada. URL: ${evolutionUrl}, Instance: ${evolutionInstance}`)
@@ -242,11 +251,11 @@ export async function notifyMusicians(eventId: string, gigDetails: any, db: any,
     }
 
     try {
-      const resp = await fetch(`${evolutionUrl}/message/sendText/${evolutionInstance}`, {
+      const resp = await fetch(`${evolutionUrl}/message/sendText/${encodeURIComponent(evolutionInstance)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "apikey": evolutionKey },
-        body: JSON.stringify({ 
-          number: jid, 
+        body: JSON.stringify({
+          number: jid,
           text: message,
           linkPreview: true,
           options: {
@@ -254,7 +263,8 @@ export async function notifyMusicians(eventId: string, gigDetails: any, db: any,
             presence: "composing",
             linkPreview: true
           }
-        })
+        }),
+        signal: AbortSignal.timeout(15000),
       })
 
       if (resp.ok) {

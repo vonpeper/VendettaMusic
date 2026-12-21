@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button"
 import { AttendanceConfirmButtons } from "@/components/musicians/AttendanceConfirmButtons"
 import { loadConfirmationContext } from "@/lib/confirm-resolver"
 import { resolveMusicianGigTemplateData } from "@/lib/notifications/musician-gig-payload"
-import { CheckCircle2, Calendar, MapPin, Clock, Sparkles, Shirt, ExternalLink } from "lucide-react"
+import { CheckCircle2, Calendar, MapPin, Clock, Sparkles, Shirt, ExternalLink, Volume2, Music2 } from "lucide-react"
 
 interface ConfirmationViewProps {
   musicianId: string
@@ -19,7 +19,7 @@ export async function ConfirmationView({
   rejected: rejectedParam,
   token,
 }: ConfirmationViewProps) {
-  const { musician, event, existingAssignment } = await loadConfirmationContext(musicianId, eventId)
+  const { musician, event, existingAssignment, songsById } = await loadConfirmationContext(musicianId, eventId)
 
   const showSuccess = successParam === "true" || existingAssignment?.status === "confirmed"
   const showRejected = rejectedParam === "true" || existingAssignment?.status === "rejected"
@@ -46,6 +46,7 @@ export async function ConfirmationView({
     }),
     event,
     booking: event.bookingRequest || null,
+    songsById,
   })
 
   if (showSuccess) {
@@ -84,6 +85,26 @@ export async function ConfirmationView({
                 <Sparkles className="w-4 h-4 text-primary shrink-0" />
                 <span>{gigSummary.ceremony} · Vestimenta: {gigSummary.dressCode}</span>
               </div>
+              <div
+                className={`flex items-center gap-2.5 text-xs font-bold px-3 py-2 rounded-xl border ${
+                  gigSummary.audioMode === "client"
+                    ? "bg-amber-500/15 border-amber-500/30 text-amber-200"
+                    : "bg-emerald-500/10 border-emerald-500/25 text-emerald-200"
+                }`}
+              >
+                <Volume2 className="w-4 h-4 shrink-0" />
+                <span>{gigSummary.audioLabel}</span>
+              </div>
+              {(gigSummary.preferredGenresLabel || gigSummary.mustPlaySummary || gigSummary.doNotPlaySummary) && (
+                <div className="text-xs text-slate-200 bg-white/5 border border-white/10 rounded-xl p-3 space-y-1">
+                  <div className="font-bold text-primary flex items-center gap-1.5">
+                    <Music2 className="w-3.5 h-3.5" /> Preferencias Musicales del Cliente
+                  </div>
+                  {gigSummary.preferredGenresLabel && <div>• Géneros: {gigSummary.preferredGenresLabel}</div>}
+                  {gigSummary.mustPlaySummary && <div>• Imperdibles: {gigSummary.mustPlaySummary}</div>}
+                  {gigSummary.doNotPlaySummary && <div>• No tocar: {gigSummary.doNotPlaySummary}</div>}
+                </div>
+              )}
               <div className="flex items-start gap-3 text-gray-300 text-sm">
                 <Clock className="w-4 h-4 text-primary shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
@@ -193,6 +214,26 @@ export async function ConfirmationView({
             <Shirt className="w-4 h-4 text-primary shrink-0" />
             <span>Vestimenta: {gigSummary.dressCode}</span>
           </div>
+          <div
+            className={`flex items-center gap-2.5 text-xs font-bold px-3 py-2 rounded-xl border ${
+              gigSummary.audioMode === "client"
+                ? "bg-amber-500/15 border-amber-500/30 text-amber-200"
+                : "bg-emerald-500/10 border-emerald-500/25 text-emerald-200"
+            }`}
+          >
+            <Volume2 className="w-4 h-4 shrink-0" />
+            <span>{gigSummary.audioLabel}</span>
+          </div>
+          {(gigSummary.preferredGenresLabel || gigSummary.mustPlaySummary || gigSummary.doNotPlaySummary) && (
+            <div className="text-xs text-slate-200 bg-white/5 border border-white/10 rounded-xl p-3 space-y-1">
+              <div className="font-bold text-primary flex items-center gap-1.5">
+                <Music2 className="w-3.5 h-3.5" /> Preferencias Musicales del Cliente
+              </div>
+              {gigSummary.preferredGenresLabel && <div>• Géneros: {gigSummary.preferredGenresLabel}</div>}
+              {gigSummary.mustPlaySummary && <div>• Imperdibles: {gigSummary.mustPlaySummary}</div>}
+              {gigSummary.doNotPlaySummary && <div>• No tocar: {gigSummary.doNotPlaySummary}</div>}
+            </div>
+          )}
           <div className="flex items-start gap-3 text-gray-300 text-sm">
             <Clock className="w-4 h-4 text-primary shrink-0 mt-0.5" />
             <div className="space-y-0.5">

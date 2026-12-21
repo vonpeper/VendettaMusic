@@ -122,6 +122,11 @@ export interface SyncBookingLifecycleInput {
   paymentReferenceLabel?: string
   clientProvidesAudio?: boolean
   clientProvidesContract?: boolean
+  repertoireAcceptedAt?: Date | null
+  preferredGenres?: string | null
+  mustPlaySongIds?: string | null
+  doNotPlaySongIds?: string | null
+  musicPreferencesUpdatedAt?: Date | null
   customMusicianPay?: number | null
   customStaffPay?: number | null
   clientSignature?: string | null
@@ -479,6 +484,18 @@ export async function syncBookingLifecycle(
 
     const nextClientProvidesAudio = data.clientProvidesAudio !== undefined ? Boolean(data.clientProvidesAudio) : Boolean(existing.clientProvidesAudio)
     const nextClientProvidesContract = data.clientProvidesContract !== undefined ? Boolean(data.clientProvidesContract) : Boolean(existing.clientProvidesContract)
+    const nextRepertoireAcceptedAt =
+      data.repertoireAcceptedAt !== undefined ? data.repertoireAcceptedAt : existing.repertoireAcceptedAt
+    const nextPreferredGenres =
+      data.preferredGenres !== undefined ? data.preferredGenres : (existing.preferredGenres ?? existing.event?.preferredGenres ?? null)
+    const nextMustPlaySongIds =
+      data.mustPlaySongIds !== undefined ? data.mustPlaySongIds : (existing.mustPlaySongIds ?? existing.event?.mustPlaySongIds ?? null)
+    const nextDoNotPlaySongIds =
+      data.doNotPlaySongIds !== undefined ? data.doNotPlaySongIds : (existing.doNotPlaySongIds ?? existing.event?.doNotPlaySongIds ?? null)
+    const nextMusicPreferencesUpdatedAt =
+      data.musicPreferencesUpdatedAt !== undefined
+        ? data.musicPreferencesUpdatedAt
+        : (existing.musicPreferencesUpdatedAt ?? existing.event?.musicPreferencesUpdatedAt ?? null)
     const nextCustomName = data.customName !== undefined ? (data.customName?.trim() || null) : existing.customName
     const nextCeremonyType =
       data.ceremonyType !== undefined
@@ -504,6 +521,11 @@ export async function syncBookingLifecycle(
         isPublic: nextIsPublic,
         clientProvidesAudio: nextClientProvidesAudio,
         clientProvidesContract: nextClientProvidesContract,
+        repertoireAcceptedAt: nextRepertoireAcceptedAt,
+        preferredGenres: nextPreferredGenres,
+        mustPlaySongIds: nextMustPlaySongIds,
+        doNotPlaySongIds: nextDoNotPlaySongIds,
+        musicPreferencesUpdatedAt: nextMusicPreferencesUpdatedAt,
         ceremonyType: nextCeremonyType,
         venueType: nextVenueType,
         requestedDate: nextDate,
@@ -666,6 +688,10 @@ export async function syncBookingLifecycle(
         isPublic: nextIsPublic,
         clientProvidesAudio: nextClientProvidesAudio,
         clientProvidesContract: nextClientProvidesContract,
+        preferredGenres: nextPreferredGenres,
+        mustPlaySongIds: nextMustPlaySongIds,
+        doNotPlaySongIds: nextDoNotPlaySongIds,
+        musicPreferencesUpdatedAt: nextMusicPreferencesUpdatedAt,
         ceremonyType: nextCeremonyType || nextVenueType || "boda",
         venueType: nextVenueType || null,
         date: nextDate,

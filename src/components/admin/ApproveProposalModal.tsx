@@ -15,7 +15,6 @@ import {
   DialogTrigger
 } from "@/components/ui/dialog"
 import { Send, Loader2, CheckCircle2, ToggleLeft, ToggleRight } from "lucide-react"
-import { approveAndSendProposalAction } from "@/actions/ventas"
 import { computeEventFinancials } from "@/lib/pricing"
 import { toast } from "sonner"
 
@@ -149,25 +148,39 @@ export function ApproveProposalModal({
 
     setLoading(true)
     try {
-      const res = await approveAndSendProposalAction({
-        bookingId,
-        baseAmount,
-        viaticosAmount,
-        discountAmount,
-        depositAmount: effectiveDeposit,
-        packageName
+      const response = await fetch("/api/admin/events/approve-proposal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bookingId,
+          baseAmount,
+          viaticosAmount,
+          discountAmount,
+          depositAmount: effectiveDeposit,
+          packageName,
+        }),
       })
 
-      if (res.success) {
-        toast.success(res.message || "Propuesta aprobada y enviada al cliente.")
+      if (response.status === 401) {
+        toast.error("Sesión expirada. Recarga la página e inicia sesión.")
+        return
+      }
+
+      const res = await response.json().catch(() => null)
+      if (response.ok && res?.success) {
+        if (res.warning) {
+          toast.warning(res.warning)
+        } else {
+          toast.success(res.message || "Propuesta aprobada y enviada al cliente.")
+        }
         setOpen(false)
         router.refresh()
       } else {
-        toast.error(res.error || "Error al procesar la aprobación.")
+        toast.error(res?.error || `Error al procesar la aprobación (HTTP ${response.status}).`)
       }
     } catch (err: any) {
       console.error("Error approving proposal:", err)
-      toast.error("Error de comunicación al enviar propuesta.")
+      toast.error(err?.message ? `Error de comunicación: ${err.message}` : "Error de comunicación al enviar propuesta.")
     } finally {
       setLoading(false)
     }

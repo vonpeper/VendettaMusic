@@ -19,7 +19,6 @@ import {
   Crown
 } from "lucide-react"
 import { calculateEventCostBreakdown, calculateNetPayrollPool } from "@/lib/pricing"
-import { updateEventOperationalCostsAction } from "@/actions/ventas"
 import { toast } from "sonner"
 
 const MXN = (v: number) =>
@@ -70,7 +69,9 @@ export function EventCostBreakdownCard({
 }: EventCostBreakdownCardProps) {
   const router = useRouter()
   const [isEditing, setIsEditing] = useState(false)
-  const [isPending, startTransition] = useTransition()
+  const [isSaving, setIsSaving] = useState(false)
+  const [isRefreshing, startTransition] = useTransition()
+  const isPending = isSaving || isRefreshing
 
   const activeMusiciansCount = Math.max(1, musiciansCount || 4)
 
@@ -230,6 +231,49 @@ export function EventCostBreakdownCard({
     )
   }, [isEditing, hours, isBar, poolSummary.netShowPrice, poolSummary.effectiveProductionMargin, musiciansCountInput, musicianEachInput, staffPayInput, activeMusiciansCount, breakdown])
 
+  async function persistOperationalCosts(
+    payload: {
+      customMusicianPay: number | null
+      customStaffPay: number | null
+      customMusiciansCount?: number | null
+    },
+    fallbackErrorMsg: string
+  ) {
+    setIsSaving(true)
+    try {
+      const response = await fetch("/api/admin/events/operational-costs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bookingId,
+          ...payload,
+        }),
+      })
+
+      if (response.status === 401) {
+        toast.error("Sesión expirada. Recarga la página e inicia sesión.")
+        return
+      }
+
+      const res = await response.json().catch(() => null)
+      if (response.ok && res?.success) {
+        toast.success("✅ Guardado y sincronizado en BD")
+        setIsEditing(false)
+        startTransition(() => {
+          router.refresh()
+        })
+        return
+      }
+
+      toast.error(res?.error || `${fallbackErrorMsg} (HTTP ${response.status})`)
+    } catch (error: any) {
+      console.error("Error persisting operational costs:", error)
+      toast.error(error?.message ? `${fallbackErrorMsg}: ${error.message}` : fallbackErrorMsg)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   async function handleSave() {
     const parsedCount = parseInt(musiciansCountInput, 10)
     const parsedMusician = parseFloat(musicianEachInput)
@@ -253,37 +297,25 @@ export function EventCostBreakdownCard({
         ? parsedCount
         : undefined
 
-    startTransition(async () => {
-      try {
-        const res = await updateEventOperationalCostsAction(bookingId, parsedMusician, parsedStaff, countToSave)
-        if (res.success) {
-          toast.success("✅ Guardado y sincronizado en BD")
-          setIsEditing(false)
-          router.refresh()
-        } else {
-          toast.error(res.error || "Fallo al actualizar ganancias")
-        }
-      } catch {
-        toast.error("Error de conexión al guardar montos")
-      }
-    })
+    await persistOperationalCosts(
+      {
+        customMusicianPay: parsedMusician,
+        customStaffPay: parsedStaff,
+        ...(countToSave !== undefined ? { customMusiciansCount: countToSave } : {}),
+      },
+      "Fallo al actualizar ganancias"
+    )
   }
 
   async function handleResetToDefaults() {
-    startTransition(async () => {
-      try {
-        const res = await updateEventOperationalCostsAction(bookingId, null, null, null)
-        if (res.success) {
-          toast.success("✅ Guardado y sincronizado en BD")
-          setIsEditing(false)
-          router.refresh()
-        } else {
-          toast.error(res.error || "Fallo al restablecer montos")
-        }
-      } catch {
-        toast.error("Error de conexión al restablecer montos")
-      }
-    })
+    await persistOperationalCosts(
+      {
+        customMusicianPay: null,
+        customStaffPay: null,
+        customMusiciansCount: null,
+      },
+      "Fallo al restablecer montos"
+    )
   }
 
   const isCustom = Boolean(breakdown.isCustomMusicianPay || breakdown.isCustomStaffPay || hasCustomMusiciansCount)

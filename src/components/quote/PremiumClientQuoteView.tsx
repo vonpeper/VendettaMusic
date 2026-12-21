@@ -13,7 +13,9 @@ import {
   ExternalLink,
   Loader2,
   MessageCircle,
+  Music2,
   Sparkles,
+  Volume2,
   X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -21,6 +23,12 @@ import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RockBackground } from "@/components/funnel/RockBackground"
+import {
+  ClientMusicPreferencesCard,
+  OfficialRepertoireModal,
+  type OfficialRepertoireSong,
+} from "@/components/quote/OfficialRepertoireDialogs"
+import { NON_VERSATILE_EXCLUSIONS, OFFICIAL_GENRES } from "@/lib/repertoire"
 import { reportDepositAction } from "@/actions/ventas"
 import { computeEventFinancials } from "@/lib/pricing"
 import { formatDateMX } from "@/lib/utils"
@@ -77,6 +85,7 @@ interface PremiumClientQuoteViewProps {
   globalConfig?: any
   downloadQuoteUrl?: string
   downloadContractUrl?: string
+  officialSongs?: OfficialRepertoireSong[]
 }
 
 function formatMXN(value: number): string {
@@ -188,11 +197,13 @@ export function PremiumClientQuoteView({
   globalConfig,
   downloadQuoteUrl,
   downloadContractUrl,
+  officialSongs = [],
 }: PremiumClientQuoteViewProps) {
   const [copiedField, setCopiedField] = useState<"clabe" | "account" | null>(null)
   const [paymentRefInput, setPaymentRefInput] = useState("")
   const [isSubmittingDeposit, setIsSubmittingDeposit] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [isRepertoireOpen, setIsRepertoireOpen] = useState(false)
 
   const dialogRef = useRef<HTMLDialogElement | null>(null)
   const pressedOutsideRef = useRef(false)
@@ -648,18 +659,18 @@ export function PremiumClientQuoteView({
                     <Check className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                     <span className="break-words">
                       <strong className="text-slate-950">Pop &amp; Rock 100% en vivo:</strong>{" "}
-                      80s, Rock en tu Idioma, Ska, Disco y 2000s, cero pistas.
+                      {OFFICIAL_GENRES.join(", ")}; cero pistas.
                     </span>
                   </li>
                   <li className="flex items-start gap-2.5 min-w-0">
                     <Check className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                     <span className="break-words">
                       <strong className="text-slate-950">
-                        {isClientAudio ? "Backline propio:" : "Audio e iluminación:"}
+                        {isClientAudio ? "Solo Backline (Audio por cliente):" : "Audio e iluminación:"}
                       </strong>{" "}
                       {isClientAudio
-                        ? "instrumentación profesional (audio PA por el recinto/cliente)."
-                        : "sonido profesional e iluminación escénica calibrados para tu evento."}
+                        ? "instrumentación de la banda; el sistema de audio PA e ingeniería corren por cuenta del cliente/recinto."
+                        : "sonido profesional e iluminación escénica calibrados e incluidos para tu evento."}
                     </span>
                   </li>
                   <li className="flex items-start gap-2.5 min-w-0">
@@ -679,6 +690,60 @@ export function PremiumClientQuoteView({
                     </li>
                   )}
                 </ul>
+
+                {isClientAudio && (
+                  <div className="rounded-2xl bg-amber-50/90 border border-amber-200 p-4 flex items-start gap-3 min-w-0">
+                    <Volume2 className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                    <div className="space-y-1 text-xs text-amber-950 leading-relaxed min-w-0">
+                      <div className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-200/70 text-amber-950 font-black uppercase tracking-wider text-[10px]">
+                        Audio provisto por el cliente
+                      </div>
+                      <p>
+                        Vendetta acude únicamente con su backline e instrumentos propios. El cliente asume la responsabilidad total sobre la calidad sonora, potencia, instalación, cableado, microfonía, monitoreo, ingeniero y suministro eléctrico estable del audio externo, sin reembolsos ni penalizaciones por fallas ajenas a la banda.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Bloque de Identidad Musical (5 géneros oficiales + exclusiones + modal catálogo) */}
+                <div className="rounded-2xl bg-slate-50 border border-slate-200/90 p-4 space-y-3 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="space-y-0.5">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-slate-950 block">
+                        Identidad Musical: 100% Pop &amp; Rock en Vivo
+                      </span>
+                      <span className="text-[11px] text-slate-600 block">
+                        No somos grupo versátil • Cero pistas pregrabadas
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setIsRepertoireOpen(true)}
+                      className="h-8 px-3 rounded-xl border-red-200 bg-white hover:bg-red-50 text-red-700 font-bold text-xs gap-1.5 cursor-pointer shrink-0"
+                    >
+                      <Music2 className="w-3.5 h-3.5" />
+                      Ver Repertorio Oficial
+                    </Button>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {OFFICIAL_GENRES.map((genre) => (
+                      <span
+                        key={genre}
+                        className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-900"
+                      >
+                        {genre}
+                      </span>
+                    ))}
+                  </div>
+
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    <strong className="text-red-700">No tocamos:</strong>{" "}
+                    {NON_VERSATILE_EXCLUSIONS.join(", ")}. Catálogo en vivo dinámico (sin compromiso de setlist fijo).
+                  </p>
+                </div>
               </section>
 
               {/* ---------------------------------------------------------- */}
@@ -801,6 +866,19 @@ export function PremiumClientQuoteView({
                 </div>
               </section>
             </article>
+
+            {isSigned && (
+              <div className="mt-6">
+                <ClientMusicPreferencesCard
+                  bookingId={booking.id}
+                  officialSongs={officialSongs}
+                  initialPreferredGenres={booking.preferredGenres}
+                  initialMustPlaySongIds={booking.mustPlaySongIds}
+                  initialDoNotPlaySongIds={booking.doNotPlaySongIds}
+                  updatedAt={booking.musicPreferencesUpdatedAt}
+                />
+              </div>
+            )}
           </div>
 
           {/* ============================================================== */}
@@ -991,6 +1069,12 @@ export function PremiumClientQuoteView({
           Vendetta Live Music • Folio {folio}
         </footer>
       </div>
+
+      <OfficialRepertoireModal
+        open={isRepertoireOpen}
+        onClose={() => setIsRepertoireOpen(false)}
+        songs={officialSongs}
+      />
 
       {/* ================================================================== */}
       {/* MODAL NATIVO: FIRMA DIGITAL + ACORDEÓN DE CONTRATO + DATOS SPEI    */}

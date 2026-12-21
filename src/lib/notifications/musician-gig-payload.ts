@@ -1,6 +1,7 @@
 import { addMinutesToTime, normalizeTimeTo24h } from "../inquiry-parser"
 import { getValidMapsLink, resolveVenueLocationFields } from "../locations-shared"
 import { buildShortMapsLink, formatWhatsappMapsSection } from "../short-links"
+import { formatMusicPreferencesSummary, parseStoredMusicPreferences } from "../repertoire"
 
 export const EVENT_TYPE_PRESETS = [
   "Boda",
@@ -45,7 +46,7 @@ export const MUSICIAN_GIG_DEFAULT_TEMPLATE = `¡Hola {{musicianName}}! 🎸 Te c
 ⏰ *Cita y Montaje:* {{arrivalTime}} hrs
 🎛️ *Soundcheck:* {{setupTime}} hrs
 🎤 *Show en Vivo:* {{performanceStart}} - {{performanceEnd}} hrs
-👔 *Vestimenta:* {{dressCode}}
+👔 *Vestimenta:* {{dressCode}}{{audioSection}}{{musicPreferencesSection}}
 
 📝 *Notas:* {{notes}}
 
@@ -165,6 +166,10 @@ export interface ResolveMusicianGigInput {
     dressCode?: string | null
     musicianNotes?: string | null
     mapsLink?: string | null
+    clientProvidesAudio?: boolean | null
+    preferredGenres?: string | null
+    mustPlaySongIds?: string | null
+    doNotPlaySongIds?: string | null
     location?: {
       name?: string | null
       address?: string | null
@@ -188,6 +193,10 @@ export interface ResolveMusicianGigInput {
     setupTime?: string | null
     dressCode?: string | null
     musicianNotes?: string | null
+    clientProvidesAudio?: boolean | null
+    preferredGenres?: string | null
+    mustPlaySongIds?: string | null
+    doNotPlaySongIds?: string | null
     address?: string | null
     calle?: string | null
     numero?: string | null
@@ -199,6 +208,7 @@ export interface ResolveMusicianGigInput {
     mapsLink?: string | null
     sourceInquiry?: { message?: string | null } | null
   } | null
+  songsById?: Map<string, { title: string; artist: string }>
 }
 
 /**
@@ -310,6 +320,29 @@ export function resolveMusicianGigTemplateData(input: ResolveMusicianGigInput): 
     : ""
   const mapsSection = formatWhatsappMapsSection(shortMapsLink)
 
+  const clientProvidesAudio = Boolean(
+    gigDetails?.clientProvidesAudio ??
+      event?.clientProvidesAudio ??
+      booking?.clientProvidesAudio
+  )
+  const audioMode = clientProvidesAudio ? "client" : "vendetta"
+  const audioLabel = clientProvidesAudio
+    ? "⚠️ PROVISTO POR EL CLIENTE (Llevar solo backline e instrumentos; PA/monitoreo/ingeniero externos)"
+    : "Equipo de Audio Vendetta incluido"
+  const audioSection = clientProvidesAudio
+    ? `\n🔊 *Audio:* ⚠️ PROVISTO POR EL CLIENTE (Solo backline e instrumentos propios)`
+    : `\n🔊 *Audio:* Equipo Vendetta incluido`
+
+  const prefsParsed = parseStoredMusicPreferences({
+    preferredGenres: event?.preferredGenres ?? booking?.preferredGenres,
+    mustPlaySongIds: event?.mustPlaySongIds ?? booking?.mustPlaySongIds,
+    doNotPlaySongIds: event?.doNotPlaySongIds ?? booking?.doNotPlaySongIds,
+  })
+  const prefsSummary = formatMusicPreferencesSummary(
+    prefsParsed,
+    input.songsById || new Map()
+  )
+
   return {
     eventName,
     date: input.formattedDate || "Por confirmar",
@@ -319,6 +352,13 @@ export function resolveMusicianGigTemplateData(input: ResolveMusicianGigInput): 
     mapsLink: validMaps || "Por confirmar",
     shortMapsLink,
     mapsSection,
+    audioMode,
+    audioLabel,
+    audioSection,
+    preferredGenresLabel: prefsSummary.genresLabel,
+    mustPlaySummary: prefsSummary.mustPlayLabels.join(" | "),
+    doNotPlaySummary: prefsSummary.doNotPlayLabels.join(" | "),
+    musicPreferencesSection: prefsSummary.whatsappBlock,
     setupTime: setupTime || "Por confirmar",
     arrivalTime: arrivalTime || "Por confirmar",
     performanceStart: performanceStart || "Por confirmar",

@@ -159,11 +159,17 @@ export async function resendNotificationAction(bookingId: string, type: "admin" 
         ? "CLIENT_CONFIRMED" 
         : "CLIENT_QUOTE"
 
-      await dispatchNotification({
+      const messageId = await dispatchNotification({
         type: notificationType,
         bookingId: bookingId,
         forceResend: true
       })
+      if (!messageId) {
+        return {
+          success: false,
+          error: "No se pudo enviar el WhatsApp al cliente. Verifica el estado de Evolution API en Configuración o el Centro de Notificaciones."
+        }
+      }
     } else if (type === "musician" && booking.eventId && booking.event) {
       const { sanitizeMusicianNotes, deriveOperationalScheduleTimes } = await import("@/lib/notifications/musician-gig-payload")
       const { arrivalTime, setupTime } = deriveOperationalScheduleTimes({

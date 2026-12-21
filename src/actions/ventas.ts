@@ -8,6 +8,8 @@ import { computeCanonicalFinancials, revalidateEventRoutes, safeSyncGoogleCalend
 import { formatCleanWhatsappLocation } from "@/lib/locations-shared"
 import { convertQuoteToEvent } from "@/lib/quote-service"
 import { computeQuoteSLA } from "@/lib/quote-followup"
+import { requireAdminErr } from "@/lib/auth-guards"
+import { operationalCostsSchema } from "@/lib/operational-costs-validation"
 
 export async function markBookingAsCompleted(bookingId: string) {
   try {
@@ -1222,22 +1224,33 @@ export async function updateEventOperationalCostsAction(
   customStaffPay: number | null,
   customMusiciansCount?: number | null
 ) {
+  const unauth = await requireAdminErr()
+  if (unauth) return unauth
+
   try {
-    const trimmedId = bookingId?.trim()
-    if (!trimmedId) return { success: false, error: "ID de reserva no proporcionado" }
+    const parsed = operationalCostsSchema.safeParse({
+      bookingId,
+      customMusicianPay,
+      customStaffPay,
+      customMusiciansCount,
+    })
 
-    const cleanMusicianPay = customMusicianPay !== null && customMusicianPay !== undefined && !isNaN(customMusicianPay)
-      ? Math.max(0, customMusicianPay)
-      : null
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: parsed.error.issues[0]?.message || "Datos inválidos de nómina",
+      }
+    }
 
-    const cleanStaffPay = customStaffPay !== null && customStaffPay !== undefined && !isNaN(customStaffPay)
-      ? Math.max(0, customStaffPay)
-      : null
-
-    const hasCustomCountParam = customMusiciansCount !== undefined
+    const trimmedId = parsed.data.bookingId
+    const cleanMusicianPay =
+      parsed.data.customMusicianPay !== null ? Math.max(0, parsed.data.customMusicianPay) : null
+    const cleanStaffPay =
+      parsed.data.customStaffPay !== null ? Math.max(0, parsed.data.customStaffPay) : null
+    const hasCustomCountParam = parsed.data.customMusiciansCount !== undefined
     const cleanMusiciansCount =
-      customMusiciansCount !== null && customMusiciansCount !== undefined && !isNaN(customMusiciansCount)
-        ? Math.max(1, Math.round(customMusiciansCount))
+      parsed.data.customMusiciansCount !== null && parsed.data.customMusiciansCount !== undefined
+        ? Math.max(1, Math.min(30, Math.round(parsed.data.customMusiciansCount)))
         : null
 
     // 1. Buscar BookingRequest
@@ -1262,16 +1275,21 @@ export async function updateEventOperationalCostsAction(
           }
         })
 
+        const eventMatches: Array<{ id?: string; bookingRequestId?: string }> = [
+          { bookingRequestId: booking.id },
+        ]
         if (booking.eventId) {
-          await tx.event.update({
-            where: { id: booking.eventId },
-            data: {
-              customMusicianPay: cleanMusicianPay,
-              customStaffPay: cleanStaffPay,
-              ...(hasCustomCountParam ? { customMusiciansCount: cleanMusiciansCount } : {}),
-            }
-          })
+          eventMatches.push({ id: booking.eventId })
         }
+
+        await tx.event.updateMany({
+          where: { OR: eventMatches },
+          data: {
+            customMusicianPay: cleanMusicianPay,
+            customStaffPay: cleanStaffPay,
+            ...(hasCustomCountParam ? { customMusiciansCount: cleanMusiciansCount } : {}),
+          }
+        })
       })
 
       revalidatePath("/admin/ventas")
@@ -1291,7 +1309,7 @@ export async function updateEventOperationalCostsAction(
     })
 
     if (quote && quote.event) {
-      await db.event.update({
+      await db.event.updateMany({
         where: { id: quote.event.id },
         data: {
           customMusicianPay: cleanMusicianPay,
@@ -1487,6 +1505,7 @@ export async function updateBookingIdentityAction(params: {
   guestCount?: number
   venueType?: string
   locationChanged?: boolean
+  clientProvidesAudio?: boolean
 }) {
   try {
     const booking = await db.bookingRequest.findUnique({
@@ -1704,6 +1723,7 @@ export async function updateBookingIdentityAction(params: {
       venueType: params.venueType,
       ceremonyType: params.venueType,
       isOutsideZone: nextIsOutsideZone,
+      ...(params.clientProvidesAudio !== undefined ? { clientProvidesAudio: params.clientProvidesAudio } : {}),
       ...(nextBaseAmount !== undefined ? { baseShowPrice: nextBaseAmount } : {}),
       ...(nextViaticos !== undefined ? { viaticosAmount: nextViaticos } : {}),
       ...(nextDistanceKm !== undefined ? { distanceKm: nextDistanceKm } : {}),
@@ -1729,7 +1749,28 @@ export async function updateBookingIdentityAction(params: {
   }
 }
 
+export async function toggleBookingClientAudioAction(bookingId: string, clientProvidesAudio: boolean) {
+  const unauth = await requireAdminErr()
+  if (unauth) return unauth
+
+  try {
+    await syncBookingLifecycle(bookingId, {
+      clientProvidesAudio: Boolean(clientProvidesAudio),
+    })
+    revalidatePath("/admin/ventas")
+    revalidatePath(`/admin/ventas/${bookingId}`)
+    revalidatePath("/admin/eventos")
+    return { success: true, clientProvidesAudio: Boolean(clientProvidesAudio) }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "No se pudo actualizar la modalidad de audio."
+    return { success: false, error: msg }
+  }
+}
+
 export async function approveAndSendProposalAction(params: ApproveProposalInput) {
+  const unauth = await requireAdminErr()
+  if (unauth) return unauth
+
   try {
     const trimmedId = params.bookingId?.trim()
     if (!trimmedId) return { success: false, error: "ID de solicitud no proporcionado." }
@@ -1814,18 +1855,22 @@ export async function approveAndSendProposalAction(params: ApproveProposalInput)
       },
     })
 
-    // 5. Despachar WhatsApp oficial de forma asíncrona (sin bloquear la interfaz)
-    const cleanPhone = (booking.clientPhone || booking.client?.whatsapp || "").replace(/\D/g, "")
+    // 5. Despachar WhatsApp oficial validando resultado real de Evolution API
+    const { toWhatsAppNumber } = await import("@/lib/phone")
+    const rawPhone = (booking.clientPhone || booking.client?.whatsapp || "").trim()
+    const normalizedPhone = toWhatsAppNumber(rawPhone)
     revalidateEventRoutes({
       bookingId: booking.id,
       shortId: booking.shortId,
       eventId: syncRes.eventId,
     })
 
-    if (!cleanPhone || cleanPhone.length < 10) {
+    if (!normalizedPhone) {
       return {
         success: true,
-        warning: "Propuesta aprobada pero el cliente no tiene un teléfono de WhatsApp válido de 10 dígitos para enviar la notificación automática."
+        waSent: false,
+        warning:
+          "Propuesta aprobada, pero el cliente no tiene un teléfono de WhatsApp válido de 10 dígitos para enviar la notificación automática.",
       }
     }
 
@@ -1843,44 +1888,52 @@ export async function approveAndSendProposalAction(params: ApproveProposalInput)
     const durationHours = booking.bandHours || 2
     const guestCount = booking.guestCount || 100
 
-    const { runAsyncBackground } = await import("@/lib/async-background")
-    runAsyncBackground(async () => {
-      const { parseTemplate, TEMPLATE_CLIENT_QUOTE } = await import("@/lib/notifications/templates")
-      const clientMsg = parseTemplate(TEMPLATE_CLIENT_QUOTE, {
-        fullName: booking.clientName.trim(),
-        location: locationStr,
-        eventDate: fechaFormateada,
-        durationHours,
-        guestCount,
-        proposalLink
-      })
+    const { parseTemplate, TEMPLATE_CLIENT_QUOTE } = await import("@/lib/notifications/templates")
+    const clientMsg = parseTemplate(TEMPLATE_CLIENT_QUOTE, {
+      fullName: booking.clientName.trim(),
+      location: locationStr,
+      eventDate: fechaFormateada,
+      durationHours,
+      guestCount,
+      proposalLink
+    })
 
-      const { sendWhatsApp } = await import("@/lib/notifications/whatsapp")
-      const { messageId, error: waError } = await sendWhatsApp(
-        cleanPhone,
-        clientMsg,
-        `Propuesta Aprobada [${booking.shortId}] - ${booking.clientName}`
-      )
+    const { sendWhatsApp } = await import("@/lib/notifications/whatsapp")
+    const { messageId, error: waError } = await sendWhatsApp(
+      normalizedPhone,
+      clientMsg,
+      `Propuesta Aprobada [${booking.shortId}] - ${booking.clientName}`
+    )
 
-      await db.notification.create({
-        data: {
-          bookingRequestId: booking.id,
-          type: "client_quote",
-          channel: "whatsapp",
-          recipient: cleanPhone,
-          status: messageId ? "sent" : "failed",
-          message: clientMsg,
-          template: "client_quote",
-          messageId: messageId || undefined,
-          errorDetails: waError || null,
-          category: "quote_approved"
-        }
-      }).catch(e => console.warn("Could not log notification:", e))
-    }, "approveAndSendProposalAction")
+    await db.notification.create({
+      data: {
+        bookingRequestId: booking.id,
+        type: "client_quote",
+        channel: "whatsapp",
+        recipient: normalizedPhone,
+        status: messageId ? "sent" : "failed",
+        message: clientMsg,
+        template: "client_quote",
+        messageId: messageId || undefined,
+        errorDetails: waError || null,
+        category: "quote_approved"
+      }
+    }).catch(e => console.warn("Could not log notification:", e))
+
+    revalidatePath("/admin/notificaciones")
+
+    if (!messageId) {
+      return {
+        success: true,
+        waSent: false,
+        warning: `Propuesta aprobada, pero NO se pudo enviar por WhatsApp: ${waError || "Evolution API no respondió. Verifica la conexión en Configuración."}`,
+      }
+    }
 
     return {
       success: true,
-      message: `Propuesta aprobada. Enviando enlace /propuesta/${booking.shortId} a ${booking.clientName} por WhatsApp.`
+      waSent: true,
+      message: `Propuesta aprobada y enviada por WhatsApp (/propuesta/${booking.shortId}) a ${booking.clientName}.`
     }
   } catch (error: any) {
     console.error("Error in approveAndSendProposalAction:", error)

@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import { revalidatePath } from "next/cache"
 import { requireAdminMsg as requireAdmin } from "@/lib/auth-guards"
 import { clearViaticosCache } from "@/lib/viaticos/googleMaps"
+import { findEvolutionInstance, resolveEvolutionConfig } from "@/lib/notifications/evolution-config"
 
 export async function saveBankConfigAction(arg1: any, arg2?: any) {
   const u = await requireAdmin(); if (u) return u
@@ -375,28 +376,24 @@ export async function testEvolutionConnectionAction() {
   const u = await requireAdmin(); if (u) return u
   try {
     const config = await db.globalConfig.findUnique({ where: { id: "vendetta_config" } })
-    if (!config?.evolutionUrl || !config?.evolutionApiKey) {
-      return { success: false, message: "API no configurada en la base de datos" }
+    const { baseUrl, apiKey, instance: instanceName } = resolveEvolutionConfig(config)
+    if (!baseUrl || !apiKey) {
+      return { success: false, message: "API no configurada en la base de datos ni en variables de entorno" }
     }
 
-    let baseUrl = config.evolutionUrl
-    if (!baseUrl.startsWith("http")) baseUrl = `https://${baseUrl}`
-    baseUrl = baseUrl.replace(/\/$/, "")
-
-    const instanceName = config.evolutionInstance || "vendetta_admin"
     const url = `${baseUrl}/instance/fetchInstances`
     
     console.log(`📡 [TEST] Listando instancias en: ${url} para buscar '${instanceName}'`)
     
     const resp = await fetch(url, {
       method: "GET",
-      headers: { "apikey": config.evolutionApiKey },
+      headers: { "apikey": apiKey },
       signal: AbortSignal.timeout(5000)
     })
 
     if (!resp.ok) {
       const err = await resp.text()
-      return { success: false, message: `Error de API (${resp.status}): ${err.substring(0, 50)}` }
+      return { success: false, message: `Error de API (${resp.status}): ${err.substring(0, 80)}` }
     }
 
     const instances = await resp.json()
@@ -404,12 +401,16 @@ export async function testEvolutionConnectionAction() {
       return { success: false, message: "La respuesta de la API no es un arreglo válido" }
     }
 
-    const targetInstance = instances.find((inst: any) => inst.name === instanceName)
+    const targetInstance = findEvolutionInstance(instances, instanceName)
     if (!targetInstance) {
       return { success: false, message: `Instancia '${instanceName}' no encontrada en la API`, state: "close" }
     }
 
-    const connectionStatus = targetInstance.connectionStatus || targetInstance.state || "close"
+    const connectionStatus =
+      targetInstance.connectionStatus ||
+      targetInstance.state ||
+      targetInstance.instance?.state ||
+      "close"
     const hasDisconnectionError = !!targetInstance.disconnectionReasonCode
 
     if (hasDisconnectionError || connectionStatus !== "open") {
@@ -438,25 +439,20 @@ export async function getEvolutionQrCodeAction() {
   const u = await requireAdmin(); if (u) return u
   try {
     const config = await db.globalConfig.findUnique({ where: { id: "vendetta_config" } })
-    if (!config?.evolutionUrl || !config?.evolutionApiKey) {
-      return { success: false, message: "API no configurada en la base de datos" }
+    const { baseUrl, apiKey, instance: instanceName, webhookSecret } = resolveEvolutionConfig(config)
+    if (!baseUrl || !apiKey) {
+      return { success: false, message: "API no configurada en la base de datos ni en variables de entorno" }
     }
 
-    let baseUrl = config.evolutionUrl
-    if (!baseUrl.startsWith("http")) baseUrl = `https://${baseUrl}`
-    baseUrl = baseUrl.replace(/\/$/, "")
-
-    const instanceName = config.evolutionInstance || "vendetta_admin"
     const instanceToken = "5320D339-59B7-4D57-A4CF-8E2AE8B4AF0E"
-    const webhookSecret = config.evolutionWebhookSecret || "7wLNzmaKAxz5drNNx2coEmgFn4C3jbLbDenALrBv"
 
     // 1. Intentar obtener el QR de la instancia existente directamente (evita DELETE/CREATE si ya existe y ahorra permisos 403)
     console.log(`📡 [QR] Intentando obtener QR de conexión directa para: ${instanceName}`)
     try {
-      const connectUrl = `${baseUrl}/instance/connect/${instanceName}`
+      const connectUrl = `${baseUrl}/instance/connect/${encodeURIComponent(instanceName)}`
       const connectResp = await fetch(connectUrl, {
         method: "GET",
-        headers: { "apikey": config.evolutionApiKey },
+        headers: { "apikey": apiKey },
         signal: AbortSignal.timeout(8000)
       })
       if (connectResp.ok) {
@@ -478,7 +474,7 @@ export async function getEvolutionQrCodeAction() {
       const deleteUrl = `${baseUrl}/instance/delete/${instanceName}`
       await fetch(deleteUrl, {
         method: "DELETE",
-        headers: { "apikey": config.evolutionApiKey },
+        headers: { "apikey": apiKey },
         signal: AbortSignal.timeout(5000)
       })
       console.log(`📡 [RESET] Instancia eliminada. Esperando 1s...`)
@@ -493,7 +489,7 @@ export async function getEvolutionQrCodeAction() {
     const createResp = await fetch(createUrl, {
       method: "POST",
       headers: { 
-        "apikey": config.evolutionApiKey,
+        "apikey": apiKey,
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
@@ -519,7 +515,7 @@ export async function getEvolutionQrCodeAction() {
       await fetch(webhookUrl, {
         method: "POST",
         headers: { 
-          "apikey": config.evolutionApiKey,
+          "apikey": apiKey,
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
@@ -550,7 +546,7 @@ export async function getEvolutionQrCodeAction() {
       const connectUrl = `${baseUrl}/instance/connect/${instanceName}`
       const connectResp = await fetch(connectUrl, {
         method: "GET",
-        headers: { "apikey": config.evolutionApiKey },
+        headers: { "apikey": apiKey },
         signal: AbortSignal.timeout(8000)
       })
       if (connectResp.ok) {

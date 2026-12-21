@@ -33,6 +33,7 @@ export interface SubmitPublicQuoteInput {
   produccionAdicional?: string[]
   viaticos?: unknown
   mapsLink?: string
+  repertoireAccepted?: boolean
 }
 
 export interface SaveQuoteDraftInput {
@@ -167,6 +168,12 @@ export async function submitPublicQuoteAction(
       return { success: false, error: "Ingresa un número de WhatsApp válido de 10 dígitos." }
     }
     const cleanPhone = rawPhone.slice(-10)
+    if (input.repertoireAccepted !== true) {
+      return {
+        success: false,
+        error: "Debes confirmar que entiendes nuestro formato 100% Pop & Rock en vivo antes de enviar.",
+      }
+    }
 
     if (!input.fecha) {
       return { success: false, error: "La fecha del evento es obligatoria." }
@@ -365,7 +372,8 @@ export async function submitPublicQuoteAction(
         adminNote: `🚨 Nueva solicitud de cotización [${shortId}]. Pendiente de aprobación técnica y definición de precio por el administrador.${finalIsOutside ? `\n🚗 Logística: ${finalLabel} con viáticos calculados de $${finalViaticosAmount.toLocaleString("es-MX")} MXN (2 camionetas: casetas $${finalTollCost} + gasolina $${finalFuelCost}).` : "\n✅ Logística: Zona local base ($0 viáticos)."}${input.paquete ? ` Formato solicitado: ${input.paquete}.` : ""}${input.notas?.trim() ? ` Notas: ${input.notas.trim()}` : ""}`,
         musicianNotes: input.notas?.trim() || null,
         status: "pendiente_aprobacion",
-        source: "cotizador_web"
+        source: "cotizador_web",
+        repertoireAcceptedAt: new Date(),
       }
     })
 

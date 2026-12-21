@@ -6,13 +6,38 @@ import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
 import { syncBookingLifecycle } from "@/lib/events-sync"
 
-export async function signContractAction(bookingId: string, signatureBase64: string) {
+export async function signContractAction(
+  bookingId: string,
+  signatureBase64: string,
+  options?: { repertoireAccepted?: boolean; audioLiabilityAccepted?: boolean }
+) {
   try {
+    if (options && options.repertoireAccepted === false) {
+      return {
+        success: false,
+        error: "Debes aceptar la cláusula de Identidad Musical, Géneros y Repertorio para firmar.",
+      }
+    }
+
     // 0. Verificar si ya fue firmado para evitar duplicados y múltiples alertas
     const existingBooking = await db.bookingRequest.findUnique({
       where: { id: bookingId },
-      select: { clientSignature: true, status: true, eventId: true, shortId: true }
+      select: {
+        clientSignature: true,
+        status: true,
+        eventId: true,
+        shortId: true,
+        clientProvidesAudio: true,
+        repertoireAcceptedAt: true,
+      }
     })
+
+    if (existingBooking?.clientProvidesAudio && options && options.audioLiabilityAccepted === false) {
+      return {
+        success: false,
+        error: "Debes aceptar la responsabilidad técnica del sistema de audio provisto por el cliente.",
+      }
+    }
 
     if (existingBooking?.clientSignature) {
       // Reparar si quedó sin Event vinculado o fuera de sincronía
@@ -34,11 +59,13 @@ export async function signContractAction(bookingId: string, signatureBase64: str
     })
 
     // 2. Puente atómico único: guarda firmas, crea/actualiza Event + Contract y sincroniza Google Calendar
+    const now = new Date()
     const syncRes = await syncBookingLifecycle(bookingId, {
       clientSignature: signatureBase64,
       adminSignature: config?.adminSignature || null,
-      signedAt: new Date(),
+      signedAt: now,
       signedIp: ip,
+      repertoireAcceptedAt: existingBooking?.repertoireAcceptedAt ?? now,
     })
 
     const updatedBooking = await db.bookingRequest.findUnique({

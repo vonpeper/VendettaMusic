@@ -50,7 +50,6 @@ const MOTIVOS_FESTEJO = [
   "Cumpleaños",
   "Fiesta Privada",
   "Happening",
-  "Tributo Mentiras",
   "XV Años",
   "Otro",
 ]
@@ -146,9 +145,10 @@ export function DirectQuoteForm({
   const [horaInicio, setHoraInicio] = useState("21:00")
   const horaFin = useMemo(() => addHoursToTime(horaInicio, duracionHoras), [horaInicio, duracionHoras])
 
-  // Paso 3: Datos de Contacto
+  // Paso 3: Datos de Contacto y Aceptación de Identidad Musical
   const [nombre, setNombre] = useState("")
   const [telefono, setTelefono] = useState("")
+  const [repertoireAccepted, setRepertoireAccepted] = useState(false)
 
   // Tracking de vista y primer foco
   useEffect(() => {
@@ -363,6 +363,11 @@ export function DirectQuoteForm({
       toast.error("Ingresa un número de WhatsApp válido de 10 dígitos.")
       return
     }
+    if (!repertoireAccepted) {
+      trackGoogleEvent("quote_field_error", { field: "repertoire_accepted", step: 3 })
+      toast.error("Confirma que entiendes nuestro formato 100% Pop & Rock en vivo antes de enviar.")
+      return
+    }
 
     if (draftTimer.current) {
       clearTimeout(draftTimer.current)
@@ -405,6 +410,7 @@ export function DirectQuoteForm({
         mapsLink,
         paquete: pkgLabel,
         inquiryId: inquiryIdRef.current || inquiryId,
+        repertoireAccepted: true,
         viaticos: viaticos
           ? {
               amount: viaticos.amount,
@@ -921,6 +927,23 @@ export function DirectQuoteForm({
                   En minutos recibirás tu <strong>propuesta formal con precios y disponibilidad exacta</strong> vía WhatsApp. Cero spam ni compromiso.
                 </span>
               </div>
+
+              <label
+                htmlFor="repertoireAcceptedCheck"
+                className="flex items-start gap-3 p-3.5 rounded-xl bg-white/[0.04] border border-white/15 hover:border-[#e11d48]/50 transition-colors cursor-pointer min-h-[44px]"
+              >
+                <input
+                  id="repertoireAcceptedCheck"
+                  type="checkbox"
+                  required
+                  checked={repertoireAccepted}
+                  onChange={(e) => setRepertoireAccepted(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 shrink-0 rounded accent-[#e11d48] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f59e0b]"
+                />
+                <span className="text-xs text-gray-200 leading-relaxed select-none">
+                  Entiendo que Vendetta es una banda <strong>100% Pop &amp; Rock en vivo</strong> (no somos grupo versátil).
+                </span>
+              </label>
 
               <div className="flex flex-col-reverse sm:flex-row gap-3 pt-1">
                 <Button

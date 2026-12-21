@@ -6,7 +6,13 @@ import { SignaturePad } from "@/components/admin/SignaturePad"
 import { signContractAction } from "@/actions/signatures"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { FileText, ShieldCheck, Clock, CheckCircle2, ChevronDown } from "lucide-react"
+import {
+  CLIENT_AUDIO_ACCEPTANCE_LABEL,
+  CLIENT_AUDIO_EXCLUSION_CLAUSE,
+  REPERTOIRE_CLIENT_ACCEPTANCE_LABEL,
+  REPERTOIRE_IDENTITY_CLAUSE,
+} from "@/lib/legal/repertoire-clauses"
+import { FileText, ShieldCheck, Clock, CheckCircle2, ChevronDown, Volume2, Music2 } from "lucide-react"
 import { trackGoogleEvent } from "@/components/public/GoogleAnalytics"
 import { toast } from "sonner"
 
@@ -58,7 +64,10 @@ export function ContractSigner({
 }: ContractSignerProps) {
   const [loading, setLoading] = useState(false)
   const [showPad, setShowPad] = useState(false)
+  const [acceptedRepertoire, setAcceptedRepertoire] = useState(false)
+  const [acceptedClientAudio, setAcceptedClientAudio] = useState(false)
   const isSubmitting = useRef(false)
+  const canSign = acceptedRepertoire && (!clientProvidesAudio || acceptedClientAudio)
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat("es-MX", {
@@ -120,9 +129,11 @@ DÉCIMA CUARTA.- Para la interpretación de este contrato las partes se someten 
 
 DÉCIMA QUINTA.- “VENDETTA” podrá interrumpir la presentación en el caso específico donde alguno de sus miembros sea molestado con motivo sexual, racial, de clase, género o violencia verbal o física.
 
-DÉCIMA SEXTA.- EXCLUSIÓN DE AUDIO PA Y RESPONSABILIDAD DE SONIDO: Las partes convienen expresamente que “VENDETTA” NO suministra, incluye ni está obligada a proporcionar sistema de audio PA (bocinas principales, subwoofers, consolas ni equipo de refuerzo sonoro), limitándose exclusivamente a llevar su backline e instrumentos propios. “{{cliente}}” proporcionará el sistema de audio PA completo en el recinto y será el único responsable por cualquier falla técnica, interrupción, fidelidad acústica, volumen, cobertura y calidad de sonido, obligándose “VENDETTA” única y exclusivamente a la ejecución artística y musical de su presentación en vivo.
+DÉCIMA SEXTA.- ${CLIENT_AUDIO_EXCLUSION_CLAUSE}
 
-DÉCIMA SÉPTIMA.- LOGÍSTICA EXTENDIDA Y SERVICIOS FORÁNEOS: Se considerarán cargos extra o necesidad de hospedaje si los traslados o la logística superan los tiempos estándar de operación.`
+DÉCIMA SÉPTIMA.- LOGÍSTICA EXTENDIDA Y SERVICIOS FORÁNEOS: Se considerarán cargos extra o necesidad de hospedaje si los traslados o la logística superan los tiempos estándar de operación.
+
+DÉCIMA OCTAVA.- ${REPERTOIRE_IDENTITY_CLAUSE}`
     : `PRIMERA.- DECLARA Y ACEPTA "{{cliente}}" Conocer el trabajo que desempeña “VENDETTA” y estar de acuerdo en su modalidad de “BANDA DE ROCK DE COVERS EN INGLES Y ESPAÑOL”
 
 SEGUNDA.- DECLARA “VENDETTA” tener la capacidad y experiencia necesaria en términos musicales para cumplir con el compromiso motivo de este contrato de forma profesional.
@@ -155,7 +166,9 @@ DÉCIMA QUINTA.- “VENDETTA” podrá interrumpir la presentación en el caso e
 
 DÉCIMA SEXTA.- "{{cliente}}" acepta que la propuesta de equipo de audio no puede ser modificada en el momento del evento sin previo aviso.
 
-DÉCIMA SÉPTIMA.- LOGÍSTICA EXTENDIDA Y SERVICIOS FORÁNEOS: Se considerarán cargos extra o necesidad de hospedaje si los traslados o la logística superan los tiempos estándar de operación.`
+DÉCIMA SÉPTIMA.- LOGÍSTICA EXTENDIDA Y SERVICIOS FORÁNEOS: Se considerarán cargos extra o necesidad de hospedaje si los traslados o la logística superan los tiempos estándar de operación.
+
+DÉCIMA OCTAVA.- ${REPERTOIRE_IDENTITY_CLAUSE}`
 
   const processedLegalText = React.useMemo(() => {
     const rawText = contractLegalText || defaultClauses
@@ -190,15 +203,32 @@ DÉCIMA SÉPTIMA.- LOGÍSTICA EXTENDIDA Y SERVICIOS FORÁNEOS: Se considerarán 
     // Reemplazar ocurrencias legacy de tarifas fijas de $3,500 en textos guardados
     text = text.replace(/\$3,500(?:\.00)?\s*MN\s*por\s*TURNO\s*EXTRA/gi, `${formatCurrency(dynamicExtraHour)} MN por HORA EXTRA (${formatCurrency(eventAmount || 0)} / ${contractedHours} hrs)`)
 
+    // Garantizar presencia de cláusulas obligatorias incluso con texto legal personalizado en GlobalConfig
+    if (contractLegalText) {
+      if (clientProvidesAudio && !text.includes("EXCLUSIÓN DE AUDIO PA Y RESPONSABILIDAD TÉCNICA DEL CLIENTE")) {
+        text = `${text.trim()}\n\nCLÁUSULA ADICIONAL DE AUDIO.- ${CLIENT_AUDIO_EXCLUSION_CLAUSE}`
+      }
+      if (!text.includes("IDENTIDAD MUSICAL, GÉNEROS Y REPERTORIO")) {
+        text = `${text.trim()}\n\nCLÁUSULA ADICIONAL DE REPERTORIO.- ${REPERTOIRE_IDENTITY_CLAUSE}`
+      }
+    }
+
     return text
-  }, [contractLegalText, defaultClauses, clientName, eventTime, eventEndTime, eventAmount, depositAmount, remainingAmount, contractedHours, dynamicExtraHour, packageName, eventAddress, eventDate])
+  }, [contractLegalText, defaultClauses, clientName, eventTime, eventEndTime, eventAmount, depositAmount, remainingAmount, contractedHours, dynamicExtraHour, packageName, eventAddress, eventDate, clientProvidesAudio])
 
   const handleSign = async (base64: string) => {
+    if (!canSign) {
+      toast.error("Marca las casillas de aceptación obligatoria antes de firmar.")
+      return
+    }
     if (isSubmitting.current) return
     isSubmitting.current = true
     setLoading(true)
     try {
-      const res = await signContractAction(bookingId, base64)
+      const res = await signContractAction(bookingId, base64, {
+        repertoireAccepted: acceptedRepertoire,
+        audioLiabilityAccepted: clientProvidesAudio ? acceptedClientAudio : true,
+      })
       if (res.success) {
         trackGoogleEvent("proposal_contract_signed", {
           short_id: shortId,
@@ -326,16 +356,50 @@ DÉCIMA SÉPTIMA.- LOGÍSTICA EXTENDIDA Y SERVICIOS FORÁNEOS: Se considerarán 
           </div>
         </details>
 
+        <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50/90 p-3.5 min-w-0">
+          <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-slate-900">
+            <Music2 className="w-3.5 h-3.5 text-red-600 shrink-0" />
+            <span>Aceptación Obligatoria Antes de Firmar</span>
+          </div>
+
+          <label className="flex items-start gap-2.5 text-xs text-slate-800 leading-relaxed cursor-pointer min-h-[44px]">
+            <input
+              type="checkbox"
+              checked={acceptedRepertoire}
+              onChange={(e) => setAcceptedRepertoire(e.target.checked)}
+              className="mt-0.5 w-4 h-4 shrink-0 rounded accent-red-600 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+            />
+            <span>{REPERTOIRE_CLIENT_ACCEPTANCE_LABEL}</span>
+          </label>
+
+          {clientProvidesAudio && (
+            <label className="flex items-start gap-2.5 text-xs text-amber-950 bg-amber-50 border border-amber-200 rounded-xl p-2.5 leading-relaxed cursor-pointer min-h-[44px]">
+              <input
+                type="checkbox"
+                checked={acceptedClientAudio}
+                onChange={(e) => setAcceptedClientAudio(e.target.checked)}
+                className="mt-0.5 w-4 h-4 shrink-0 rounded accent-amber-700 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
+              />
+              <span>
+                <strong className="inline-flex items-center gap-1 mr-1">
+                  <Volume2 className="w-3.5 h-3.5 shrink-0" /> Audio provisto por cliente:
+                </strong>
+                {CLIENT_AUDIO_ACCEPTANCE_LABEL}
+              </span>
+            </label>
+          )}
+        </div>
+
         <div className="space-y-2.5 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
             <Label className="text-xs font-black text-slate-900 uppercase tracking-wider">
               Traza tu firma digital aquí
             </Label>
             <span className="text-[11px] text-slate-500 font-medium">
-              Usa tu dedo o puntero
+              {canSign ? "Usa tu dedo o puntero" : "Marca la aceptación para habilitar"}
             </span>
           </div>
-          <SignaturePad onSave={handleSign} placeholder="Firma del cliente" disabled={loading} />
+          <SignaturePad onSave={handleSign} placeholder="Firma del cliente" disabled={loading || !canSign} />
         </div>
       </div>
     )
@@ -388,6 +452,35 @@ DÉCIMA SÉPTIMA.- LOGÍSTICA EXTENDIDA Y SERVICIOS FORÁNEOS: Se considerarán 
                      ))}
                   </div>
                </div>
+
+               <div className="space-y-2.5 rounded-2xl border-2 border-slate-200 bg-slate-50 p-4 min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-slate-900">
+                    <Music2 className="w-4 h-4 text-red-600 shrink-0" />
+                    <span>Confirmación Obligatoria de Repertorio y Condiciones</span>
+                  </div>
+                  <label className="flex items-start gap-2.5 text-xs text-slate-800 leading-relaxed cursor-pointer min-h-[44px]">
+                    <input
+                      type="checkbox"
+                      checked={acceptedRepertoire}
+                      onChange={(e) => setAcceptedRepertoire(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 shrink-0 rounded accent-red-600 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+                    />
+                    <span>{REPERTOIRE_CLIENT_ACCEPTANCE_LABEL}</span>
+                  </label>
+                  {clientProvidesAudio && (
+                    <label className="flex items-start gap-2.5 text-xs text-amber-950 bg-amber-50 border border-amber-200 rounded-xl p-3 leading-relaxed cursor-pointer min-h-[44px]">
+                      <input
+                        type="checkbox"
+                        checked={acceptedClientAudio}
+                        onChange={(e) => setAcceptedClientAudio(e.target.checked)}
+                        className="mt-0.5 w-4 h-4 shrink-0 rounded accent-amber-700 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
+                      />
+                      <span>
+                        <strong>Audio provisto por el cliente:</strong> {CLIENT_AUDIO_ACCEPTANCE_LABEL}
+                      </span>
+                    </label>
+                  )}
+               </div>
                
                <div className="space-y-3 pt-2 min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
@@ -395,10 +488,10 @@ DÉCIMA SÉPTIMA.- LOGÍSTICA EXTENDIDA Y SERVICIOS FORÁNEOS: Se considerarán 
                        Traza tu firma digital aquí
                      </Label>
                      <span className="text-[11px] text-slate-500 font-semibold">
-                       Usa tu dedo en móvil o puntero en desktop
+                       {canSign ? "Usa tu dedo en móvil o puntero en desktop" : "Marca la casilla obligatoria arriba"}
                      </span>
                   </div>
-                  <SignaturePad onSave={handleSign} placeholder="Firma del cliente" disabled={loading} />
+                  <SignaturePad onSave={handleSign} placeholder="Firma del cliente" disabled={loading || !canSign} />
                </div>
 
                <div className="pt-2 flex justify-center">

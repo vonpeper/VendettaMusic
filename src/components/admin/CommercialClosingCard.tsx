@@ -22,7 +22,7 @@ import {
   Save,
   Users
 } from "lucide-react"
-import { approveAndSendProposalAction, ApproveProposalLineItemInput } from "@/actions/ventas"
+import type { ApproveProposalLineItemInput } from "@/actions/ventas"
 import {
   calculateEventHours,
   calculateShowPackageBasePrice,
@@ -442,29 +442,49 @@ export function CommercialClosingCard({
           }))
       ]
 
-      const res = await approveAndSendProposalAction({
-        bookingId,
-        baseAmount: effectiveShowFinal,
-        viaticosAmount,
-        discountAmount,
-        depositAmount: effectiveFinancials.depositAmount,
-        invoice: hasInvoice,
-        packageName: packageName.trim() || "Show Vendetta",
-        lineItems: lineItemsToSave,
-        isOutsideZone: isForaneo,
-        mapsLink: mapsLink?.trim() || undefined,
-        customMusicianPay: initialCustomMusicianPay ?? undefined,
-        saveOnly,
+      const response = await fetch("/api/admin/events/approve-proposal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bookingId,
+          baseAmount: effectiveShowFinal,
+          viaticosAmount,
+          discountAmount,
+          depositAmount: effectiveFinancials.depositAmount,
+          invoice: hasInvoice,
+          packageName: packageName.trim() || "Show Vendetta",
+          lineItems: lineItemsToSave,
+          isOutsideZone: isForaneo,
+          mapsLink: mapsLink?.trim() || undefined,
+          customMusicianPay: initialCustomMusicianPay ?? undefined,
+          saveOnly,
+        }),
       })
 
-      if (res.success) {
-        toast.success(saveOnly ? "✅ Guardado y sincronizado en BD" : "✅ Guardado y sincronizado en BD — Propuesta enviada")
+      if (response.status === 401) {
+        toast.error("Sesión expirada. Recarga la página e inicia sesión.")
+        return
+      }
+
+      const res = await response.json().catch(() => null)
+      if (response.ok && res?.success) {
+        if (res.warning) {
+          toast.warning(res.warning)
+        } else {
+          toast.success(
+            res.message ||
+              (saveOnly
+                ? "✅ Guardado y sincronizado en BD"
+                : "✅ Guardado y sincronizado en BD — Propuesta enviada")
+          )
+        }
         router.refresh()
       } else {
-        toast.error(res.error || "No se pudo procesar la solicitud.")
+        toast.error(res?.error || `No se pudo procesar la solicitud (HTTP ${response.status}).`)
       }
-    } catch {
-      toast.error("Error de comunicación al procesar la cotización.")
+    } catch (err: any) {
+      console.error("Error approving/saving proposal:", err)
+      toast.error(err?.message ? `Error de comunicación: ${err.message}` : "Error de comunicación al procesar la cotización.")
     } finally {
       setLoading(false)
     }

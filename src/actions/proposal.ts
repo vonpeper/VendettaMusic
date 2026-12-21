@@ -3,6 +3,7 @@
 import { db } from "@/lib/db"
 import { dispatchAdminAlert } from "@/lib/notifications/admin"
 import { revalidatePath } from "next/cache"
+import { sanitizeMusicPreferencesInput } from "@/lib/repertoire"
 
 const BASE_VENDETTA = 35000
 const BASE_PRODUCCION = 43770
@@ -268,5 +269,91 @@ export async function requestChangesAction(bookingId: string) {
   } catch (error: any) {
     console.error("Error requesting changes:", error)
     return { success: false, error: error.message || "Error al solicitar cambios" }
+  }
+}
+
+export async function saveClientMusicPreferencesAction(input: {
+  bookingId: string
+  preferredGenres: string[]
+  mustPlaySongIds: string[]
+  doNotPlaySongIds: string[]
+}) {
+  try {
+    const booking = await db.bookingRequest.findUnique({
+      where: { id: input.bookingId },
+      include: {
+        event: {
+          select: {
+            id: true,
+            contracts: { select: { status: true, signedAt: true } },
+          },
+        },
+      },
+    })
+
+    if (!booking) {
+      return { success: false, error: "Propuesta no encontrada." }
+    }
+
+    const isSigned = Boolean(
+      booking.signedAt ||
+        booking.clientSignature ||
+        booking.event?.contracts?.some(
+          (c) => c.status === "signed" || c.status === "firmado" || Boolean(c.signedAt)
+        )
+    )
+    if (!isSigned) {
+      return {
+        success: false,
+        error: "Debes firmar primero tu contrato digital para guardar preferencias musicales.",
+      }
+    }
+
+    const activeSongs = await db.song.findMany({
+      where: { status: "active" },
+      select: { id: true, title: true, artist: true, genre: true, status: true },
+    })
+
+    const sanitized = sanitizeMusicPreferencesInput(input, activeSongs)
+    const updatedAt = new Date()
+
+    const payload = {
+      preferredGenres: JSON.stringify(sanitized.preferredGenres),
+      mustPlaySongIds: JSON.stringify(sanitized.mustPlaySongIds),
+      doNotPlaySongIds: JSON.stringify(sanitized.doNotPlaySongIds),
+      musicPreferencesUpdatedAt: updatedAt,
+    }
+
+    await db.$transaction(async (tx) => {
+      await tx.bookingRequest.update({
+        where: { id: booking.id },
+        data: payload,
+      })
+
+      if (booking.eventId) {
+        await tx.event.update({
+          where: { id: booking.eventId },
+          data: payload,
+        })
+      }
+    })
+
+    if (booking.shortId) {
+      revalidatePath(`/propuesta/${booking.shortId}`)
+      revalidatePath(`/status/${booking.shortId}`)
+    }
+    revalidatePath(`/admin/ventas/${booking.id}`)
+    if (booking.eventId) {
+      revalidatePath(`/confirmar`)
+    }
+
+    return {
+      success: true,
+      preferences: sanitized,
+      updatedAt: updatedAt.toISOString(),
+    }
+  } catch (error: unknown) {
+    console.error("Error saving client music preferences:", error)
+    return { success: false, error: "No se pudieron guardar tus preferencias musicales." }
   }
 }

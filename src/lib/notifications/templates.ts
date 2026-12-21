@@ -19,6 +19,7 @@ export const DRESS_CODE_MAP: Record<string, string> = {
 }
 
 export const TEMPLATE_INQUIRY_RECEIPT = `¡Hola {{fullName}}! 👋 Recibimos tu solicitud para tu {{motive}} el {{eventDate}} en {{location}}. Estamos validando la disponibilidad de equipo y agenda técnica para tu aforo. En breve te enviamos tu propuesta formal personalizada.
+🎸 *Formato:* Show 100% Pop & Rock en vivo (Rock en tu Idioma, 80s/90s, Ska, Disco y 2000s; cero pistas y no somos grupo versátil).
 
 — *Vendetta Live Music*
 👉 https://vendetta.mx`
@@ -72,6 +73,8 @@ export function parseTemplate(template: string, data: Record<string, any>): stri
     mapsLink:      data.mapsLink || "Por confirmar",
     shortMapsLink: data.shortMapsLink ?? "",
     mapsSection:   data.mapsSection ?? "",
+    audioSection:  data.audioSection ?? "",
+    musicPreferencesSection: data.musicPreferencesSection ?? "",
     arrivalTime:   data.arrivalTime || "Por confirmar",
     setupTime:     data.setupTime || "Por confirmar",
     performanceStart: data.performanceStart || data.startTime || "Por confirmar",
@@ -214,7 +217,7 @@ Tienes una fecha programada en *3 días* y aún no has confirmado tu asistencia:
 ⏰ *Cita y Montaje:* {{arrivalTime}} hrs
 🎛️ *Soundcheck:* {{setupTime}} hrs
 🎤 *Show en Vivo:* {{performanceStart}} - {{performanceEnd}} hrs
-👔 *Vestimenta:* {{dressCode}}
+👔 *Vestimenta:* {{dressCode}}{{audioSection}}{{musicPreferencesSection}}
 
 📝 *Notas:* {{notes}}
 
@@ -253,7 +256,7 @@ Fue un honor ser parte de tu evento. Nos encantaría que nos regales una reseña
 ⏰ *Cita y Montaje:* {{arrivalTime}} hrs
 🎛️ *Soundcheck:* {{setupTime}} hrs
 🎤 *Show en Vivo:* {{performanceStart}} - {{performanceEnd}} hrs
-👔 *Vestimenta:* {{dressCode}}
+👔 *Vestimenta:* {{dressCode}}{{audioSection}}{{musicPreferencesSection}}
 
 📝 *Notas:* {{notes}}
 
@@ -307,7 +310,7 @@ Por favor, toma tus precauciones y libera la fecha en tu agenda.
 ⏰ *Cita y Montaje:* {{arrivalTime}} hrs
 🎛️ *Soundcheck:* {{setupTime}} hrs
 🎤 *Show en Vivo:* {{performanceStart}} - {{performanceEnd}} hrs
-👔 *Vestimenta:* {{dressCode}}
+👔 *Vestimenta:* {{dressCode}}{{audioSection}}{{musicPreferencesSection}}
 
 📝 *Notas:* {{notes}}
 

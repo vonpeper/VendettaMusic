@@ -382,6 +382,10 @@ export async function convertQuoteToEvent(
       isPublic: Boolean(booking.isPublic),
       clientProvidesAudio: Boolean(booking.clientProvidesAudio),
       clientProvidesContract: Boolean(booking.clientProvidesContract),
+      preferredGenres: booking.preferredGenres ?? null,
+      mustPlaySongIds: booking.mustPlaySongIds ?? null,
+      doNotPlaySongIds: booking.doNotPlaySongIds ?? null,
+      musicPreferencesUpdatedAt: booking.musicPreferencesUpdatedAt ?? null,
       source: booking.source || "admin"
     }
   })

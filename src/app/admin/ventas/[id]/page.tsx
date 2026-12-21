@@ -116,7 +116,7 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
 
   if (!booking) notFound()
 
-  const [musicianProfiles, packages] = await Promise.all([
+  const [musicianProfiles, packages, activeSongs] = await Promise.all([
     db.musicianProfile.findMany({
       where: {
         whatsapp: { not: null },
@@ -126,6 +126,10 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
       orderBy: { instrument: "asc" }
     }),
     db.package.findMany({ orderBy: { name: "asc" } }),
+    db.song.findMany({
+      where: { status: "active" },
+      select: { id: true, title: true, artist: true },
+    }),
   ])
 
   const phoneClean10 = booking.clientPhone ? booking.clientPhone.replace(/\D/g, "").slice(-10) : ""
@@ -333,7 +337,12 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
           expiresAt={booking.expiresAt}
           quoteSentAt={booking.quoteSentAt}
           followUpCount={booking.followUpCount}
-          clientProvidesContract={Boolean(booking.clientProvidesContract)}
+          clientProvidesAudio={Boolean(booking.clientProvidesAudio || booking.event?.clientProvidesAudio)}
+          clientProvidesContract={Boolean(booking.clientProvidesContract || booking.event?.clientProvidesContract)}
+          preferredGenres={booking.preferredGenres || booking.event?.preferredGenres || null}
+          mustPlaySongIds={booking.mustPlaySongIds || booking.event?.mustPlaySongIds || null}
+          doNotPlaySongIds={booking.doNotPlaySongIds || booking.event?.doNotPlaySongIds || null}
+          songsLookup={activeSongs}
           durationHours={dynamicHours}
         />
 

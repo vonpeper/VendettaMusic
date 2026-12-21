@@ -328,8 +328,12 @@ model Event {
   mapsLink            String?
   venueType           String?
   isPublic               Boolean         @default(false)
-  clientProvidesAudio    Boolean         @default(false)
-  clientProvidesContract Boolean         @default(false)
+  clientProvidesAudio       Boolean         @default(false)
+  clientProvidesContract    Boolean         @default(false)
+  preferredGenres           String?
+  mustPlaySongIds           String?
+  doNotPlaySongIds          String?
+  musicPreferencesUpdatedAt DateTime?
   source              String          @default("manual")
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @default(now()) @updatedAt
@@ -462,8 +466,13 @@ model BookingRequest {
   eventId               String?           @unique
   clientId              String?
   isPublic               Boolean           @default(false)
-  clientProvidesAudio    Boolean           @default(false)
-  clientProvidesContract Boolean           @default(false)
+  clientProvidesAudio       Boolean           @default(false)
+  clientProvidesContract    Boolean           @default(false)
+  repertoireAcceptedAt      DateTime?
+  preferredGenres           String?
+  mustPlaySongIds           String?
+  doNotPlaySongIds          String?
+  musicPreferencesUpdatedAt DateTime?
   source                String            @default("web")
   followUpCount         Int               @default(0)
   quoteSentAt           DateTime?

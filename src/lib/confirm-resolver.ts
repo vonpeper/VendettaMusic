@@ -4,7 +4,7 @@ import { formatEventWeekdayDateMX } from "@/lib/notifications/musician-gig-paylo
 import { parseShortConfirmCode } from "@/lib/short-links"
 
 export async function loadConfirmationContext(musicianId: string, eventId: string) {
-  const [musician, event, existingAssignment] = await Promise.all([
+  const [musician, event, existingAssignment, activeSongs] = await Promise.all([
     db.musicianProfile.findUnique({
       where: { id: musicianId },
       include: { user: true },
@@ -22,9 +22,14 @@ export async function loadConfirmationContext(musicianId: string, eventId: strin
     db.eventMusician.findFirst({
       where: { eventId, musicianId },
     }),
+    db.song.findMany({
+      where: { status: "active" },
+      select: { id: true, title: true, artist: true },
+    }),
   ])
 
-  return { musician, event, existingAssignment }
+  const songsById = new Map(activeSongs.map((s) => [s.id, { title: s.title, artist: s.artist }]))
+  return { musician, event, existingAssignment, songsById }
 }
 
 export async function resolveConfirmationIdsFromShortCode(

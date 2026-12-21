@@ -24,13 +24,15 @@ import {
   Users,
   Copy,
   Clock4,
-  ArchiveX
+  ArchiveX,
+  Volume2
 } from "lucide-react"
 import { formatDateMX, cn } from "@/lib/utils"
 import { formatMexicoDateKey } from "@/lib/financial-helpers"
 import { getValidWhatsappPhone, toWaLink } from "@/lib/phone"
 import {
   updateBookingIdentityAction,
+  toggleBookingClientAudioAction,
   extendBookingProposalAction,
   markBookingNotClosedAction,
 } from "@/actions/ventas"
@@ -73,7 +75,12 @@ interface BookingIdentityLogisticsCardProps {
   expiresAt?: Date | string | null
   quoteSentAt?: Date | string | null
   followUpCount?: number
+  clientProvidesAudio?: boolean
   clientProvidesContract?: boolean
+  preferredGenres?: string | null
+  mustPlaySongIds?: string | null
+  doNotPlaySongIds?: string | null
+  songsLookup?: Array<{ id: string; title: string; artist: string }>
   durationHours: number
 }
 
@@ -170,6 +177,7 @@ function buildInitialFormState(props: {
   mapsLink?: string | null
   guestCount?: number | null
   venueType: string
+  clientProvidesAudio?: boolean
 }) {
   const derived = deriveOperationalScheduleTimes({
     startTime: props.startTime || "21:00",
@@ -193,6 +201,7 @@ function buildInitialFormState(props: {
     mapsLink: props.mapsLink || "",
     guestCount: props.guestCount ? String(props.guestCount) : "",
     venueType: props.venueType || "privado",
+    clientProvidesAudio: Boolean(props.clientProvidesAudio),
   }
 }
 
@@ -221,7 +230,12 @@ export function BookingIdentityLogisticsCard({
   expiresAt,
   quoteSentAt,
   followUpCount = 0,
+  clientProvidesAudio = false,
   clientProvidesContract = false,
+  preferredGenres = null,
+  mustPlaySongIds = null,
+  doNotPlaySongIds = null,
+  songsLookup = [],
   durationHours,
 }: BookingIdentityLogisticsCardProps) {
   const router = useRouter()
@@ -250,6 +264,7 @@ export function BookingIdentityLogisticsCard({
       mapsLink,
       guestCount,
       venueType,
+      clientProvidesAudio,
     })
 
   const [form, setForm] = useState(buildPropsForm)
@@ -302,6 +317,31 @@ export function BookingIdentityLogisticsCard({
   const pinRequestWaUrl = getPinRequestWhatsAppUrl(form.clientPhone, form.clientName, shortId)
   const expiryMeta = resolveExpiryLabel(expiresAt, quoteSentAt, stage.label)
   const proposalUrl = `https://vendetta.mx/propuesta/${shortId}`
+
+  const [audioToggling, setAudioToggling] = useState(false)
+
+  const handleToggleClientAudio = async () => {
+    const nextVal = !form.clientProvidesAudio
+    setAudioToggling(true)
+    try {
+      const res = await toggleBookingClientAudioAction(bookingId, nextVal)
+      if (res.success) {
+        setForm((f) => ({ ...f, clientProvidesAudio: nextVal }))
+        toast.success(
+          nextVal
+            ? "Audio marcado: Provisto por el Cliente (sincronizado con Evento)"
+            : "Audio marcado: Equipo Vendetta incluido (sincronizado con Evento)"
+        )
+        router.refresh()
+      } else {
+        toast.error(res.error || "No se pudo actualizar el audio")
+      }
+    } catch {
+      toast.error("Error de red")
+    } finally {
+      setAudioToggling(false)
+    }
+  }
 
   const handleExtend48h = async () => {
     setLifecycleLoading("extend")
@@ -382,6 +422,7 @@ export function BookingIdentityLogisticsCard({
         mapsLink: form.mapsLink.trim() || null,
         guestCount: form.guestCount ? Number(form.guestCount) : 0,
         venueType: form.venueType.trim() || "privado",
+        clientProvidesAudio: form.clientProvidesAudio,
         locationChanged: hasLocationChanged,
       })
       if (res.success) {
@@ -446,6 +487,18 @@ export function BookingIdentityLogisticsCard({
                 >
                   <Users className="w-3 h-3 mr-1 shrink-0" />
                   {Number(form.guestCount) > 0 ? `${form.guestCount} invitados` : "Invitados: Por definir"}
+                </Badge>
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "text-[10px] font-bold shrink-0",
+                    form.clientProvidesAudio
+                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35"
+                      : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                  )}
+                >
+                  <Volume2 className="w-3 h-3 mr-1 shrink-0" />
+                  {form.clientProvidesAudio ? "Audio por Cliente (Solo Backline)" : "Audio Vendetta"}
                 </Badge>
                 {followUpCount > 0 && stage.label !== "Confirmado" && (
                   <span className="text-[10px] font-mono text-muted-foreground px-1.5 py-0.5 rounded bg-muted border border-border/50">
@@ -710,6 +763,18 @@ export function BookingIdentityLogisticsCard({
                   className="h-9 text-xs font-mono rounded-xl"
                 />
               </div>
+
+              <label className="sm:col-span-2 lg:col-span-3 flex items-center gap-2.5 p-3 rounded-xl border border-amber-500/30 bg-amber-500/5 text-xs font-semibold text-foreground cursor-pointer min-h-[44px]">
+                <input
+                  type="checkbox"
+                  checked={form.clientProvidesAudio}
+                  onChange={(e) => setForm((f) => ({ ...f, clientProvidesAudio: e.target.checked }))}
+                  className="w-4 h-4 rounded accent-amber-600 cursor-pointer"
+                />
+                <span>
+                  <strong>Audio PA provisto por el cliente (`clientProvidesAudio`):</strong> Vendetta lleva solo backline; el cliente asume calidad sonora, PA, monitoreo, ingeniero y electricidad.
+                </span>
+              </label>
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/40">
@@ -811,6 +876,21 @@ export function BookingIdentityLogisticsCard({
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
+                    disabled={audioToggling}
+                    onClick={handleToggleClientAudio}
+                    className={cn(
+                      "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer",
+                      form.clientProvidesAudio
+                        ? "bg-amber-500/15 border-amber-500/35 text-amber-800 dark:text-amber-300 hover:bg-amber-500/25"
+                        : "bg-muted/60 border-border text-muted-foreground hover:text-foreground hover:bg-muted"
+                    )}
+                    title="Alternar si el cliente provee el audio PA y sincronizar con Evento"
+                  >
+                    {audioToggling ? <Loader2 className="w-3 h-3 animate-spin" /> : <Volume2 className="w-3 h-3 shrink-0" />}
+                    {form.clientProvidesAudio ? "Audio: Cliente (Cambiar)" : "Audio: Vendetta (Cambiar)"}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setShowMusicianPreview((v) => !v)}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold hover:bg-emerald-500/20 transition-colors cursor-pointer"
                   >
@@ -862,11 +942,16 @@ export function BookingIdentityLogisticsCard({
                     setupTime: form.setupTime,
                     dressCode: form.dressCode,
                     musicianNotes: form.musicianNotes,
+                    clientProvidesAudio: form.clientProvidesAudio,
+                    preferredGenres,
+                    mustPlaySongIds,
+                    doNotPlaySongIds,
                     address: form.address,
                     city: form.city,
                     state: form.state,
                     mapsLink: form.mapsLink || null,
                   },
+                  songsById: new Map(songsLookup.map((s) => [s.id, { title: s.title, artist: s.artist }])),
                 })
                 let rendered = MUSICIAN_GIG_DEFAULT_TEMPLATE
                 for (const [k, v] of Object.entries(vars)) {

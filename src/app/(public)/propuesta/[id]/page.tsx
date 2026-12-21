@@ -4,6 +4,7 @@ import { formatDateMX } from "@/lib/utils"
 import { generateResourceToken } from "@/lib/security"
 import { PremiumClientQuoteView } from "@/components/quote/PremiumClientQuoteView"
 import { PUBLIC_GLOBAL_CONFIG_SELECT, sanitizeBookingForPublicView } from "@/lib/public-quote-sanitizer"
+import { normalizeOfficialGenre } from "@/lib/repertoire"
 import type { Metadata } from "next"
 
 export const dynamic = "force-dynamic"
@@ -119,10 +120,24 @@ export default async function ProposalDetailPage({ params }: { params: Promise<{
     redirect(`/propuesta/${booking.shortId}`)
   }
 
-  const globalConfig = await db.globalConfig.findUnique({
-    where: { id: "vendetta_config" },
-    select: PUBLIC_GLOBAL_CONFIG_SELECT,
-  })
+  const [globalConfig, rawActiveSongs] = await Promise.all([
+    db.globalConfig.findUnique({
+      where: { id: "vendetta_config" },
+      select: PUBLIC_GLOBAL_CONFIG_SELECT,
+    }),
+    db.song.findMany({
+      where: { status: "active" },
+      orderBy: [{ genre: "asc" }, { title: "asc" }],
+      select: { id: true, title: true, artist: true, genre: true, era: true },
+    }),
+  ])
+
+  const officialSongs = rawActiveSongs
+    .map((s) => {
+      const genre = normalizeOfficialGenre(s.genre)
+      return genre ? { ...s, genre } : null
+    })
+    .filter((s): s is NonNullable<typeof s> => s !== null)
 
   // Generar token seguro para descarga pública de cotización / contrato
   const isClientContract = Boolean(booking.clientProvidesContract || booking.event?.clientProvidesContract)
@@ -141,6 +156,7 @@ export default async function ProposalDetailPage({ params }: { params: Promise<{
       globalConfig={globalConfig}
       downloadQuoteUrl={downloadQuoteUrl}
       downloadContractUrl={downloadContractUrl}
+      officialSongs={officialSongs}
     />
   )
 }
