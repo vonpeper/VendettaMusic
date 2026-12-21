@@ -86,3 +86,48 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: BASE_NODE_IMAGE=public.ecr.aws/docker/library/node:22-alpine
           platforms: linux/amd64
+
+  deploy-vps3:
+    name: Deploy to propodvps3 (vendetta.mx)
+    needs: build
+    if: >-
+      ${{ (github.ref == 'refs/heads/main' && github.event_name == 'push') || (github.event_name == 'workflow_dispatch' && inputs.push_image) }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: vendetta-deploy-vps3
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    env:
+      VPS3_HOST: ${{ secrets.VPS3_HOST }}
+      VPS3_PORT: ${{ secrets.VPS3_PORT }}
+      VPS3_USER: ${{ secrets.VPS3_USER }}
+    steps:
+      - name: Configurar SSH
+        env:
+          VPS3_SSH_KEY: ${{ secrets.VPS3_SSH_KEY }}
+          VPS3_KNOWN_HOSTS: ${{ secrets.VPS3_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS3_SSH_KEY" > ~/.ssh/vps3_deploy
+          chmod 600 ~/.ssh/vps3_deploy
+          printf '%s\n' "$VPS3_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Verificar conexión
+        run: |
+          ssh -i ~/.ssh/vps3_deploy -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -p "$VPS3_PORT" "$VPS3_USER@$VPS3_HOST" 'echo ok'
+
+      - name: Desplegar imagen del commit
+        env:
+          TAG: sha-${{ github.sha }}
+        run: |
+          TAG="${TAG:0:11}" # sha- + 7 hex
+          echo "Desplegando $TAG en propodvps3"
+          ssh -i ~/.ssh/vps3_deploy -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -p "$VPS3_PORT" "$VPS3_USER@$VPS3_HOST" "$TAG"
+
+      - name: Limpiar llave
+        if: always()
+        run: rm -f ~/.ssh/vps3_deploy
