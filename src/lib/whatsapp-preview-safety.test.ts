@@ -4,6 +4,7 @@ import { formatCleanWhatsappLocation, stripUrlsFromText } from "./locations-shar
 import { getTemplateForType, parseTemplate, TEMPLATE_CLIENT_QUOTE } from "./notifications/templates"
 import { buildShortConfirmLink, buildShortMapsLink, parseShortConfirmCode } from "./short-links"
 import { MUSICIAN_GIG_DEFAULT_TEMPLATE, resolveMusicianGigTemplateData } from "./notifications/musician-gig-payload"
+import { isGeoBlockedRequest, isPublicShareOrOgPath } from "./proxy-geo"
 
 describe("Sanitización de WhatsApp para garantizar OpenGraph oficial de Vendetta", () => {
   it("elimina URLs de Google Maps de direcciones/recintos sin perder municipio ni estado", () => {
@@ -94,5 +95,30 @@ describe("Sanitización de WhatsApp para garantizar OpenGraph oficial de Vendett
       "https://vendetta.mx/c/dcf73792-01ffe463",
       "https://vendetta.mx/mapa/VND-6BA3",
     ])
+  })
+
+  it("permite fetchers de preview (Evolution API / axios / bots) y rutas OpenGraph desde fuera de México", () => {
+    assert.equal(isPublicShareOrOgPath("/c/dcf73792-01ffe463"), true)
+    assert.equal(
+      isPublicShareOrOgPath("/confirmar/dcf73792-2fc3-44e5-b2c1-8176e2a66f4a/01ffe463-9cc1-4c72-9278-1a452712dc82/opengraph-image"),
+      true
+    )
+    assert.equal(isPublicShareOrOgPath("/propuesta/VND-6BA3"), true)
+    assert.equal(isPublicShareOrOgPath("/admin/ventas"), false)
+
+    // Evolution API (axios / Mozilla desde DE o US) sobre /c/* y /opengraph-image NO debe recibir 403
+    assert.equal(isGeoBlockedRequest("/c/dcf73792-01ffe463", "DE", "axios/1.7.7"), false)
+    assert.equal(
+      isGeoBlockedRequest(
+        "/confirmar/dcf73792-2fc3-44e5-b2c1-8176e2a66f4a/01ffe463-9cc1-4c72-9278-1a452712dc82/opengraph-image",
+        "US",
+        "Mozilla/5.0"
+      ),
+      false
+    )
+    assert.equal(isGeoBlockedRequest("/", "DE", "WhatsApp/2.23.20 A"), false)
+    assert.equal(isGeoBlockedRequest("/", "US", "axios/1.7.7"), false)
+    assert.equal(isGeoBlockedRequest("/admin/ventas", "DE", "Mozilla/5.0"), true)
+    assert.equal(isGeoBlockedRequest("/admin/ventas", "MX", "Mozilla/5.0"), false)
   })
 })

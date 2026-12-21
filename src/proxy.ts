@@ -1,14 +1,11 @@
 import NextAuth from "next-auth"
 import { authConfig } from "@/lib/auth.config"
 import { NextRequest, NextResponse } from "next/server"
+import { isGeoBlockedRequest } from "@/lib/proxy-geo"
 
 const { auth } = NextAuth(authConfig)
 
 const authRoutes = ["/auth/login", "/auth/registro"]
-
-// Bots de buscadores y previews que NO debemos geo-bloquear
-// (de lo contrario destruimos SEO y previews de WhatsApp/Twitter/Slack/etc.)
-const BOT_UA_RE = /(googlebot|bingbot|duckduckbot|slurp|baiduspider|yandex|applebot|facebookexternalhit|twitterbot|linkedinbot|telegrambot|whatsapp|discordbot|slackbot|embedly|preview)/i
 
 const authHandler = auth((req) => {
   const { nextUrl } = req
@@ -44,12 +41,11 @@ const authHandler = auth((req) => {
 export default async function proxy(req: NextRequest, ctx: any) {
   const { nextUrl, headers } = req
 
-  // -- 🌍 GEO-BLOCKING: Solo permitir tráfico de México --
+  // -- 🌍 GEO-BLOCKING: Solo permitir tráfico de México (con exención de bots/previews/rutas públicas OG) --
   const country = headers.get("cf-ipcountry") || headers.get("x-vercel-ip-country")
   const ua = headers.get("user-agent") || ""
-  const isBot = BOT_UA_RE.test(ua)
 
-  if (country && country !== "MX" && !isBot) {
+  if (isGeoBlockedRequest(nextUrl.pathname, country, ua)) {
     return new NextResponse("Access Denied: This service is only available in Mexico.", { status: 403 })
   }
 
@@ -72,6 +68,6 @@ export default async function proxy(req: NextRequest, ctx: any) {
 
 export const config = {
   matcher: [
-    "/((?!api|_next/static|_next/image|images|assets|sw\\.js|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico)$).*)",
+    "/((?!api|_next/static|_next/image|images|assets|sw\\.js|favicon.ico|.*opengraph-image.*|.*twitter-image.*|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico)$).*)",
   ],
 }

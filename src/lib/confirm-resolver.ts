@@ -70,7 +70,7 @@ export async function buildMusicianNotificationMetadata(params: {
   const eventName = event?.customName || "Show Vendetta"
   const eventDate = formatEventWeekdayDateMX(event?.date)
   const venueLabel = event?.location?.name || "Sede por confirmar"
-  const ogImageUrl = `https://vendetta.mx/confirmar/${musicianId}/${eventId}/opengraph-image`
+  const ogImageUrl = `https://vendetta.mx/confirmar/${musicianId}/${eventId}/opengraph-image?v=2`
 
   return {
     title: `Notificación: ${musicianName} - ${eventName} | Vendetta Music`,

@@ -19,6 +19,10 @@ import { TrackedCtaLink } from "@/components/public/TrackedCtaLink"
 import { PublicFaqSection } from "@/components/public/PublicFaqSection"
 import { ReviewModal } from "@/components/public/ReviewModal"
 import {
+  AuthorityTestimonialsSection,
+  type PublicTestimonial,
+} from "@/components/public/AuthorityTestimonialsSection"
+import {
   ConcertAtmosphere,
   VinylShowcase,
   InstagramReelsSection,
@@ -124,7 +128,6 @@ export default async function HomePage() {
     db.review.findMany({
       where: { status: "approved" },
       orderBy: { createdAt: "desc" },
-      take: 3,
     }),
     db.publicBandMember.findMany({
       orderBy: { order: "asc" },
@@ -146,15 +149,23 @@ export default async function HomePage() {
       .map((m: any) => m.url as string),
   }
 
-  const topTestimonials =
-    liveDbReviews && liveDbReviews.length >= 3
-      ? liveDbReviews.slice(0, 3).map((r: any) => ({
-          id: r.id,
-          name: r.name,
-          event: r.event || "Evento Vendetta",
-          text: r.text,
-        }))
-      : FALLBACK_TESTIMONIALS
+  const mappedDbReviews: PublicTestimonial[] = (liveDbReviews || []).map((r: any) => ({
+    id: r.id,
+    name: r.name,
+    event: r.event || "Evento Vendetta",
+    text: r.text,
+    stars: typeof r.stars === "number" ? r.stars : 5,
+  }))
+
+  const allTestimonials: PublicTestimonial[] =
+    mappedDbReviews.length >= 3
+      ? mappedDbReviews
+      : [
+          ...mappedDbReviews,
+          ...FALLBACK_TESTIMONIALS.filter(
+            (fb) => !mappedDbReviews.some((dbRev) => dbRev.name === fb.name)
+          ).slice(0, Math.max(0, 3 - mappedDbReviews.length)),
+        ]
 
   return (
     <div className="flex flex-col min-h-screen w-full relative">
@@ -304,20 +315,7 @@ export default async function HomePage() {
             ))}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {topTestimonials.map((rev: any) => (
-              <div
-                key={rev.id}
-                className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-col justify-between gap-2.5"
-              >
-                <div className="flex items-center gap-1 text-amber-400 text-xs font-bold">
-                  ★★★★★ <span className="text-white/55 font-normal ml-1 truncate">{rev.event}</span>
-                </div>
-                <p className="text-xs text-[#F2F0EB]/85 leading-relaxed">&ldquo;{rev.text}&rdquo;</p>
-                <span className="text-[11px] font-bold text-[#FF5A5F]">{rev.name}</span>
-              </div>
-            ))}
-          </div>
+          <AuthorityTestimonialsSection reviews={allTestimonials} />
 
           <div
             id="testimoniales"
