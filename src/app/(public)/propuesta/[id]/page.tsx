@@ -95,9 +95,11 @@ export default async function ProposalDetailPage({ params }: { params: Promise<{
         include: { user: true }
       },
       lineItems: { orderBy: { order: "asc" } },
+      payments: true,
       event: {
         include: {
           contracts: true,
+          payments: true,
           musicians: {
             include: {
               musician: {

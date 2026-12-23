@@ -46,6 +46,7 @@ export const getBookingData = cache(async (rawIdInput: string) => {
     event: {
       include: {
         contracts: true,
+        payments: true,
         musicians: {
           include: {
             musician: {

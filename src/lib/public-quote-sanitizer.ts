@@ -107,18 +107,31 @@ export function sanitizeBookingForPublicView(booking: any) {
           lineTotal: Number(it.lineTotal || 0),
         }))
       : [],
-    payments: Array.isArray(booking.payments)
-      ? booking.payments.map((p: any) => ({
+    payments: (() => {
+      const merged = [
+        ...(Array.isArray(booking.payments) ? booking.payments : []),
+        ...(Array.isArray(booking.event?.payments) ? booking.event.payments : []),
+      ]
+      const seenIds = new Set<string>()
+      return merged
+        .filter((p: any) => {
+          if (!p?.id) return true
+          if (seenIds.has(p.id)) return false
+          seenIds.add(p.id)
+          return true
+        })
+        .map((p: any) => ({
           id: p.id,
           amount: Number(p.amount || 0),
           status: p.status,
           method: p.method ?? null,
           createdAt: p.createdAt ?? null,
         }))
-      : [],
+    })(),
     event: booking.event
       ? {
           id: booking.event.id,
+          status: booking.event.status ?? null,
           amount: Number(booking.event.amount || 0),
           invoice: Boolean(booking.event.invoice),
           bandHours: booking.event.bandHours ?? null,

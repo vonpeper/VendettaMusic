@@ -885,4 +885,99 @@ export function evaluateConfirmedBookingPricingGuard(input: {
   return { action: "apply_recalculation", applyRecalculation: true }
 }
 
+export interface ClientPaymentSummaryInput {
+  totalAmount: number
+  scheduledDeposit: number
+  bookingStatus?: string | null
+  eventStatus?: string | null
+  paymentStatus?: string | null
+  payments?: Array<{
+    id?: string | null
+    amount?: number | string | null
+    status?: string | null
+  }> | null
+}
+
+export interface ClientPaymentSummaryResult {
+  completedPaymentsTotal: number
+  creditedDepositAmount: number
+  outstandingBalance: number
+  hasCreditedDeposit: boolean
+  isFullySettled: boolean
+  isReviewPending: boolean
+  paymentProgressPercent: number
+}
+
+/**
+ * Calcula de forma determinista el anticipo acreditado real y el saldo pendiente
+ * para la ficha pública del cliente (`/status/[id]` y `/propuesta/[id]`),
+ * distinguiendo un anticipo acreditado (`paymentStatus: "paid"` con 50% en Payment)
+ * de una liquidación total al 100%.
+ */
+export function computeClientPaymentSummary(
+  input: ClientPaymentSummaryInput
+): ClientPaymentSummaryResult {
+  const total = Math.max(0, roundCurrency(input.totalAmount))
+  const scheduled = Math.max(0, roundCurrency(input.scheduledDeposit))
+  const pStatus = String(input.paymentStatus || "").toLowerCase().trim()
+  const bStatus = String(input.bookingStatus || "").toLowerCase().trim()
+  const eStatus = String(input.eventStatus || "").toLowerCase().trim()
+
+  const isReviewPending = pStatus === "review" || pStatus === "revisar"
+  const isBookingCompleted =
+    bStatus === "completado" ||
+    bStatus === "completed" ||
+    eStatus === "completado" ||
+    eStatus === "completed"
+
+  const seenPaymentIds = new Set<string>()
+  const completedPaymentsTotal = roundCurrency(
+    (input.payments || []).reduce((sum, p) => {
+      if (!p) return sum
+      const pid = p.id ? String(p.id) : null
+      if (pid) {
+        if (seenPaymentIds.has(pid)) return sum
+        seenPaymentIds.add(pid)
+      }
+      const st = String(p.status || "").toLowerCase().trim()
+      if (st !== "completed" && st !== "paid") return sum
+      return sum + Math.max(0, Number(p.amount || 0))
+    }, 0)
+  )
+
+  let creditedDepositAmount = 0
+  let outstandingBalance = total
+
+  if (isBookingCompleted) {
+    creditedDepositAmount = total > 0 ? Math.max(total, completedPaymentsTotal) : completedPaymentsTotal
+    outstandingBalance = 0
+  } else if (completedPaymentsTotal > 0) {
+    creditedDepositAmount = completedPaymentsTotal
+    outstandingBalance = Math.max(0, roundCurrency(total - creditedDepositAmount))
+  } else if (pStatus === "paid" || pStatus === "partial") {
+    if (scheduled > 0) {
+      creditedDepositAmount = total > 0 ? Math.min(total, scheduled) : scheduled
+      outstandingBalance = Math.max(0, roundCurrency(total - creditedDepositAmount))
+    } else if (pStatus === "paid") {
+      creditedDepositAmount = total
+      outstandingBalance = 0
+    }
+  }
+
+  const hasCreditedDeposit = creditedDepositAmount > 0
+  const isFullySettled = total > 0 ? outstandingBalance <= 0 && hasCreditedDeposit : isBookingCompleted
+  const paymentProgressPercent =
+    total > 0 ? Math.min(100, Math.round((creditedDepositAmount / total) * 100)) : 0
+
+  return {
+    completedPaymentsTotal,
+    creditedDepositAmount,
+    outstandingBalance,
+    hasCreditedDeposit,
+    isFullySettled,
+    isReviewPending,
+    paymentProgressPercent,
+  }
+}
+
 

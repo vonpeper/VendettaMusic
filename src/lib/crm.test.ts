@@ -144,4 +144,75 @@ describe("Validaciones de Negocio CRM (crm.test.ts)", () => {
     })
     assert.deepEqual(draftRecalc, { action: "apply_recalculation", applyRecalculation: true })
   })
+
+  it("calcula el anticipo acreditado real y saldo restante en la ficha pública del cliente", async () => {
+    const { computeClientPaymentSummary } = await import("./pricing")
+    const { sanitizeBookingForPublicView } = await import("./public-quote-sanitizer")
+
+    // Caso 1: Admin confirmó el anticipo del 50% ($15,000 de $30,000), lo que marca paymentStatus="paid"
+    const partialDepositSummary = computeClientPaymentSummary({
+      totalAmount: 30000,
+      scheduledDeposit: 15000,
+      bookingStatus: "agendado",
+      eventStatus: "agendado",
+      paymentStatus: "paid",
+      payments: [{ id: "pay-1", amount: 15000, status: "completed" }],
+    })
+    assert.equal(partialDepositSummary.creditedDepositAmount, 15000)
+    assert.equal(partialDepositSummary.outstandingBalance, 15000)
+    assert.equal(partialDepositSummary.hasCreditedDeposit, true)
+    assert.equal(partialDepositSummary.isFullySettled, false)
+
+    // Caso 2: Pagos vinculados por eventId y bookingRequestId se fusionan sin duplicarse
+    const sanitized = sanitizeBookingForPublicView({
+      id: "bk-1",
+      shortId: "VND-TEST",
+      payments: [{ id: "pay-1", amount: 15000, status: "completed" }],
+      event: {
+        id: "ev-1",
+        status: "agendado",
+        payments: [
+          { id: "pay-1", amount: 15000, status: "completed" },
+          { id: "pay-2", amount: 5000, status: "completed" },
+        ],
+      },
+    })
+    const mergedSummary = computeClientPaymentSummary({
+      totalAmount: 30000,
+      scheduledDeposit: 15000,
+      bookingStatus: "agendado",
+      eventStatus: sanitized?.event?.status,
+      paymentStatus: "paid",
+      payments: sanitized?.payments,
+    })
+    assert.equal(mergedSummary.creditedDepositAmount, 20000)
+    assert.equal(mergedSummary.outstandingBalance, 10000)
+    assert.equal(mergedSummary.isFullySettled, false)
+
+    // Caso 3: Evento liquidado y marcado completado
+    const settledSummary = computeClientPaymentSummary({
+      totalAmount: 30000,
+      scheduledDeposit: 15000,
+      bookingStatus: "completado",
+      eventStatus: "completado",
+      paymentStatus: "paid",
+      payments: [{ id: "pay-1", amount: 30000, status: "completed" }],
+    })
+    assert.equal(settledSummary.creditedDepositAmount, 30000)
+    assert.equal(settledSummary.outstandingBalance, 0)
+    assert.equal(settledSummary.isFullySettled, true)
+
+    // Caso 4: Sin pago acreditado aún (cotizado / solo firmado sin depósito)
+    const unpaidSummary = computeClientPaymentSummary({
+      totalAmount: 30000,
+      scheduledDeposit: 15000,
+      bookingStatus: "agendado",
+      paymentStatus: "pending",
+      payments: [],
+    })
+    assert.equal(unpaidSummary.creditedDepositAmount, 0)
+    assert.equal(unpaidSummary.outstandingBalance, 30000)
+    assert.equal(unpaidSummary.hasCreditedDeposit, false)
+    assert.equal(unpaidSummary.isFullySettled, false)
+  })
 })

@@ -30,7 +30,7 @@ import {
 } from "@/components/quote/OfficialRepertoireDialogs"
 import { NON_VERSATILE_EXCLUSIONS, OFFICIAL_GENRES } from "@/lib/repertoire"
 import { reportDepositAction } from "@/actions/ventas"
-import { computeEventFinancials } from "@/lib/pricing"
+import { computeClientPaymentSummary, computeEventFinancials } from "@/lib/pricing"
 import { formatDateMX } from "@/lib/utils"
 import { trackGoogleEvent } from "@/components/public/GoogleAnalytics"
 import { toast } from "sonner"
@@ -310,17 +310,18 @@ export function PremiumClientQuoteView({
   const depositPercent = totalAmount > 0 ? Math.round((depositAmount / totalAmount) * 100) : 50
   const remainingPercent = Math.max(0, 100 - depositPercent)
 
-  const completedPayments = (booking.payments || [])
-    .filter((p: any) => p.status === "completed" || p.status === "paid")
-    .reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0)
-
-  const outstandingBalance = isPaid
-    ? 0
-    : completedPayments > 0
-    ? Math.max(0, totalAmount - completedPayments)
-    : isPartialPaid
-    ? scheduledBalance
-    : totalAmount
+  const paymentSummary = computeClientPaymentSummary({
+    totalAmount,
+    scheduledDeposit: depositAmount,
+    bookingStatus: booking.status,
+    eventStatus: booking.event?.status,
+    paymentStatus: booking.paymentStatus,
+    payments: booking.payments,
+  })
+  const outstandingBalance = paymentSummary.outstandingBalance
+  const hasCreditedDeposit = paymentSummary.hasCreditedDeposit
+  const creditedDepositAmount = paymentSummary.creditedDepositAmount
+  const isFullySettled = paymentSummary.isFullySettled
 
   const visibleLineItems = lineItems.filter((item) => Number(item.lineTotal || 0) > 0)
 
@@ -862,6 +863,27 @@ export function PremiumClientQuoteView({
                         <span className="font-sans text-xs font-bold text-slate-500">MXN</span>
                       </span>
                     </div>
+
+                    {hasCreditedDeposit && (
+                      <div className="pt-2.5 border-t border-slate-200/80 space-y-2">
+                        <div className="flex items-baseline justify-between gap-3 text-emerald-700">
+                          <span className="font-bold">
+                            {isFullySettled ? "Total acreditado" : "Anticipo acreditado"}
+                          </span>
+                          <span className="font-mono font-bold tabular-nums shrink-0">
+                            -{formatMXN(creditedDepositAmount)}{" "}
+                            <span className="font-sans text-[11px] font-semibold">MXN</span>
+                          </span>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-3 text-slate-950">
+                          <span className="font-black">Saldo restante</span>
+                          <span className="font-mono font-black text-base tabular-nums shrink-0">
+                            {formatMXN(outstandingBalance)}{" "}
+                            <span className="font-sans text-xs font-bold text-slate-500">MXN</span>
+                          </span>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               </section>
@@ -885,30 +907,63 @@ export function PremiumClientQuoteView({
           {/* COLUMNA LATERAL STICKY EN ESCRITORIO: ESQUEMA 50/50 + ACCIÓN   */}
           {/* ============================================================== */}
           <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-5 min-w-0">
-            {/* Esquema Oficial 50% / 50% */}
+            {/* Esquema Oficial 50% / 50% / Estado de Pagos Acreditados */}
             <section className="rounded-3xl bg-white border border-slate-200/90 shadow-lg shadow-slate-200/40 p-5 sm:p-6 space-y-3.5 min-w-0">
-              <span className="text-[11px] font-black uppercase tracking-[0.16em] text-red-600 block">
-                Esquema de Pago ({depositPercent}% / {remainingPercent}%)
-              </span>
-
-              <div className="rounded-2xl bg-gradient-to-br from-red-50/90 via-amber-50/40 to-white border border-red-200/80 p-4 space-y-3 min-w-0">
-                <div className="flex items-baseline justify-between gap-2 min-w-0">
-                  <span className="text-xs font-semibold text-slate-800 break-words">
-                    Anticipo para Apartar ({depositPercent}%)
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-black uppercase tracking-[0.16em] text-red-600 block">
+                  {hasCreditedDeposit
+                    ? "Estado de Pago"
+                    : `Esquema de Pago (${depositPercent}% / ${remainingPercent}%)`}
+                </span>
+                {hasCreditedDeposit && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-wider shrink-0">
+                    <CheckCircle2 className="w-3 h-3" />
+                    {isFullySettled ? "Liquidado" : "Anticipo Acreditado"}
                   </span>
-                  <span className="font-mono text-lg font-black text-red-700 shrink-0 tabular-nums">
-                    {formatMXN(depositAmount)}
-                  </span>
-                </div>
-                <div className="pt-2.5 border-t border-red-200/60 flex items-baseline justify-between gap-2 min-w-0">
-                  <span className="text-xs font-semibold text-slate-700 break-words">
-                    Restante Día del Evento ({remainingPercent}%)
-                  </span>
-                  <span className="font-mono text-base font-bold text-slate-900 shrink-0 tabular-nums">
-                    {formatMXN(scheduledBalance)}
-                  </span>
-                </div>
+                )}
               </div>
+
+              {hasCreditedDeposit ? (
+                <div className="rounded-2xl bg-gradient-to-br from-emerald-50/90 via-slate-50/60 to-white border border-emerald-200/80 p-4 space-y-3 min-w-0">
+                  <div className="flex items-baseline justify-between gap-2 min-w-0">
+                    <span className="text-xs font-bold text-emerald-950 break-words">
+                      {isFullySettled ? "Total acreditado" : "Anticipo acreditado"}
+                    </span>
+                    <span className="font-mono text-lg font-black text-emerald-700 shrink-0 tabular-nums">
+                      {formatMXN(creditedDepositAmount)}{" "}
+                      <span className="font-sans text-[11px] font-bold text-emerald-700/80">MXN</span>
+                    </span>
+                  </div>
+                  <div className="pt-2.5 border-t border-emerald-200/60 flex items-baseline justify-between gap-2 min-w-0">
+                    <span className="text-xs font-semibold text-slate-700 break-words">
+                      {isFullySettled ? "Saldo restante" : "Restante por liquidar"}
+                    </span>
+                    <span className="font-mono text-base font-bold text-slate-900 shrink-0 tabular-nums">
+                      {formatMXN(outstandingBalance)}{" "}
+                      <span className="font-sans text-[11px] font-semibold text-slate-500">MXN</span>
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-2xl bg-gradient-to-br from-red-50/90 via-amber-50/40 to-white border border-red-200/80 p-4 space-y-3 min-w-0">
+                  <div className="flex items-baseline justify-between gap-2 min-w-0">
+                    <span className="text-xs font-semibold text-slate-800 break-words">
+                      Anticipo para Apartar ({depositPercent}%)
+                    </span>
+                    <span className="font-mono text-lg font-black text-red-700 shrink-0 tabular-nums">
+                      {formatMXN(depositAmount)}
+                    </span>
+                  </div>
+                  <div className="pt-2.5 border-t border-red-200/60 flex items-baseline justify-between gap-2 min-w-0">
+                    <span className="text-xs font-semibold text-slate-700 break-words">
+                      Restante Día del Evento ({remainingPercent}%)
+                    </span>
+                    <span className="font-mono text-base font-bold text-slate-900 shrink-0 tabular-nums">
+                      {formatMXN(scheduledBalance)}
+                    </span>
+                  </div>
+                </div>
+              )}
             </section>
 
             {/* BLOQUE 4: UN SOLO PASO SIGUIENTE */}
@@ -971,16 +1026,22 @@ export function PremiumClientQuoteView({
                         Tu fecha está apartada
                       </h2>
                       <p className="text-xs text-emerald-900/90 mt-0.5 break-words leading-relaxed">
-                        {isPaid
-                          ? "Tu evento está liquidado y confirmado en nuestra agenda."
+                        {isFullySettled
+                          ? `Tu evento está liquidado (${formatMXN(creditedDepositAmount)} MXN acreditados) y confirmado en nuestra agenda.`
+                          : hasCreditedDeposit
+                          ? `Anticipo acreditado: ${formatMXN(creditedDepositAmount)} MXN${
+                              isSigned
+                                ? ` • Contrato formalizado${signedAt ? ` el ${formatDateMX(signedAt, "d 'de' MMMM")}` : ""}`
+                                : " • Fecha reservada en nuestra agenda"
+                            }.`
                           : isSigned
                           ? `Contrato formalizado digitalmente${signedAt ? ` el ${formatDateMX(signedAt, "d 'de' MMMM")}` : ""}.`
-                          : "Anticipo acreditado y fecha reservada en nuestra agenda."}
+                          : "Fecha reservada en nuestra agenda."}
                       </p>
                     </div>
                   </div>
 
-                  {isReview && !isPaid && (
+                  {isReview && !isFullySettled && (
                     <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-950 leading-relaxed break-words">
                       <strong className="font-bold">Comprobante en validación:</strong>{" "}
                       <span className="font-mono">{booking.paymentRef}</span>.
@@ -1037,7 +1098,7 @@ export function PremiumClientQuoteView({
                         copiedField={copiedField}
                         onCopy={handleCopy}
                       />
-                      {!isPaid && !isReview && (
+                      {!isFullySettled && !isReview && (
                         <button
                           type="button"
                           onClick={() => setIsModalOpen(true)}
@@ -1098,10 +1159,17 @@ export function PremiumClientQuoteView({
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0 bg-white">
           <div className="min-w-0">
             <h2 id="booking-modal-title" className="text-base sm:text-lg font-black text-slate-950 truncate">
-              {isSigned ? "Reportar Anticipo SPEI" : "Apartar Fecha y Firmar Contrato"}
+              {isSigned
+                ? hasCreditedDeposit
+                  ? "Reportar Pago SPEI"
+                  : "Reportar Anticipo SPEI"
+                : "Apartar Fecha y Firmar Contrato"}
             </h2>
             <p className="text-xs text-slate-500 font-medium">
-              Folio <span className="font-mono font-bold text-red-600">{folio}</span> • Anticipo {formatMXN(depositAmount)} MXN
+              Folio <span className="font-mono font-bold text-red-600">{folio}</span> •{" "}
+              {hasCreditedDeposit
+                ? `Saldo pendiente ${formatMXN(outstandingBalance)} MXN`
+                : `Anticipo ${formatMXN(depositAmount)} MXN`}
             </p>
           </div>
           <button
@@ -1150,14 +1218,16 @@ export function PremiumClientQuoteView({
               />
             ) : null}
 
-            {!isPaid && (
+            {!isFullySettled && (
               <div className="pt-4 border-t border-slate-100 space-y-3.5 min-w-0">
                 <div className="space-y-0.5">
                   <span className="text-xs font-black uppercase tracking-wider text-slate-900 block">
                     Datos Bancarios SPEI
                   </span>
                   <p className="text-xs text-slate-500">
-                    Transfiere tu anticipo de {formatMXN(depositAmount)} MXN y reporta tu referencia.
+                    {hasCreditedDeposit
+                      ? `Ya cuentas con ${formatMXN(creditedDepositAmount)} MXN acreditados. Transfiere el saldo restante de ${formatMXN(outstandingBalance)} MXN y reporta tu referencia.`
+                      : `Transfiere tu anticipo de ${formatMXN(depositAmount)} MXN y reporta tu referencia.`}
                   </p>
                 </div>
 
@@ -1192,6 +1262,8 @@ export function PremiumClientQuoteView({
                       >
                         {isSubmittingDeposit ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : hasCreditedDeposit ? (
+                          "Reportar Pago"
                         ) : (
                           "Reportar Anticipo"
                         )}
