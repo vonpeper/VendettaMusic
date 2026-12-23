@@ -120,6 +120,29 @@ export async function notifyMusicians(eventId: string, gigDetails: any, db: any,
 
   const baseUrl = getAppUrl()
 
+  // Compactar o geocodificar el pin de Google Maps a su versión corta oficial antes de enviar WhatsApps
+  let resolvedCompactMapsLink: string | undefined
+  try {
+    const { resolveCompactGoogleMapsPin } = await import("../viaticos/googleMaps")
+    const rawMapCandidate =
+      gigDetails?.mapsLink ||
+      event?.location?.mapsLink ||
+      event?.mapsLink ||
+      event?.bookingRequest?.mapsLink ||
+      null
+    const addrCandidate = [
+      gigDetails?.address || gigDetails?.locationAddress || event?.location?.address || event?.bookingRequest?.address,
+      event?.location?.city || event?.bookingRequest?.city,
+      event?.location?.state || event?.bookingRequest?.state,
+    ]
+      .filter(Boolean)
+      .join(", ")
+    const compact = await resolveCompactGoogleMapsPin(rawMapCandidate, addrCandidate)
+    if (compact) resolvedCompactMapsLink = compact
+  } catch (mapErr) {
+    console.warn("⚠️ No se pudo compactar mapa con Google:", mapErr)
+  }
+
   // Pre-calcular fecha con día de semana en CDMX ("Jueves 17 de diciembre")
   const rawEventDate = event?.date || gigDetails?.date
   const eventDate = event?.date
@@ -228,7 +251,7 @@ export async function notifyMusicians(eventId: string, gigDetails: any, db: any,
       confirmLink,
       baseUrl,
       formattedDate: eventDate,
-      gigDetails,
+      gigDetails: resolvedCompactMapsLink ? { ...gigDetails, mapsLink: resolvedCompactMapsLink } : gigDetails,
       event,
       booking: event?.bookingRequest || null,
       songsById,

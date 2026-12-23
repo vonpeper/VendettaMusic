@@ -1,6 +1,6 @@
 import { addMinutesToTime, normalizeTimeTo24h } from "../inquiry-parser"
-import { getValidMapsLink, resolveVenueLocationFields } from "../locations-shared"
-import { buildShortMapsLink, formatWhatsappMapsSection } from "../short-links"
+import { toShortGoogleMapsUrl, resolveVenueLocationFields } from "../locations-shared"
+import { formatWhatsappMapsSection } from "../short-links"
 import { formatMusicPreferencesSummary, parseStoredMusicPreferences } from "../repertoire"
 
 export const EVENT_TYPE_PRESETS = [
@@ -283,12 +283,11 @@ export function resolveMusicianGigTemplateData(input: ResolveMusicianGigInput): 
     event?.mapsLink ||
     booking?.mapsLink ||
     null
-  const validMaps = getValidMapsLink(
-    rawMaps,
+  const fallbackMapAddress =
     resolvedLoc.locationAddress !== "Dirección no especificada"
-      ? `${resolvedLoc.locationAddress}${city ? `, ${city}` : ""}`
-      : city
-  )
+      ? `${resolvedLoc.locationAddress}${city && !resolvedLoc.locationAddress.toLowerCase().includes(city.toLowerCase()) ? `, ${city}` : ""}`
+      : ""
+  const shortGoogleMapsUrl = toShortGoogleMapsUrl(rawMaps, fallbackMapAddress)
 
   const ceremony = formatCeremonyLabel(
     gigDetails?.ceremonyType ||
@@ -312,12 +311,7 @@ export function resolveMusicianGigTemplateData(input: ResolveMusicianGigInput): 
     booking?.musicianNotes
   )
 
-  const shortMapsLink = validMaps
-    ? buildShortMapsLink(input.baseUrl || "https://vendetta.mx", {
-        shortId: booking?.shortId,
-        eventId: event?.id,
-      })
-    : ""
+  const shortMapsLink = shortGoogleMapsUrl
   const mapsSection = formatWhatsappMapsSection(shortMapsLink)
 
   const clientProvidesAudio = Boolean(
@@ -349,7 +343,7 @@ export function resolveMusicianGigTemplateData(input: ResolveMusicianGigInput): 
     ceremony: ceremony || "Por confirmar",
     location: resolvedLoc.locationName || "Por confirmar",
     address: resolvedLoc.locationAddress || "Por confirmar",
-    mapsLink: validMaps || "Por confirmar",
+    mapsLink: shortGoogleMapsUrl || "Por confirmar",
     shortMapsLink,
     mapsSection,
     audioMode,

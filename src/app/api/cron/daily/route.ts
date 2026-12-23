@@ -267,8 +267,19 @@ async function handleCron(request: Request) {
 
       const baseUrl = getAppUrl()
       const { resolveMusicianGigTemplateData, formatEventWeekdayDateMX } = await import("@/lib/notifications/musician-gig-payload")
+      const { resolveCompactGoogleMapsPin } = await import("@/lib/viaticos/googleMaps")
 
       for (const event of eventsIn3Days) {
+        const rawMap = event.location?.mapsLink || event.mapsLink || event.bookingRequest?.mapsLink || null
+        const addrMap = [
+          event.location?.address || event.bookingRequest?.address,
+          event.location?.city || event.bookingRequest?.city,
+          event.location?.state || event.bookingRequest?.state,
+        ]
+          .filter(Boolean)
+          .join(", ")
+        const compactMapPin = await resolveCompactGoogleMapsPin(rawMap, addrMap).catch(() => "")
+
         for (const em of event.musicians) {
           const musician = em.musician
           if (musician.status !== "active" || !musician.whatsapp) continue
@@ -281,6 +292,7 @@ async function handleCron(request: Request) {
               confirmLink,
               baseUrl,
               formattedDate: dateStr,
+              gigDetails: compactMapPin ? { mapsLink: compactMapPin } : undefined,
               event,
               booking: event.bookingRequest || null,
             })

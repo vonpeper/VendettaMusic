@@ -173,18 +173,43 @@ export async function dispatchNotification({
       }
     })
     if (event) {
+      let compactPin: string | undefined
+      if (type.startsWith("MUSICIAN_")) {
+        try {
+          const { resolveCompactGoogleMapsPin } = await import("../viaticos/googleMaps")
+          const rawCandidate =
+            payload.mapsLink || event.location?.mapsLink || event.mapsLink || event.bookingRequest?.mapsLink || null
+          const addrCandidate = [
+            payload.address || event.location?.address || event.bookingRequest?.address,
+            event.location?.city || event.bookingRequest?.city,
+            event.location?.state || event.bookingRequest?.state,
+          ]
+            .filter(Boolean)
+            .join(", ")
+          const pin = await resolveCompactGoogleMapsPin(rawCandidate, addrCandidate)
+          if (pin) compactPin = pin
+        } catch {
+          // fallback síncrono en resolveMusicianGigTemplateData
+        }
+      }
+
       const gigData = resolveMusicianGigTemplateData({
         formattedDate: formatDateMX(event.date, "d 'de' MMMM"),
         baseUrl,
         event,
         booking: event.bookingRequest || null,
-        gigDetails: payload,
+        gigDetails: compactPin ? { ...payload, mapsLink: compactPin } : payload,
       })
+      const isMusicianMsg = type.startsWith("MUSICIAN_")
       payload = {
         ...gigData,
         ...payload,
-        folio: event.bookingRequest?.shortId || event.quoteId?.slice(0, 8).toUpperCase() || "S/F",
-        shortId: event.bookingRequest?.shortId || event.quoteId?.slice(0, 8).toUpperCase() || "S/F",
+        ...(isMusicianMsg
+          ? {}
+          : {
+              folio: event.bookingRequest?.shortId || event.quoteId?.slice(0, 8).toUpperCase() || "S/F",
+              shortId: event.bookingRequest?.shortId || event.quoteId?.slice(0, 8).toUpperCase() || "S/F",
+            }),
         fullDate: formatDateMX(event.date, "EEEE, d 'de' MMMM"),
       }
     }

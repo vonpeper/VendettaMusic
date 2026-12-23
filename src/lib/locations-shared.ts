@@ -1,3 +1,5 @@
+import { extractCoordinatesFromUrl } from "./viaticos/maps-status"
+
 export function normalizeGeoToken(value?: string | null): string {
   if (!value) return ""
   return value
@@ -41,6 +43,95 @@ export function getValidMapsLink(mapsLink?: string | null, address?: string | nu
   if (!isInvalidAddr && cleanAddr.length > 3) {
     return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cleanAddr)}`
   }
+  return ""
+}
+
+const INVALID_ADDRESS_TOKENS = [
+  "no especificada",
+  "pendiente",
+  "por confirmar",
+  "por definir",
+  "por proporcionar",
+  "por porporcionar",
+]
+
+function isUsableTextAddress(address?: string | null): string {
+  const clean = (address || "").trim()
+  if (!clean || clean.length <= 3) return ""
+  const lower = clean.toLowerCase()
+  if (lower === "null" || lower === "undefined" || lower.startsWith("http://") || lower.startsWith("https://")) {
+    return ""
+  }
+  if (INVALID_ADDRESS_TOKENS.some((tok) => lower.includes(tok))) {
+    return ""
+  }
+  return clean
+}
+
+/**
+ * Compacta cualquier enlace o dirección a una URL corta oficial de Google Maps,
+ * sin usar redirecciones de vendetta.mx ni exponer folios de reserva:
+ * - Preserva enlaces cortos nativos de Google (`maps.app.goo.gl`, `goo.gl/maps`, `g.co/maps`)
+ * - Convierte URLs largas de Google Maps con coordenadas en `https://maps.google.com/?q=lat,lng`
+ * - Convierte direcciones válidas sin pin en `https://maps.google.com/?q=<dirección>`
+ */
+export function toShortGoogleMapsUrl(
+  mapsLink?: string | null,
+  address?: string | null,
+  coords?: { lat?: number | null; lng?: number | null } | null
+): string {
+  const cleanLink = (mapsLink || "").trim()
+  const cleanAddr = isUsableTextAddress(address)
+
+  if (
+    cleanLink &&
+    (cleanLink.startsWith("http://") || cleanLink.startsWith("https://")) &&
+    !cleanLink.toLowerCase().includes("vendetta.mx")
+  ) {
+    try {
+      const parsed = new URL(cleanLink)
+      const host = parsed.hostname.toLowerCase()
+      const pathname = parsed.pathname.toLowerCase()
+
+      if (host === "maps.app.goo.gl") {
+        // Limpiar únicamente el parámetro de hoja de compartir (g_st) manteniendo el enlace oficial de Google intacto
+        parsed.searchParams.delete("g_st")
+        const qs = parsed.searchParams.toString()
+        return `${parsed.origin}${parsed.pathname}${qs ? `?${qs}` : ""}`
+      }
+      if ((host === "goo.gl" || host === "g.co") && pathname.startsWith("/maps")) {
+        return parsed.toString()
+      }
+
+      const inlineCoords = extractCoordinatesFromUrl(cleanLink)
+      if (inlineCoords) {
+        return `https://maps.google.com/?q=${inlineCoords.lat},${inlineCoords.lng}`
+      }
+
+      if (cleanAddr) {
+        return `https://maps.google.com/?q=${encodeURIComponent(cleanAddr)}`
+      }
+      return parsed.toString()
+    } catch {
+      // Fallback si la URL tenía formato irregular
+    }
+  }
+
+  if (
+    coords &&
+    typeof coords.lat === "number" &&
+    typeof coords.lng === "number" &&
+    Number.isFinite(coords.lat) &&
+    Number.isFinite(coords.lng) &&
+    !(coords.lat === 0 && coords.lng === 0)
+  ) {
+    return `https://maps.google.com/?q=${coords.lat},${coords.lng}`
+  }
+
+  if (cleanAddr) {
+    return `https://maps.google.com/?q=${encodeURIComponent(cleanAddr)}`
+  }
+
   return ""
 }
 

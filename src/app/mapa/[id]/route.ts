@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import { getValidMapsLink } from "@/lib/locations-shared"
+import { toShortGoogleMapsUrl } from "@/lib/locations-shared"
 
 export const dynamic = "force-dynamic"
 
@@ -10,23 +10,22 @@ export async function GET(
 ) {
   const { id } = await params
   const raw = decodeURIComponent(id || "").trim()
-  const upper = raw.toUpperCase()
-  const lower = raw.toLowerCase()
+  const cleanPrefix = raw.replace(/[^a-zA-Z0-9-]/g, "")
+  const lower = cleanPrefix.toLowerCase()
+  const upper = cleanPrefix.toUpperCase()
 
-  if (!raw) {
+  // Privacidad: nunca resolver ni exponer reservas mediante folio de cliente (VND-*)
+  if (!cleanPrefix || upper.startsWith("VND-") || lower.length < 6) {
     return NextResponse.redirect("https://vendetta.mx", 307)
   }
-
-  const normalizedShortId = upper.startsWith("VND-") ? upper : `VND-${upper.replace(/^-+/, "")}`
 
   const event = await db.event
     .findFirst({
       where: {
         OR: [
-          { id: raw },
+          { id: cleanPrefix },
           { id: { startsWith: lower } },
-          { bookingRequest: { shortId: upper } },
-          { bookingRequest: { shortId: normalizedShortId } },
+          { id: { startsWith: upper } },
         ],
       },
       include: {
@@ -36,42 +35,22 @@ export async function GET(
     })
     .catch(() => null)
 
-  let mapsUrl = ""
-  if (event) {
-    const fallbackAddress = [
-      event.location?.address || event.bookingRequest?.address,
-      event.location?.city || event.bookingRequest?.city,
-      event.location?.state || event.bookingRequest?.state,
-    ]
-      .filter(Boolean)
-      .join(", ")
-
-    mapsUrl = getValidMapsLink(
-      event.location?.mapsLink || event.mapsLink || event.bookingRequest?.mapsLink,
-      fallbackAddress
-    )
-  } else {
-    const booking = await db.bookingRequest
-      .findFirst({
-        where: {
-          OR: [{ shortId: upper }, { shortId: normalizedShortId }, { id: raw }],
-        },
-        select: {
-          mapsLink: true,
-          address: true,
-          city: true,
-          state: true,
-        },
-      })
-      .catch(() => null)
-
-    if (booking) {
-      mapsUrl = getValidMapsLink(
-        booking.mapsLink,
-        [booking.address, booking.city, booking.state].filter(Boolean).join(", ")
-      )
-    }
+  if (!event) {
+    return NextResponse.redirect("https://vendetta.mx", 307)
   }
+
+  const fallbackAddress = [
+    event.location?.address || event.bookingRequest?.address,
+    event.location?.city || event.bookingRequest?.city,
+    event.location?.state || event.bookingRequest?.state,
+  ]
+    .filter(Boolean)
+    .join(", ")
+
+  const mapsUrl = toShortGoogleMapsUrl(
+    event.location?.mapsLink || event.mapsLink || event.bookingRequest?.mapsLink,
+    fallbackAddress
+  )
 
   if (!mapsUrl || !mapsUrl.startsWith("http")) {
     return NextResponse.redirect("https://vendetta.mx", 307)

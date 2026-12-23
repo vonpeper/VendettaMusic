@@ -2,6 +2,7 @@
 import { VEHICLE_PROFILES } from "@/lib/vehicles";
 import { db } from "@/lib/db";
 import { roundTo100, roundTo500, isLocalCity } from "@/lib/viaticos";
+import { toShortGoogleMapsUrl } from "@/lib/locations-shared";
 export {
   getMapsStatus,
   getPinRequestWhatsAppUrl,
@@ -295,8 +296,8 @@ export function extractCoordinatesFromUrl(url: string): { lat: number; lng: numb
     if (isValid(lat, lng)) return { lat, lng };
   }
 
-  // Pattern 4: /maps/search/lat,lng or /maps/dir//lat,lng
-  const pathMatch = url.match(/\/maps\/(?:search|dir)\/+(-?\d+\.\d+),(-?\d+\.\d+)/);
+  // Pattern 4: /maps/search/lat,lng, /maps/dir//lat,lng or /maps/place/lat,lng
+  const pathMatch = url.match(/\/maps\/(?:search|dir|place)\/+(-?\d+\.\d+),(-?\d+\.\d+)/);
   if (pathMatch) {
     const lat = parseFloat(pathMatch[1]);
     const lng = parseFloat(pathMatch[2]);
@@ -713,4 +714,64 @@ export async function evaluateMapsCoordinatesZone(
     distanceKm: drivingDist,
     isOutsideZone: drivingDist > localRadiusKm,
   };
+}
+
+/**
+ * Resuelve y compacta de forma asíncrona cualquier ubicación a un enlace corto
+ * oficial de Google Maps (`maps.app.goo.gl/...` o `https://maps.google.com/?q=lat,lng`)
+ * utilizando Geocoding API cuando no existen coordenadas inline.
+ */
+export async function resolveCompactGoogleMapsPin(
+  mapsLink?: string | null,
+  fallbackAddress?: string | null
+): Promise<string> {
+  const immediate = toShortGoogleMapsUrl(mapsLink, fallbackAddress);
+  if (immediate) {
+    try {
+      const parsed = new URL(immediate);
+      if (parsed.hostname.toLowerCase() === "maps.app.goo.gl") {
+        return immediate;
+      }
+    } catch {
+      // ignore
+    }
+    if (extractCoordinatesFromUrl(immediate)) {
+      return immediate;
+    }
+  }
+
+  const rawTrimmed = (mapsLink || "").trim();
+  if (rawTrimmed && /^https?:\/\//i.test(rawTrimmed)) {
+    const expanded = await expandGoogleMapsUrl(rawTrimmed);
+    const fromExpanded = toShortGoogleMapsUrl(expanded, fallbackAddress);
+    if (extractCoordinatesFromUrl(fromExpanded)) {
+      return fromExpanded;
+    }
+  }
+
+  const apiKey = getApiKey();
+  const cleanAddr = (fallbackAddress || "").trim();
+  if (apiKey && cleanAddr && cleanAddr.length > 3 && !cleanAddr.toLowerCase().includes("por confirmar")) {
+    try {
+      const geoUrl = new URL("https://maps.googleapis.com/maps/api/geocode/json");
+      geoUrl.searchParams.set("address", cleanAddr);
+      geoUrl.searchParams.set("region", "mx");
+      geoUrl.searchParams.set("key", apiKey);
+      const res = await fetch(geoUrl.toString(), { signal: AbortSignal.timeout(2500) });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          status?: string;
+          results?: Array<{ geometry?: { location?: { lat?: number; lng?: number } } }>;
+        };
+        const loc = data?.results?.[0]?.geometry?.location;
+        if (data?.status === "OK" && typeof loc?.lat === "number" && typeof loc?.lng === "number") {
+          return `https://maps.google.com/?q=${loc.lat},${loc.lng}`;
+        }
+      }
+    } catch {
+      // Fallback silencioso a URL textual de Google
+    }
+  }
+
+  return immediate;
 }

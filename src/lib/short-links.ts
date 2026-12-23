@@ -45,10 +45,7 @@ export function buildShortMapsLink(
   opts: { shortId?: string | null; eventId?: string | null }
 ): string {
   const cleanBase = (baseUrl || "https://vendetta.mx").replace(/\/$/, "")
-  const shortId = (opts.shortId || "").trim().toUpperCase()
-  if (shortId && /^[A-Z0-9-]+$/.test(shortId)) {
-    return `${cleanBase}/mapa/${shortId}`
-  }
+  // Seguridad y privacidad: NUNCA usar shortId (folio de reserva del cliente) en enlaces para músicos
   const eventPrefix = compactUuidPrefix(opts.eventId, 8)
   if (eventPrefix) {
     return `${cleanBase}/mapa/${eventPrefix}`

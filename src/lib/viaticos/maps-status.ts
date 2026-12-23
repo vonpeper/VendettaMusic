@@ -44,8 +44,8 @@ export function extractCoordinatesFromUrl(url: string): { lat: number; lng: numb
     if (isValid(lat, lng)) return { lat, lng }
   }
 
-  // Pattern 4: /maps/search/lat,lng o /maps/dir//lat,lng
-  const pathMatch = url.match(/\/maps\/(?:search|dir)\/+(-?\d+\.\d+),(-?\d+\.\d+)/)
+  // Pattern 4: /maps/search/lat,lng, /maps/dir//lat,lng o /maps/place/lat,lng
+  const pathMatch = url.match(/\/maps\/(?:search|dir|place)\/+(-?\d+\.\d+),(-?\d+\.\d+)/)
   if (pathMatch) {
     const lat = parseFloat(pathMatch[1])
     const lng = parseFloat(pathMatch[2])

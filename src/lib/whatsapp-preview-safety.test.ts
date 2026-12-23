@@ -1,6 +1,6 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { formatCleanWhatsappLocation, stripUrlsFromText } from "./locations-shared"
+import { formatCleanWhatsappLocation, stripUrlsFromText, toShortGoogleMapsUrl } from "./locations-shared"
 import { getTemplateForType, parseTemplate, TEMPLATE_CLIENT_QUOTE } from "./notifications/templates"
 import { buildShortConfirmLink, buildShortMapsLink, parseShortConfirmCode } from "./short-links"
 import { MUSICIAN_GIG_DEFAULT_TEMPLATE, resolveMusicianGigTemplateData } from "./notifications/musician-gig-payload"
@@ -61,7 +61,25 @@ describe("Sanitización de WhatsApp para garantizar OpenGraph oficial de Vendett
     assert.ok(todayTpl.includes("{{confirmLink}}"))
   })
 
-  it("genera enlaces cortos /c/<m8>-<e8> y /mapa/<shortId> sin exponer URLs largas de Google Maps", () => {
+  it("compacta URLs de Google Maps sin exponer folio de reserva y respeta maps.app.goo.gl", () => {
+    assert.equal(
+      toShortGoogleMapsUrl("https://maps.app.goo.gl/UGDz5qLZ9vsZjCag9?g_st=iw"),
+      "https://maps.app.goo.gl/UGDz5qLZ9vsZjCag9"
+    )
+    assert.equal(
+      toShortGoogleMapsUrl(
+        "https://www.google.com/maps/place/Hacienda+La+Puerta/@19.3647272,-99.7056305,17z/data=!3m1!4b1!8m2!3d19.3647222!4d-99.7030556"
+      ),
+      "https://maps.google.com/?q=19.3647222,-99.7030556"
+    )
+    assert.equal(
+      toShortGoogleMapsUrl(null, "Salón Bambú, Metepec"),
+      "https://maps.google.com/?q=Sal%C3%B3n%20Bamb%C3%BA%2C%20Metepec"
+    )
+    assert.equal(toShortGoogleMapsUrl(null, "Por confirmar"), "")
+  })
+
+  it("genera enlaces cortos /c/<m8>-<e8> y mapa directo de Google sin exponer el folio VND-XXXX", () => {
     const mId = "dcf73792-2fc3-44e5-b2c1-8176e2a66f4a"
     const eId = "01ffe463-9cc1-4c72-9278-1a452712dc82"
     const confirmLink = buildShortConfirmLink("https://vendetta.mx", mId, eId)
@@ -71,8 +89,10 @@ describe("Sanitización de WhatsApp para garantizar OpenGraph oficial de Vendett
       eventPrefix: "01ffe463",
     })
 
-    const mapLink = buildShortMapsLink("https://vendetta.mx", { shortId: "VND-6BA3", eventId: eId })
-    assert.equal(mapLink, "https://vendetta.mx/mapa/VND-6BA3")
+    // buildShortMapsLink nunca debe usar shortId (VND-6BA3)
+    const fallbackOpaqueLink = buildShortMapsLink("https://vendetta.mx", { shortId: "VND-6BA3", eventId: eId })
+    assert.equal(fallbackOpaqueLink, "https://vendetta.mx/mapa/01ffe463")
+    assert.ok(!fallbackOpaqueLink.includes("VND-6BA3"))
 
     const data = resolveMusicianGigTemplateData({
       musicianName: "Pepe Bautista",
@@ -91,10 +111,25 @@ describe("Sanitización de WhatsApp para garantizar OpenGraph oficial de Vendett
 
     const rendered = parseTemplate(MUSICIAN_GIG_DEFAULT_TEMPLATE, data)
     const urls = rendered.match(/https?:\/\/[^\s]+/gi) || []
+    assert.ok(!rendered.includes("VND-6BA3"), "No debe exponer folio VND-XXXX al músico")
     assert.deepEqual(urls, [
       "https://vendetta.mx/c/dcf73792-01ffe463",
-      "https://vendetta.mx/mapa/VND-6BA3",
+      "https://maps.google.com/?q=19.25,-99.6",
     ])
+
+    // También preserva links nativos maps.app.goo.gl cuando ya están guardados
+    const dataShortGoogle = resolveMusicianGigTemplateData({
+      musicianName: "Pepe Bautista",
+      confirmLink,
+      baseUrl: "https://vendetta.mx",
+      formattedDate: "Jueves 17 de diciembre",
+      event: {
+        id: eId,
+        location: { name: "Salón Bambú", city: "Metepec", mapsLink: "https://maps.app.goo.gl/UGDz5qLZ9vsZjCag9?g_st=iw" },
+      },
+      booking: { shortId: "VND-6BA3", clientName: "Arturo Gutiérrez" },
+    })
+    assert.equal(dataShortGoogle.shortMapsLink, "https://maps.app.goo.gl/UGDz5qLZ9vsZjCag9")
   })
 
   it("permite fetchers de preview (Evolution API / axios / bots) y rutas OpenGraph desde fuera de México", () => {

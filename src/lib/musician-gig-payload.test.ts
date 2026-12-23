@@ -77,7 +77,7 @@ describe("Payload completo de WhatsApp para músicos convocados (musician-gig-pa
     assert.equal(data.ceremony, "💒 Boda")
     assert.equal(data.location, "Salón de eventos Bambu")
     assert.equal(data.address, "Salón de eventos Bambu")
-    assert.ok(data.mapsLink.includes("google.com/maps/search/?api=1&query="))
+    assert.ok(data.mapsLink.startsWith("https://maps.google.com/?q="))
     assert.equal(data.arrivalTime, "20:00")
     assert.equal(data.setupTime, "20:30")
     assert.equal(data.performanceStart, "21:00")
@@ -86,8 +86,13 @@ describe("Payload completo de WhatsApp para músicos convocados (musician-gig-pa
     assert.equal(data.notes, "Ninguna")
 
     const rendered = parseTemplate(MUSICIAN_GIG_DEFAULT_TEMPLATE, data)
-    assert.ok(!rendered.includes("maps.google") && !rendered.includes("google.com/maps"), "No debe incluir enlaces de Google Maps en el WhatsApp")
-    assert.ok(rendered.includes("https://vendetta.mx/confirmar/m1/e1"), "Debe conservar confirmar como única URL")
+    assert.ok(!rendered.includes("VND-6BA3") && !rendered.includes("/mapa/"), "No debe exponer el folio de reserva ni /mapa/ al músico")
+    assert.ok(rendered.includes("https://vendetta.mx/confirmar/m1/e1"), "Debe incluir el link de confirmación")
+    assert.ok(rendered.includes("https://maps.google.com/?q="), "Debe incluir el link corto directo de Google Maps")
+    assert.ok(
+      rendered.indexOf("https://vendetta.mx/confirmar/m1/e1") < rendered.indexOf("https://maps.google.com/?q="),
+      "confirmLink debe aparecer antes del mapa para conservar la tarjeta OpenGraph de Vendetta"
+    )
     assert.ok(rendered.includes("*Cita y Montaje:* 20:00 hrs"))
     assert.ok(rendered.includes("*Soundcheck:* 20:30 hrs"))
     assert.equal(formatEventWeekdayDateMX("2026-12-17T18:00:00.000Z"), "Jueves 17 de diciembre")
