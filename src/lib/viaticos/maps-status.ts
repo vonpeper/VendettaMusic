@@ -87,6 +87,9 @@ export function isValidGoogleMapsUrl(rawUrl?: string | null): boolean {
       return true
     }
     if ((host === "google.com" || host === "www.google.com" || host === "google.com.mx" || host === "www.google.com.mx") && path.includes("/maps")) {
+      if (path.includes("http:") || path.includes("https:")) {
+        return false
+      }
       return true
     }
     return false

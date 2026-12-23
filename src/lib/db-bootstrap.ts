@@ -1,6 +1,8 @@
 import path from "path"
 import { createClient } from "@libsql/client"
+import { sanitizeMapsUrlInput } from "./locations-shared"
 import {
+  ensureSeedHistoryTable,
   hasWhitelistSeedRun,
   OFFICIAL_REPERTOIRE_WHITELIST_ID,
   syncOfficialRepertoireStrictWithClient,
@@ -138,6 +140,48 @@ export async function ensureSqliteSchemaReady(): Promise<void> {
           }
         } catch (songErr) {
           console.warn("[DB Bootstrap] Skipped official Song whitelist sync:", songErr)
+        }
+
+        // Reparación única de URLs de Google Maps concatenadas (ej. google.com/maps/https://maps.app.goo.gl/...search/)
+        try {
+          const mapsRepairId = "repair_corrupted_maps_urls_20261222_v1"
+          await ensureSeedHistoryTable(client)
+          if (!(await hasWhitelistSeedRun(client, mapsRepairId))) {
+            let repairedCount = 0
+            for (const table of ["BookingRequest", "Event", "Location"]) {
+              const cols = existingColumnsByTable.get(table)
+              if (!cols) {
+                const info = await client.execute(`PRAGMA table_info("${table}");`).catch(() => ({ rows: [] }))
+                if (info.rows.length === 0) continue
+              }
+              const res = await client
+                .execute(`SELECT id, mapsLink FROM "${table}" WHERE mapsLink IS NOT NULL AND mapsLink != '';`)
+                .catch(() => ({ rows: [] }))
+              for (const row of res.rows) {
+                const rec = row as Record<string, unknown>
+                const id = String(rec.id ?? "")
+                const rawLink = String(rec.mapsLink ?? "")
+                if (!id || !rawLink) continue
+                const fixed = sanitizeMapsUrlInput(rawLink)
+                if (fixed && fixed !== rawLink) {
+                  await client.execute({
+                    sql: `UPDATE "${table}" SET mapsLink = ? WHERE id = ?;`,
+                    args: [fixed, id],
+                  })
+                  repairedCount++
+                }
+              }
+            }
+            await client.execute({
+              sql: `INSERT OR REPLACE INTO "_VendettaSeedHistory" (id, appliedAt) VALUES (?, ?);`,
+              args: [mapsRepairId, new Date().toISOString()],
+            })
+            if (repairedCount > 0) {
+              console.log(`[DB Bootstrap] Repaired ${repairedCount} corrupted Google Maps URL(s)`)
+            }
+          }
+        } catch (mapsErr) {
+          console.warn("[DB Bootstrap] Skipped mapsLink repair:", mapsErr)
         }
       } catch (err: unknown) {
         const code = (err as { code?: string } | null)?.code

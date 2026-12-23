@@ -22,11 +22,48 @@ export function normalizeStateToken(value?: string | null): string {
 }
 
 /**
+ * Repara enlaces de Google Maps corruptos donde se pegó un URL sobre otro
+ * (ej. "https://www.google.com/maps/https://maps.app.goo.gl/T7wvDwB6TzYhH2jQ7search/?api=1&query=Valle%20de%20Bravo")
+ * o con parámetros de hoja de compartir (`?g_st=iw`).
+ */
+export function sanitizeMapsUrlInput(raw?: string | null): string {
+  const trimmed = (raw || "").trim()
+  if (!trimmed) return ""
+
+  // 1) Si existe un enlace nativo corto de Google Maps (aunque esté incrustado dentro de otro /maps/...), rescatarlo intacto
+  const gooGlMatch = trimmed.match(
+    /https?:\/\/maps\.app\.goo\.gl\/([A-Za-z0-9_-]+?)(?=search\/?\?api=1|https?:\/\/|[/?#\s"'<>]|$)/i
+  )
+  if (gooGlMatch) {
+    return `https://maps.app.goo.gl/${gooGlMatch[1]}`
+  }
+
+  // 2) Si hay múltiples protocolos http(s) concatenados en la misma cadena, tomar el último enlace válido
+  const nestedIdx = trimmed.slice(8).search(/https?:\/\//i)
+  const candidate = nestedIdx >= 0 ? trimmed.slice(8 + nestedIdx) : trimmed
+
+  // Limpiar sufijo "search/?api=1..." accidentalmente pegado al final de una URL corta de Google
+  const cleanedCandidate = candidate.replace(/(goo\.gl\/maps\/[A-Za-z0-9_-]+?)search\/?\?api=1.*$/i, "$1")
+
+  try {
+    const parsed = new URL(cleanedCandidate)
+    if (parsed.hostname.toLowerCase() === "maps.app.goo.gl") {
+      parsed.searchParams.delete("g_st")
+      const qs = parsed.searchParams.toString()
+      return `${parsed.origin}${parsed.pathname}${qs ? `?${qs}` : ""}`
+    }
+    return parsed.toString()
+  } catch {
+    return cleanedCandidate
+  }
+}
+
+/**
  * Valida un link de Google Maps. Si es vacío o no es una URL válida,
  * genera automáticamente un enlace de búsqueda en Google Maps basado en la dirección.
  */
 export function getValidMapsLink(mapsLink?: string | null, address?: string | null): string {
-  const cleanLink = mapsLink?.trim()
+  const cleanLink = sanitizeMapsUrlInput(mapsLink)
   if (cleanLink && (cleanLink.startsWith("http://") || cleanLink.startsWith("https://")) && !cleanLink.includes("vendetta.mx")) {
     return cleanLink
   }
@@ -80,7 +117,7 @@ export function toShortGoogleMapsUrl(
   address?: string | null,
   coords?: { lat?: number | null; lng?: number | null } | null
 ): string {
-  const cleanLink = (mapsLink || "").trim()
+  const cleanLink = sanitizeMapsUrlInput(mapsLink)
   const cleanAddr = isUsableTextAddress(address)
 
   if (

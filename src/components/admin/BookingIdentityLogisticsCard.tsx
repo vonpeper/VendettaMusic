@@ -38,6 +38,7 @@ import {
 } from "@/actions/ventas"
 import { MapsStatusBadge } from "./MapsStatusBadge"
 import { getMapsStatus, getPinRequestWhatsAppUrl } from "@/lib/viaticos/maps-status"
+import { sanitizeMapsUrlInput, toShortGoogleMapsUrl } from "@/lib/locations-shared"
 import {
   DRESS_CODE_LABELS_MAP,
   EVENT_TYPE_PRESETS,
@@ -381,14 +382,15 @@ export function BookingIdentityLogisticsCard({
   }
 
   const effectiveMapsUrl = (() => {
-    const ml = form.mapsLink?.trim()
-    if (ml && ml.startsWith("http") && !ml.includes("vendetta.mx")) return ml
-    if (form.address && form.address.startsWith("http")) return form.address
-    if (form.city) {
-      const q = encodeURIComponent(`${form.address && form.address !== form.city ? `${form.address}, ` : ""}${form.city}, ${form.state || "México"}`)
-      return `https://www.google.com/maps/search/?api=1&query=${q}`
-    }
-    return null
+    const resolved = toShortGoogleMapsUrl(
+      form.mapsLink,
+      form.address && form.address.startsWith("http")
+        ? form.address
+        : form.city
+          ? `${form.address && form.address !== form.city ? `${form.address}, ` : ""}${form.city}, ${form.state || "México"}`
+          : form.address
+    )
+    return resolved || null
   })()
 
   const handleSave = (e: React.FormEvent) => {
@@ -419,7 +421,7 @@ export function BookingIdentityLogisticsCard({
         address: form.address.trim() || form.city.trim() || "Por definir",
         city: form.city.trim() || "Toluca",
         state: form.state.trim() || "Estado de México",
-        mapsLink: form.mapsLink.trim() || null,
+        mapsLink: sanitizeMapsUrlInput(form.mapsLink) || null,
         guestCount: form.guestCount ? Number(form.guestCount) : 0,
         venueType: form.venueType.trim() || "privado",
         clientProvidesAudio: form.clientProvidesAudio,

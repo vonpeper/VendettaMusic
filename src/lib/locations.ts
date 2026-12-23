@@ -7,6 +7,8 @@ import {
   normalizeGeoToken,
   normalizeStateToken,
   resolveVenueLocationFields,
+  sanitizeMapsUrlInput,
+  toShortGoogleMapsUrl,
 } from "./locations-shared"
 
 export {
@@ -14,6 +16,8 @@ export {
   isGenericLocationText,
   extractVenueFromInquiryMessage,
   resolveVenueLocationFields,
+  sanitizeMapsUrlInput,
+  toShortGoogleMapsUrl,
 }
 
 /**

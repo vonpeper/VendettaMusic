@@ -68,6 +68,13 @@ describe("Sanitización de WhatsApp para garantizar OpenGraph oficial de Vendett
     )
     assert.equal(
       toShortGoogleMapsUrl(
+        "https://www.google.com/maps/https://maps.app.goo.gl/T7wvDwB6TzYhH2jQ7search/?api=1&query=Valle%20de%20Bravo",
+        "Valle de Bravo"
+      ),
+      "https://maps.app.goo.gl/T7wvDwB6TzYhH2jQ7"
+    )
+    assert.equal(
+      toShortGoogleMapsUrl(
         "https://www.google.com/maps/place/Hacienda+La+Puerta/@19.3647272,-99.7056305,17z/data=!3m1!4b1!8m2!3d19.3647222!4d-99.7030556"
       ),
       "https://maps.google.com/?q=19.3647222,-99.7030556"

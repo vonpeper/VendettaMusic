@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache"
 import { db } from "./db"
 import { computeEventFinancials, calculateEventHours, type EventFinancialLineItemInput } from "./pricing"
 import { normalizeClientEmail, normalizeClientPhone } from "./clients"
-import { findOrCreateLocation, getValidMapsLink, isGenericLocationText, resolveVenueLocationFields } from "./locations"
+import { findOrCreateLocation, getValidMapsLink, isGenericLocationText, resolveVenueLocationFields, sanitizeMapsUrlInput } from "./locations"
 import { deriveOperationalScheduleTimes, sanitizeMusicianNotes } from "./notifications/musician-gig-payload"
 import { extractCoordinatesFromUrl, haversineKm } from "./viaticos/googleMaps"
 import { parseMexicoNoonDate } from "./financial-helpers"
@@ -417,7 +417,10 @@ export async function syncBookingLifecycle(
     const nextAddress = data.venueAddress !== undefined ? (data.venueAddress?.trim() || existing.address) : existing.address
     const nextCity = data.venueCity !== undefined ? (data.venueCity?.trim() || existing.city) : existing.city
     const nextState = data.venueState !== undefined ? (data.venueState?.trim() || existing.state) : existing.state
-    const nextMapsLink = data.mapsLink !== undefined ? (data.mapsLink?.trim() || null) : existing.mapsLink
+    const nextMapsLink =
+      data.mapsLink !== undefined
+        ? (sanitizeMapsUrlInput(data.mapsLink) || null)
+        : (existing.mapsLink ? (sanitizeMapsUrlInput(existing.mapsLink) || existing.mapsLink) : null)
 
     const normLocKey = (v?: string | null) =>
       (v || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")

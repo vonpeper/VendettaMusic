@@ -3,7 +3,7 @@
 import { db } from "@/lib/db"
 import { autoCompleteConcludedEvents } from "@/lib/events-automation"
 import { formatMexicoDateKey } from "@/lib/financial-helpers"
-import { resolveVenueLocationFields } from "@/lib/locations"
+import { resolveVenueLocationFields, toShortGoogleMapsUrl } from "@/lib/locations"
 import { sanitizeMusicianNotes } from "@/lib/notifications/musician-gig-payload"
 
 export interface AgendaEvent {
@@ -102,7 +102,16 @@ export async function getAgendaEventsAction(): Promise<AgendaEvent[]> {
         locationName: resolvedLoc?.locationName || e.location?.name || e.bookingRequest?.address || (e.isPublic ? "Evento Público" : "Lugar Privado"),
         locationAddress: resolvedLoc?.locationAddress || e.location?.address || e.bookingRequest?.address || null,
         city: e.location?.city || e.bookingRequest?.city || e.client?.city || null,
-        mapsLink: e.mapsLink || e.location?.mapsLink || e.bookingRequest?.mapsLink || null,
+        mapsLink:
+          toShortGoogleMapsUrl(
+            e.mapsLink || e.location?.mapsLink || e.bookingRequest?.mapsLink,
+            [
+              resolvedLoc?.locationAddress || e.location?.address || e.bookingRequest?.address,
+              e.location?.city || e.bookingRequest?.city || e.client?.city,
+            ]
+              .filter(Boolean)
+              .join(", ")
+          ) || null,
         ceremonyType: e.ceremonyType || e.bookingRequest?.venueType || "Show",
         packageName: e.package?.name || e.bookingRequest?.packageName || "Show Vendetta",
         dressCode: e.dressCode || e.bookingRequest?.dressCode || null,
