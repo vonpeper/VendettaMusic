@@ -1,7 +1,17 @@
 // src/lib/viaticos/googleMaps.ts
 import { VEHICLE_PROFILES } from "@/lib/vehicles";
 import { db } from "@/lib/db";
-import { roundTo100, roundTo500, isLocalCity } from "@/lib/viaticos";
+import { roundTo100, roundTo500 } from "@/lib/viaticos";
+import {
+  computeDrivingDistanceKm,
+  haversineKm,
+  isLocalCity,
+  LOCAL_COVERAGE_RADIUS_KM,
+  resolveZoneClassification,
+  VENDETTA_ORIGIN_LAT,
+  VENDETTA_ORIGIN_LNG,
+} from "./zone";
+import { extractCoordinatesFromUrl } from "./maps-status";
 import { toShortGoogleMapsUrl } from "@/lib/locations-shared";
 export {
   getMapsStatus,
@@ -11,7 +21,15 @@ export {
   type MapsStatusResult,
 } from "./maps-status";
 
-export { roundTo100, roundTo500 };
+export {
+  computeDrivingDistanceKm,
+  extractCoordinatesFromUrl,
+  haversineKm,
+  LOCAL_COVERAGE_RADIUS_KM,
+  resolveZoneClassification,
+  roundTo100,
+  roundTo500,
+};
 
 // Environment variables are read dynamically to allow tests to set them post-import
 const getApiKey = () => process.env.GOOGLE_MAPS_API_KEY;
@@ -200,14 +218,8 @@ const KNOWN_ROUTES: KnownRoute[] = [
   }
 ];
 
-const LOCAL_KEYWORDS = [
-  "metepec", "toluca", "zinacantepec", "san mateo atenco", "lerma", 
-  "ocoyoacac", "calimaya", "mexicaltzingo", "san antonio la isla", "rayon",
-  "tianguistenco", "chapultepec", "almoloya de juarez", "temoaya", "otzolotepec"
-];
-
-const BASE_ORIGIN_LAT = 19.2554;
-const BASE_ORIGIN_LNG = -99.6053;
+const BASE_ORIGIN_LAT = VENDETTA_ORIGIN_LAT;
+const BASE_ORIGIN_LNG = VENDETTA_ORIGIN_LNG;
 
 const SHORTENER_HOSTS = new Set(["maps.app.goo.gl", "goo.gl", "g.co"]);
 const ALLOWED_REDIRECT_HOSTS = new Set([
@@ -266,47 +278,6 @@ export async function expandGoogleMapsUrl(rawInput: string): Promise<string> {
   return currentUrl;
 }
 
-export function extractCoordinatesFromUrl(url: string): { lat: number; lng: number } | null {
-  if (!url || typeof url !== "string") return null;
-
-  const isValid = (lat: number, lng: number) =>
-    !isNaN(lat) && !isNaN(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
-
-  // Pattern 1: !3dlat!4dlng (coordenada exacta del pin de Google Maps)
-  const dataMatch = url.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
-  if (dataMatch) {
-    const lat = parseFloat(dataMatch[1]);
-    const lng = parseFloat(dataMatch[2]);
-    if (isValid(lat, lng)) return { lat, lng };
-  }
-
-  // Pattern 2: /@lat,lng
-  const atMatch = url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
-  if (atMatch) {
-    const lat = parseFloat(atMatch[1]);
-    const lng = parseFloat(atMatch[2]);
-    if (isValid(lat, lng)) return { lat, lng };
-  }
-
-  // Pattern 3: q=lat,lng or ll=lat,lng or destination=lat,lng
-  const qMatch = url.match(/[?&](?:q|ll|destination|query|center)=(-?\d+\.\d+),(-?\d+\.\d+)/);
-  if (qMatch) {
-    const lat = parseFloat(qMatch[1]);
-    const lng = parseFloat(qMatch[2]);
-    if (isValid(lat, lng)) return { lat, lng };
-  }
-
-  // Pattern 4: /maps/search/lat,lng, /maps/dir//lat,lng or /maps/place/lat,lng
-  const pathMatch = url.match(/\/maps\/(?:search|dir|place)\/+(-?\d+\.\d+),(-?\d+\.\d+)/);
-  if (pathMatch) {
-    const lat = parseFloat(pathMatch[1]);
-    const lng = parseFloat(pathMatch[2]);
-    if (isValid(lat, lng)) return { lat, lng };
-  }
-
-  return null;
-}
-
 export function extractPlaceQueryFromUrl(url: string): string | null {
   if (!url || typeof url !== "string") return null;
   const trimmed = url.trim();
@@ -326,21 +297,6 @@ export function extractPlaceQueryFromUrl(url: string): string | null {
   return null;
 }
 
-export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371; // Radio medio de la Tierra en km
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-            Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-}
-
-/**
- * Estima casetas por corredor metropolitano conocido o por tarifa promedio autopista MX (~$2 MXN/km)
- * cuando Google Maps Routes API v2 no está disponible.
- */
 function findKnownTollByCoordinates(coords: { lat: number; lng: number } | null): number | null {
   if (!coords) return null;
   const { lat, lng } = coords;
@@ -420,7 +376,7 @@ function findKnownRoute(destination: string): KnownRoute | null {
   const norm = decoded.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   
   // Si es zona local del Valle de Toluca, retornar distancia dentro del radio gratuito
-  if (LOCAL_KEYWORDS.some(k => norm.includes(k))) {
+  if (isLocalCity(decoded)) {
     return {
       keywords: [""],
       distanceKm: 12,
@@ -442,7 +398,7 @@ export async function calculateViaticos(
   vehicleKey: string
 ): Promise<ViaticosResult> {
   let apiKey = "";
-  let viaticosLocalRadius = 25.0; // Radio local sin viáticos (25 km Metepec/Toluca por defecto)
+  let viaticosLocalRadius = LOCAL_COVERAGE_RADIUS_KM; // Radio local sin viáticos (25 km Metepec/Toluca por defecto)
   let viaticosVehicleCount = 2;   // Flota Vendetta: 2 vehículos (equipo/staff + músicos)
   try {
     const config = await db.globalConfig.findUnique({ where: { id: "vendetta_config" } });
@@ -483,8 +439,7 @@ export async function calculateViaticos(
   // Detección preliminar de coordenadas GPS en URLs de Google Maps (ya expandida)
   let coords = extractCoordinatesFromUrl(resolvedDestination);
   if (coords) {
-    const straightDist = haversineKm(BASE_ORIGIN_LAT, BASE_ORIGIN_LNG, coords.lat, coords.lng);
-    const drivingDist = Math.round(straightDist * 1.25 * 10) / 10;
+    const drivingDist = computeDrivingDistanceKm(coords.lat, coords.lng);
     
     if (drivingDist <= viaticosLocalRadius) {
       distanceKm = Math.max(5, drivingDist);
@@ -579,8 +534,7 @@ export async function calculateViaticos(
         console.log(`🛣️ OSRM ruta real para coordenadas (${coords.lat}, ${coords.lng}): ${distanceKm} km, ${Math.round(durationSec / 60)} min, caseta est: $${tollCostSingle}`);
       } else {
         // Fallback geométrico offline por coordenadas reales
-        const straightDist = haversineKm(BASE_ORIGIN_LAT, BASE_ORIGIN_LNG, coords.lat, coords.lng);
-        const drivingDist = Math.round(straightDist * 1.25 * 10) / 10;
+        const drivingDist = computeDrivingDistanceKm(coords.lat, coords.lng);
         distanceKm = drivingDist <= viaticosLocalRadius ? Math.max(5, drivingDist) : Math.max(26, drivingDist);
         durationSec = Math.round(distanceKm * 45);
         tollCostSingle = distanceKm <= viaticosLocalRadius
@@ -686,7 +640,7 @@ export async function calculateViaticos(
  */
 export async function evaluateMapsCoordinatesZone(
   mapsUrl: string,
-  localRadiusKm = 25.0
+  localRadiusKm = LOCAL_COVERAGE_RADIUS_KM
 ): Promise<{
   hasCoordinates: boolean;
   resolvedUrl: string;
@@ -705,14 +659,14 @@ export async function evaluateMapsCoordinatesZone(
     return { hasCoordinates: false, resolvedUrl, coords: null, distanceKm: null, isOutsideZone: null };
   }
 
-  const straightDist = haversineKm(BASE_ORIGIN_LAT, BASE_ORIGIN_LNG, coords.lat, coords.lng);
-  const drivingDist = Math.round(straightDist * 1.25 * 10) / 10;
+  const drivingDist = computeDrivingDistanceKm(coords.lat, coords.lng);
+  const zoneEval = resolveZoneClassification({ distanceKm: drivingDist, radiusKm: localRadiusKm });
   return {
     hasCoordinates: true,
     resolvedUrl,
     coords,
     distanceKm: drivingDist,
-    isOutsideZone: drivingDist > localRadiusKm,
+    isOutsideZone: Boolean(zoneEval.isOutsideZone),
   };
 }
 

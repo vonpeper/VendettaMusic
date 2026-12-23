@@ -4,7 +4,7 @@ import { db } from "@/lib/db"
 import { sendWhatsApp } from "@/lib/notifications/whatsapp"
 import { generateUniqueShortId } from "@/lib/folios"
 import { parseTemplate, TEMPLATE_INQUIRY_RECEIPT } from "@/lib/notifications/templates"
-import { calcularViaticos } from "@/lib/viaticos"
+import { calculateViaticos, resolveZoneClassification } from "@/lib/viaticos/googleMaps"
 import {
   findExistingActiveBookingForPhoneAndDate,
   findRecentDraftInquiry,
@@ -153,9 +153,16 @@ function formatFechaEspanol(fechaStr: string): string {
   }
 }
 
+export interface SubmitPublicQuoteDeps {
+  prismaClient?: typeof db
+  skipWhatsapp?: boolean
+}
+
 export async function submitPublicQuoteAction(
-  input: SubmitPublicQuoteInput
+  input: SubmitPublicQuoteInput,
+  deps?: SubmitPublicQuoteDeps
 ): Promise<SubmitPublicQuoteResult> {
+  const prisma = deps?.prismaClient || db
   try {
     // 1. Validaciones
     const nombre = (input.nombre || "").trim()
@@ -236,14 +243,14 @@ export async function submitPublicQuoteAction(
 
     // 1.5. Deduplicación idempotente por teléfono + fecha para evitar folios repetidos por doble envío o recarga
     const existingActiveBooking = await findExistingActiveBookingForPhoneAndDate(
-      db,
+      prisma,
       normalizePhone10(cleanPhone),
       input.fecha
     )
 
     if (existingActiveBooking) {
       if (input.inquiryId && input.inquiryId !== existingActiveBooking.sourceInquiryId) {
-        await db.contactInquiry
+        await prisma.contactInquiry
           .updateMany({
             where: {
               id: input.inquiryId,
@@ -269,7 +276,7 @@ export async function submitPublicQuoteAction(
     }
 
     // 2. Generar Folio Único Oficial VND-XXXX
-    const shortId = await generateUniqueShortId(db)
+    const shortId = await generateUniqueShortId(prisma)
 
     // 3. Crear / actualizar ContactInquiry (reutilizando borrador reciente si aplica)
     const inqMsg = `[Solicitud Cotizador Web] Folio: ${shortId} | Motivo: ${tipoEvento} | Fecha: ${input.fecha} | Horario: ${horario} (${horasShow} Horas Show) | Aforo: ${aforo} pax | Ubicación: ${municipio}, ${estado}${input.lugarEvento?.trim() ? ` (${input.lugarEvento.trim()})` : ""}${input.paquete ? ` | Formato de interés: ${input.paquete}` : ""}${input.notas?.trim() ? ` | Notas: ${input.notas.trim()}` : ""}`
@@ -277,10 +284,10 @@ export async function submitPublicQuoteAction(
 
     let inquiryId =
       input.inquiryId ||
-      (await findRecentDraftInquiry(db, cleanPhone))?.id
+      (await findRecentDraftInquiry(prisma, cleanPhone))?.id
     if (inquiryId) {
       try {
-        const updated = await db.contactInquiry.update({
+        const updated = await prisma.contactInquiry.update({
           where: { id: inquiryId },
           data: {
             name: nombre,
@@ -298,7 +305,7 @@ export async function submitPublicQuoteAction(
     }
 
     if (!inquiryId) {
-      const createdInq = await db.contactInquiry.create({
+      const createdInq = await prisma.contactInquiry.create({
         data: {
           name: nombre,
           phone: cleanPhone,
@@ -312,37 +319,62 @@ export async function submitPublicQuoteAction(
       inquiryId = createdInq.id
     }
 
-    // 4. Resolver viáticos vía Google Maps (usar los calculados para 2 camionetas o fallback)
+    // 4. Resolver logística y zona de cobertura usando el motor canónico único
     let finalViaticosAmount = 0
-    let finalDistanceKm = 0
-    let finalTollCost = 0
-    let finalFuelCost = 0
-    let finalIsOutside = false
-    let finalLabel = "Zona Local Base ($0 viáticos)"
+    let finalDistanceKm: number | null = null
+    let finalTollCost: number | null = null
+    let finalFuelCost: number | null = null
+    let finalRequiresManualQuote = false
+
+    const rawMapsLink =
+      input.mapsLink?.trim() ||
+      (input.lugarEvento?.trim().includes("http") ? input.lugarEvento.trim() : null)
 
     const rawViaticos = input.viaticos as any
     if (rawViaticos && typeof rawViaticos.amount === "number") {
       finalViaticosAmount = rawViaticos.amount
-      finalDistanceKm = rawViaticos.distanceKm || 0
-      finalTollCost = rawViaticos.tollCost || 0
-      finalFuelCost = rawViaticos.fuelCost || 0
-      finalIsOutside = rawViaticos.isOutsideZone ?? (finalViaticosAmount > 0 || finalDistanceKm > 25)
-      finalLabel = finalIsOutside
-        ? (rawViaticos.requiresManualQuote ? "Logística Extendida (>250 km)" : `Foráneo (${finalDistanceKm.toFixed(0)} km - Google Maps)`)
-        : "Zona Local Base ($0 viáticos)"
+      finalDistanceKm = Number(rawViaticos.distanceKm) > 0 ? Number(rawViaticos.distanceKm) : null
+      finalTollCost = Number(rawViaticos.tollCost) > 0 ? Number(rawViaticos.tollCost) : null
+      finalFuelCost = Number(rawViaticos.fuelCost) > 0 ? Number(rawViaticos.fuelCost) : null
+      finalRequiresManualQuote = Boolean(rawViaticos.requiresManualQuote)
     } else {
-      const viaticosRes = calcularViaticos(municipio, estado)
-      finalViaticosAmount = viaticosRes.amount
-      finalIsOutside = viaticosRes.isOutsideZone
-      finalLabel = viaticosRes.label
+      const destinationQuery = rawMapsLink || [municipio, estado].filter(Boolean).join(", ")
+      const viaticosRes = await calculateViaticos(destinationQuery, "escape_2014").catch(() => null)
+      if (viaticosRes && !viaticosRes.routeNotResolved) {
+        finalViaticosAmount = viaticosRes.viaticosAmount || 0
+        finalDistanceKm = viaticosRes.distanceKm > 0 ? viaticosRes.distanceKm : null
+        finalTollCost = viaticosRes.tollCost > 0 ? viaticosRes.tollCost : null
+        finalFuelCost = viaticosRes.fuelCost > 0 ? viaticosRes.fuelCost : null
+        finalRequiresManualQuote = Boolean(viaticosRes.requiresManualQuote)
+      }
     }
+
+    const zoneEval = resolveZoneClassification({
+      city: municipio,
+      state: estado,
+      distanceKm: finalDistanceKm,
+      viaticosAmount: finalViaticosAmount,
+      requiresManualQuote: finalRequiresManualQuote,
+    })
+
+    const finalIsOutside = Boolean(zoneEval.status === "foraneo")
+    const finalLabel =
+      zoneEval.status === "foraneo"
+        ? (finalRequiresManualQuote
+            ? "Logística Extendida (>250 km)"
+            : finalDistanceKm
+              ? `Foráneo (${finalDistanceKm.toFixed(0)} km - Google Maps)`
+              : "Foráneo (Por confirmar ruta)")
+        : zoneEval.status === "local"
+          ? "Zona Local Base ($0 viáticos)"
+          : "Por definir (Pendiente GPS/ruta)"
 
     // 5. Crear BookingRequest en estado pendiente_aprobacion con horarios operativos derivados (-60m / -10m)
     const { arrivalTime: derivedArrival, setupTime: derivedSetup } = deriveOperationalScheduleTimes({
       startTime: horaInicio,
     })
     const pkgLabel = input.paquete ? `Show Vendetta - ${input.paquete}` : "Show Vendetta (Por definir)"
-    const booking = await db.bookingRequest.create({
+    const booking = await prisma.bookingRequest.create({
       data: {
         shortId,
         sourceInquiryId: inquiryId,
@@ -352,6 +384,7 @@ export async function submitPublicQuoteAction(
         packageName: pkgLabel,
         guestCount: aforo,
         venueType: tipoEvento,
+        ceremonyType: tipoEvento,
         requestedDate: eventDate,
         startTime: horaInicio,
         endTime: horaFin,
@@ -362,14 +395,19 @@ export async function submitPublicQuoteAction(
         municipio: municipio,
         state: estado,
         address: stripUrlsFromText(input.lugarEvento) || municipio,
-        mapsLink: input.mapsLink?.trim() || (input.lugarEvento?.trim().includes("http") ? input.lugarEvento.trim() : null),
+        mapsLink: rawMapsLink,
+        isOutsideZone: finalIsOutside,
+        distanceKm: finalDistanceKm,
+        tollCost: finalTollCost,
+        fuelCost: finalFuelCost,
+        requiresManualQuote: finalRequiresManualQuote,
         baseAmount: 0,
         depositAmount: 0,
         viaticosAmount: finalViaticosAmount,
         discountAmount: 0,
         paymentMethod: "transferencia",
         paymentStatus: "pending",
-        adminNote: `🚨 Nueva solicitud de cotización [${shortId}]. Pendiente de aprobación técnica y definición de precio por el administrador.${finalIsOutside ? `\n🚗 Logística: ${finalLabel} con viáticos calculados de $${finalViaticosAmount.toLocaleString("es-MX")} MXN (2 camionetas: casetas $${finalTollCost} + gasolina $${finalFuelCost}).` : "\n✅ Logística: Zona local base ($0 viáticos)."}${input.paquete ? ` Formato solicitado: ${input.paquete}.` : ""}${input.notas?.trim() ? ` Notas: ${input.notas.trim()}` : ""}`,
+        adminNote: `🚨 Nueva solicitud de cotización [${shortId}]. Pendiente de aprobación técnica y definición de precio por el administrador.${zoneEval.status === "foraneo" ? `\n🚗 Logística: ${finalLabel} con viáticos calculados de $${finalViaticosAmount.toLocaleString("es-MX")} MXN (2 camionetas: casetas $${finalTollCost || 0} + gasolina $${finalFuelCost || 0}).` : zoneEval.status === "local" ? "\n✅ Logística: Zona local base ($0 viáticos)." : "\n🟡 Logística: Zona por definir (pendiente GPS/ruta)."}${input.paquete ? ` Formato solicitado: ${input.paquete}.` : ""}${input.notas?.trim() ? ` Notas: ${input.notas.trim()}` : ""}`,
         musicianNotes: input.notas?.trim() || null,
         status: "pendiente_aprobacion",
         source: "cotizador_web",
@@ -378,49 +416,51 @@ export async function submitPublicQuoteAction(
     })
 
     // 5 y 6. Disparos silenciosos y asíncronos a Evolution API (sin bloquear la interfaz)
-    const { runAsyncBackground } = await import("@/lib/async-background")
-    runAsyncBackground(async () => {
-      try {
-        const clientMsg = parseTemplate(TEMPLATE_INQUIRY_RECEIPT, {
-          fullName: nombre,
-          motive: tipoEvento,
-          eventDate: fechaFormateada,
-          location: municipio
-        })
-        await sendWhatsApp(cleanPhone, clientMsg, `Confirmación Cotización - ${nombre}`).catch(err =>
-          console.warn("Error enviando WhatsApp al cliente:", err)
-        )
-      } catch (clientErr) {
-        console.warn("Excepción al enviar WhatsApp a cliente:", clientErr)
-      }
+    if (!deps?.skipWhatsapp) {
+      const { runAsyncBackground } = await import("@/lib/async-background")
+      runAsyncBackground(async () => {
+        try {
+          const clientMsg = parseTemplate(TEMPLATE_INQUIRY_RECEIPT, {
+            fullName: nombre,
+            motive: tipoEvento,
+            eventDate: fechaFormateada,
+            location: municipio
+          })
+          await sendWhatsApp(cleanPhone, clientMsg, `Confirmación Cotización - ${nombre}`).catch(err =>
+            console.warn("Error enviando WhatsApp al cliente:", err)
+          )
+        } catch (clientErr) {
+          console.warn("Excepción al enviar WhatsApp a cliente:", clientErr)
+        }
 
-      try {
-        const config = await db.globalConfig.findUnique({ where: { id: "vendetta_config" } })
-        const adminPhone =
-          config?.adminWhatsapp ||
-          process.env.ADMIN_WHATSAPP_NUMBER ||
-          process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ||
-          "527222417045"
+        try {
+          const config = await prisma.globalConfig.findUnique({ where: { id: "vendetta_config" } })
+          const adminPhone =
+            config?.adminWhatsapp ||
+            process.env.ADMIN_WHATSAPP_NUMBER ||
+            process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ||
+            "527222417045"
 
-        const adminMsg =
+          const adminMsg =
 `🚨 *NUEVA SOLICITUD DE COTIZACIÓN* 🚨
 *Folio:* ${shortId}
 *Cliente:* ${nombre}
 *WhatsApp:* ${cleanPhone}
 *Fecha:* ${fechaFormateada} (${horario})
 *Lugar:* ${municipio}, ${estado}${stripUrlsFromText(input.lugarEvento) ? ` (${stripUrlsFromText(input.lugarEvento)})` : ""}
-*Logística:* ${finalIsOutside ? `🚗 Foráneo / ${finalLabel} (Viáticos est: $${finalViaticosAmount.toLocaleString("es-MX")} MXN)` : "✅ Zona Local Base ($0 viáticos)"}
+*Logística:* ${zoneEval.status === "foraneo" ? `🚗 Foráneo / ${finalLabel} (Viáticos est: $${finalViaticosAmount.toLocaleString("es-MX")} MXN)` : zoneEval.status === "local" ? "✅ Zona Local Base ($0 viáticos)" : "🟡 Zona por definir (Pendiente GPS/ruta)"}
 *Aforo:* ${aforo} pax
 *Motivo:* ${tipoEvento}${input.paquete ? `\n*Formato:* ${input.paquete}` : ""}${input.notas?.trim() ? `\n*Notas:* ${input.notas.trim()}` : ""}
 👉 *Revisar y Aprobar:* https://vendetta.mx/admin/ventas/${booking.id}${booking.mapsLink ? `\n📍 *Maps:* ${booking.mapsLink}` : ""}`
 
-        await sendWhatsApp(adminPhone, adminMsg, `🚨 Nueva Solicitud [${shortId}] - ${nombre}`).catch(err =>
-          console.warn("Error enviando WhatsApp a admin:", err)
-        )
-      } catch (adminErr) {
-        console.warn("Excepción al enviar WhatsApp a admin:", adminErr)
-      }
-    }, "submitPublicQuoteAction")
+          await sendWhatsApp(adminPhone, adminMsg, `🚨 Nueva Solicitud [${shortId}] - ${nombre}`).catch(err =>
+            console.warn("Error enviando WhatsApp a admin:", err)
+          )
+        } catch (adminErr) {
+          console.warn("Excepción al enviar WhatsApp a admin:", adminErr)
+        }
+      }, "submitPublicQuoteAction")
+    }
 
     return {
       success: true,

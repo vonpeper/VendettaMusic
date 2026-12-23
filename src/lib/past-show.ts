@@ -3,7 +3,7 @@ import { findOrCreateClient, normalizeClientPhone } from "./clients"
 import { findOrCreateLocation } from "./locations"
 import { generateUniqueShortId } from "./folios"
 import { getMexicoTodayBounds, parseMexicoNoonDate } from "./financial-helpers"
-import { isLocalCity } from "./viaticos"
+import { resolveZoneClassification } from "./viaticos/zone"
 import {
   PAST_SHOW_SOURCE,
   createPastShowSchema,
@@ -83,7 +83,12 @@ export async function executeCreatePastShow(
     const resolvedCity = val.city === "Otro" ? (cleanCustomLoc || "Otro") : val.city
     const resolvedState = resolvedCity.toUpperCase() === "CDMX" ? "Ciudad de México" : "Estado de México"
     const resolvedVenueName = cleanCustomLoc || val.clientName
-    const isOutsideZone = !isLocalCity(resolvedCity, resolvedState)
+    const isOutsideZone =
+      resolveZoneClassification({
+        city: resolvedCity,
+        state: resolvedState,
+        viaticosAmount: val.viaticosAmount,
+      }).status === "foraneo"
 
     const uniqueMusicianIds = Array.from(new Set(val.musicianIds.filter(Boolean)))
     const effectiveMusiciansCount = uniqueMusicianIds.length > 0 ? uniqueMusicianIds.length : 4

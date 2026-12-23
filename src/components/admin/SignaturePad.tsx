@@ -229,18 +229,18 @@ export function SignaturePad({ onSave, placeholder = "Firma aquí", disabled = f
         />
       </div>
       
-      <div className="flex justify-center w-full mt-4">
-        <div className="grid grid-cols-2 gap-3 w-full max-w-sm">
+      <div className="flex justify-center w-full mt-4 min-w-0">
+        <div className="grid grid-cols-2 gap-3 w-full max-w-sm min-w-0">
           <Button 
             variant="outline" 
             size="lg" 
             type="button"
             onClick={clear}
             disabled={disabled}
-            className="w-full border-2 border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-xl px-4 h-12 text-xs font-black uppercase tracking-wider transition-all shadow-sm flex items-center justify-center gap-2"
+            className="w-full min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto min-h-[48px] border-2 border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-xl text-xs font-black uppercase tracking-wider transition-all shadow-sm flex items-center justify-center gap-2"
           >
-            <Eraser className="w-4 h-4 text-slate-500" />
-            Limpiar
+            <Eraser className="w-4 h-4 text-slate-500 shrink-0" />
+            <span>Limpiar</span>
           </Button>
           <Button 
             size="lg" 
@@ -249,10 +249,10 @@ export function SignaturePad({ onSave, placeholder = "Firma aquí", disabled = f
               save();
             }}
             disabled={disabled || !hasSignature}
-            className="w-full bg-red-600 hover:bg-red-700 text-white font-black uppercase tracking-wider rounded-xl px-4 h-12 shadow-md active:scale-95 transition-all disabled:bg-slate-200 disabled:text-slate-400 disabled:border-slate-200 disabled:shadow-none disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="w-full min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto min-h-[48px] bg-red-600 hover:bg-red-700 text-white font-black uppercase tracking-wider rounded-xl shadow-md active:scale-95 transition-all disabled:bg-slate-200 disabled:text-slate-400 disabled:border-slate-200 disabled:shadow-none disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
-            <Check className="w-4 h-4" />
-            {disabled ? "Guardando..." : "Guardar Firma"}
+            <Check className="w-4 h-4 shrink-0" />
+            <span>{disabled ? "Guardando..." : "Guardar Firma"}</span>
           </Button>
         </div>
       </div>

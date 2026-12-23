@@ -86,7 +86,7 @@ export function BookingStatusSwitcher({
   return (
     <>
       <AlertDialog open={showWarning} onOpenChange={setShowWarning}>
-        <AlertDialogContent className="bg-card border-border/40 max-w-md">
+        <AlertDialogContent className="bg-card border-border/40 w-[calc(100%-1.5rem)] max-w-md min-w-0">
           <AlertDialogHeader>
             <AlertDialogTitle className="text-destructive font-black uppercase tracking-tight flex items-center gap-2">
               Datos Críticos Faltantes
@@ -99,11 +99,11 @@ export function BookingStatusSwitcher({
               <p className="text-xs font-bold text-muted-foreground italic">¿Deseas confirmar el evento de todas formas y completar los datos después?</p>
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="font-bold border-border/40">Cancelar</AlertDialogCancel>
+          <AlertDialogFooter className="flex-col-reverse sm:flex-row gap-2 min-w-0">
+            <AlertDialogCancel className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto font-bold border-border/40">Cancelar</AlertDialogCancel>
             <AlertDialogAction 
               onClick={() => pendingStatus && executeStatusChange(pendingStatus)}
-              className="bg-destructive hover:bg-destructive/90 text-destructive-foreground font-black uppercase tracking-widest"
+              className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto bg-destructive hover:bg-destructive/90 text-destructive-foreground font-black uppercase tracking-widest"
             >
               Forzar Confirmación
             </AlertDialogAction>
@@ -116,17 +116,17 @@ export function BookingStatusSwitcher({
         <Button 
           variant="outline" 
           disabled={loading}
-          className={`h-8 gap-2 px-3 rounded-lg border transition-all ${cfg.color}`}
+          className={`w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2 h-auto min-h-[36px] gap-2 rounded-lg border transition-all ${cfg.color}`}
         >
           {loading ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
           ) : (
-            <div className="w-1.5 h-1.5 rounded-full bg-current opacity-70" />
+            <div className="w-1.5 h-1.5 rounded-full bg-current opacity-70 shrink-0" />
           )}
-          <span className="text-[10px] font-black uppercase tracking-widest">
+          <span className="text-[10px] font-black uppercase tracking-widest break-words">
             {cfg.label}{isOrphanConfirmed ? " (Sin Evento)" : ""}
           </span>
-          <ChevronDown className="w-3 h-3 ml-1 opacity-50" />
+          <ChevronDown className="w-3 h-3 opacity-50 shrink-0" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-48 border-border/40 shadow-xl bg-background/95 backdrop-blur-xl">

@@ -29,30 +29,31 @@ const FAQ_ITEMS = [
 
 export function PublicFaqSection({ compact = false }: { compact?: boolean }) {
   return (
-    <section className={compact ? "" : "max-w-5xl mx-auto mt-16"}>
-      <div className="rounded-3xl border border-white/10 bg-black/45 backdrop-blur-xl p-6 sm:p-8 shadow-2xl space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
-          <div>
+    <section className={compact ? "min-w-0 max-w-full" : "max-w-5xl mx-auto mt-16 min-w-0"}>
+      <div className="rounded-3xl border border-white/10 bg-black/45 backdrop-blur-xl p-5 sm:p-8 shadow-2xl space-y-6 min-w-0 max-w-full">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5 min-w-0">
+          <div className="min-w-0">
             <div className="inline-flex items-center gap-2 text-[11px] font-black uppercase tracking-widest text-[#FF5A5F] mb-1">
-              <HelpCircle className="w-3.5 h-3.5" /> Dudas Frecuentes
+              <HelpCircle className="w-3.5 h-3.5 shrink-0" /> Dudas Frecuentes
             </div>
-            <h2 className="text-xl sm:text-2xl font-heading font-black text-white uppercase tracking-tight">
+            <h2 className="text-xl sm:text-2xl font-heading font-black text-white uppercase tracking-tight break-words">
               Cobertura, Logística y Contratación
             </h2>
           </div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-3 py-1.5 rounded-full shrink-0">
-            <ShieldCheck className="w-4 h-4" /> Contrato Digital + CFDI
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-3 py-1.5 rounded-full max-w-full whitespace-normal">
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+            <span className="break-words">Contrato Digital + CFDI</span>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 min-w-0">
           {FAQ_ITEMS.map((item) => (
             <div
               key={item.q}
-              className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-1.5"
+              className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-1.5 min-w-0 max-w-full"
             >
-              <h4 className="text-sm font-bold text-white leading-snug">{item.q}</h4>
-              <p className="text-xs text-[#F2F0EB]/75 leading-relaxed">{item.a}</p>
+              <h4 className="text-sm font-bold text-white leading-snug break-words">{item.q}</h4>
+              <p className="text-xs text-[#F2F0EB]/75 leading-relaxed break-words">{item.a}</p>
             </div>
           ))}
         </div>

@@ -4,7 +4,7 @@ import { computeEventFinancials, calculateEventHours, type EventFinancialLineIte
 import { normalizeClientEmail, normalizeClientPhone } from "./clients"
 import { findOrCreateLocation, getValidMapsLink, isGenericLocationText, resolveVenueLocationFields, sanitizeMapsUrlInput } from "./locations"
 import { deriveOperationalScheduleTimes, sanitizeMusicianNotes } from "./notifications/musician-gig-payload"
-import { extractCoordinatesFromUrl, haversineKm } from "./viaticos/googleMaps"
+import { computeDrivingDistanceKm, extractCoordinatesFromUrl, LOCAL_COVERAGE_RADIUS_KM, resolveZoneClassification } from "./viaticos/googleMaps"
 import { parseMexicoNoonDate } from "./financial-helpers"
 export * from "./financial-helpers"
 
@@ -330,15 +330,31 @@ export async function syncBookingLifecycle(
     const effectiveBaseShowPrice = data.baseShowPrice !== undefined ? data.baseShowPrice : existing.baseAmount
     const candidateMapsUrl = data.mapsLink !== undefined ? (data.mapsLink?.trim() || "") : (existing.mapsLink || "")
     const gpsCoords = candidateMapsUrl ? extractCoordinatesFromUrl(candidateMapsUrl) : null
-    const gpsOutsideZone = gpsCoords
-      ? haversineKm(19.2554, -99.6053, gpsCoords.lat, gpsCoords.lng) * 1.25 > 25.0
-      : null
+    const gpsDistanceKm = gpsCoords ? computeDrivingDistanceKm(gpsCoords.lat, gpsCoords.lng) : null
+    const gpsOutsideZone =
+      gpsDistanceKm !== null
+        ? Boolean(
+            resolveZoneClassification({
+              distanceKm: gpsDistanceKm,
+              radiusKm: LOCAL_COVERAGE_RADIUS_KM,
+            }).isOutsideZone
+          )
+        : null
     const effectiveIsForaneo =
       data.isOutsideZone !== undefined
         ? data.isOutsideZone
         : gpsOutsideZone !== null && data.mapsLink !== undefined
           ? gpsOutsideZone
-          : existing.isOutsideZone
+          : Boolean(
+              resolveZoneClassification({
+                distanceKm: existing.distanceKm,
+                viaticosAmount: data.viaticosAmount !== undefined ? data.viaticosAmount : existing.viaticosAmount,
+                requiresManualQuote: existing.requiresManualQuote,
+                city: data.venueCity !== undefined ? data.venueCity : existing.city,
+                state: data.venueState !== undefined ? data.venueState : existing.state,
+                explicitIsOutsideZone: existing.isOutsideZone,
+              }).isOutsideZone
+            )
     const effectiveViaticos = data.viaticosAmount !== undefined ? data.viaticosAmount : existing.viaticosAmount
     const effectiveDiscount = data.discountAmount !== undefined ? data.discountAmount : (existing.discountAmount ?? 0)
     const effectiveApplyIva = data.applyIva !== undefined ? data.applyIva : Boolean(existing.invoice || existing.event?.invoice)

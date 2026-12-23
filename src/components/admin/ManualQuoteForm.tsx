@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Loader2, Save, X, Calendar as CalendarIcon, Clock, User, Phone, MapPin, CreditCard } from "lucide-react"
 import { toast } from "sonner"
 import { calculateShowBasePrice } from "@/lib/pricing"
-import { isLocalCity } from "@/lib/viaticos"
+import { resolveZoneClassification } from "@/lib/viaticos/zone"
 
 const CEREMONY_TYPES = [
   { value: "boda",       label: "💒 Boda" },
@@ -254,7 +254,7 @@ export function ManualQuoteForm({
     const pkg = packages.find(p => p.id === id)
     if (pkg) {
       const localPrice = pkg.baseCostPerHour * pkg.minDuration
-      const isOutside = formData.municipio ? !isLocalCity(formData.municipio, formData.state) : false
+      const isOutside = resolveZoneClassification({ city: formData.municipio, state: formData.state }).status === "foraneo"
       const price = calculateShowBasePrice(localPrice, isOutside)
       setFormData(prev => ({
         ...prev,
@@ -263,8 +263,8 @@ export function ManualQuoteForm({
         baseAmount: price,
         discountAmount: 0,
         bandHours: pkg.minDuration,
-        // Sugerimos 40% por defecto, el usuario puede bajar hasta 30%
-        depositAmount: Math.round(price * 0.4)
+        // Anticipo oficial estándar del 50%
+        depositAmount: Math.round(price * 0.5)
       }))
     }
   }
@@ -273,7 +273,10 @@ export function ManualQuoteForm({
     if (!id) return
     const loc = locations.find(l => l.id === id)
     if (loc) {
-      const isOutside = loc.city ? !isLocalCity(loc.city, loc.state || "Estado de México") : false
+      const isOutside = resolveZoneClassification({
+        city: loc.city,
+        state: loc.state || "Estado de México",
+      }).status === "foraneo"
       setFormData(prev => {
         let newBase = prev.baseAmount
         let newOriginal = prev.originalPrice

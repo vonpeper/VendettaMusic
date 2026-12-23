@@ -1,3 +1,10 @@
+import {
+  haversineKm,
+  LOCAL_COVERAGE_RADIUS_KM,
+  VENDETTA_ORIGIN_LAT,
+  VENDETTA_ORIGIN_LNG,
+} from "./zone"
+
 export type MapsTrafficStatus = "missing" | "unverified" | "verified"
 
 export interface MapsStatusResult {
@@ -10,9 +17,10 @@ export interface MapsStatusResult {
   zone: "local" | "foraneo" | null
 }
 
-export const BASE_ORIGIN_LAT = 19.2554
-export const BASE_ORIGIN_LNG = -99.6053
-export const LOCAL_RADIUS_KM = 25
+export const BASE_ORIGIN_LAT = VENDETTA_ORIGIN_LAT
+export const BASE_ORIGIN_LNG = VENDETTA_ORIGIN_LNG
+export const LOCAL_RADIUS_KM = LOCAL_COVERAGE_RADIUS_KM
+export { haversineKm }
 
 export function extractCoordinatesFromUrl(url: string): { lat: number; lng: number } | null {
   if (!url || typeof url !== "string") return null
@@ -53,20 +61,6 @@ export function extractCoordinatesFromUrl(url: string): { lat: number; lng: numb
   }
 
   return null
-}
-
-export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371
-  const dLat = ((lat2 - lat1) * Math.PI) / 180
-  const dLon = ((lon2 - lon1) * Math.PI) / 180
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2)
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-  return R * c
 }
 
 export function isValidGoogleMapsUrl(rawUrl?: string | null): boolean {

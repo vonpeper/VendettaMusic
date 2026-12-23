@@ -4,6 +4,8 @@ import { NextResponse } from "next/server";
 import {
   calculateViaticos,
   evaluateMapsCoordinatesZone,
+  LOCAL_COVERAGE_RADIUS_KM,
+  resolveZoneClassification,
   roundTo100,
 } from "@/lib/viaticos/googleMaps";
 import { calcularViatcos, isLocalCity } from "@/lib/viaticos";
@@ -28,7 +30,7 @@ export async function GET(request: Request) {
 
   try {
     if (candidateUrl) {
-      const gpsCheck = await evaluateMapsCoordinatesZone(candidateUrl, 25.0);
+      const gpsCheck = await evaluateMapsCoordinatesZone(candidateUrl, LOCAL_COVERAGE_RADIUS_KM);
       if (gpsCheck.hasCoordinates) {
         if (!gpsCheck.isOutsideZone) {
           return NextResponse.json({
@@ -40,21 +42,29 @@ export async function GET(request: Request) {
             requiresManualQuote: false,
             routeNotResolved: false,
             isOutsideZone: false,
+            zoneStatus: "local",
             zoneSource: "gps",
           });
         }
         // Coordenadas GPS foráneas (> 25 km): calcular ruta real desde las coordenadas ignorando texto libre
         const gpsResult = await calculateViaticos(gpsCheck.resolvedUrl, vehicle);
-        const withinGps = !gpsResult.routeNotResolved && gpsResult.distanceKm > 0 && gpsResult.distanceKm <= 25;
+        const gpsZone = resolveZoneClassification({
+          distanceKm: !gpsResult.routeNotResolved ? gpsResult.distanceKm : gpsCheck.distanceKm,
+          viaticosAmount: gpsResult.viaticosAmount,
+          requiresManualQuote: gpsResult.requiresManualQuote,
+          explicitIsOutsideZone: true,
+        });
+        const isLocalGps = gpsZone.status === "local";
         return NextResponse.json({
-          viaticosAmount: withinGps ? 0 : roundTo100(gpsResult.viaticosAmount),
-          tollCost: withinGps ? 0 : gpsResult.tollCost,
-          fuelCost: withinGps ? 0 : gpsResult.fuelCost,
+          viaticosAmount: isLocalGps ? 0 : roundTo100(gpsResult.viaticosAmount),
+          tollCost: isLocalGps ? 0 : gpsResult.tollCost,
+          fuelCost: isLocalGps ? 0 : gpsResult.fuelCost,
           distanceKm: gpsResult.distanceKm,
           durationSec: gpsResult.durationSec,
           requiresManualQuote: gpsResult.requiresManualQuote,
           routeNotResolved: Boolean(gpsResult.routeNotResolved),
-          isOutsideZone: !withinGps,
+          isOutsideZone: gpsZone.status === "foraneo",
+          zoneStatus: gpsZone.status,
           zoneSource: "gps",
         });
       }
@@ -71,14 +81,21 @@ export async function GET(request: Request) {
         requiresManualQuote: false,
         routeNotResolved: false,
         isOutsideZone: false,
+        zoneStatus: "local",
         zoneSource: "municipality",
       });
     }
 
     const result = await calculateViaticos(destination || candidateUrl, vehicle);
-    const isWithinLocalGps = !result.routeNotResolved && result.distanceKm > 0 && result.distanceKm <= 25;
+    const routeZone = resolveZoneClassification({
+      city: destination,
+      distanceKm: !result.routeNotResolved ? result.distanceKm : null,
+      viaticosAmount: result.viaticosAmount,
+      requiresManualQuote: result.requiresManualQuote,
+    });
+    const isWithinLocalGps = routeZone.status === "local";
     const finalAmount = isWithinLocalGps ? 0 : roundTo100(result.viaticosAmount);
-    const isOutsideZone = !isWithinLocalGps && (finalAmount > 0 || result.requiresManualQuote || result.distanceKm > 25);
+    const isOutsideZone = routeZone.status === "foraneo";
 
     return NextResponse.json({
       viaticosAmount: finalAmount,
@@ -89,6 +106,7 @@ export async function GET(request: Request) {
       requiresManualQuote: result.requiresManualQuote,
       routeNotResolved: Boolean(result.routeNotResolved),
       isOutsideZone,
+      zoneStatus: routeZone.status,
       zoneSource: "route",
     });
   } catch (err) {

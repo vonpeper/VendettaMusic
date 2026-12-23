@@ -322,12 +322,12 @@ export function EventCostBreakdownCard({
   const bolsaRealTotal = poolSummary.bandAndOfficePool
 
   return (
-    <Card className="bg-card border border-border rounded-2xl shadow-xs overflow-hidden min-w-0">
-      <CardHeader className="p-4 sm:p-5 border-b border-border/50 bg-emerald-600/5">
+    <Card className="bg-card border border-border rounded-2xl shadow-xs overflow-hidden min-w-0 max-w-full">
+      <CardHeader className="p-4 sm:p-5 border-b border-border/50 bg-emerald-600/5 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
           <CardTitle className="text-sm sm:text-base font-black flex items-center gap-2 min-w-0">
             <CreditCard className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span className="truncate">Nómina Banda &amp; Ganancia Real</span>
+            <span className="break-words">Nómina Banda &amp; Ganancia Real</span>
           </CardTitle>
 
           {!isEditing && (
@@ -336,10 +336,10 @@ export function EventCostBreakdownCard({
               variant="outline"
               size="sm"
               onClick={startEditing}
-              className="h-8 px-3 text-xs font-bold border-emerald-600/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-600/10 rounded-xl shrink-0"
+              className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2 h-auto text-xs font-bold border-emerald-600/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-600/10 rounded-xl gap-2"
             >
-              <Pencil className="w-3.5 h-3.5 mr-1.5" />
-              Editar
+              <Pencil className="w-3.5 h-3.5 shrink-0" />
+              <span>Editar</span>
             </Button>
           )}
         </div>
@@ -396,8 +396,8 @@ export function EventCostBreakdownCard({
             </div>
 
             {isEditing ? (
-              <div className="space-y-2">
-                <div className="grid grid-cols-3 gap-2">
+              <div className="space-y-2 min-w-0">
+                <div className="grid grid-cols-1 min-[380px]:grid-cols-3 gap-2 min-w-0">
                   <div>
                     <Label className="text-[10px] font-bold text-muted-foreground"># Músicos</Label>
                     <Input
@@ -491,7 +491,7 @@ export function EventCostBreakdownCard({
 
         {/* Barra de Guardado Inline */}
         {isEditing && (
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-end gap-2 pt-1 min-w-0">
             {isCustom && (
               <Button
                 type="button"
@@ -499,10 +499,10 @@ export function EventCostBreakdownCard({
                 size="sm"
                 onClick={handleResetToDefaults}
                 disabled={isPending}
-                className="h-8 text-xs"
+                className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto text-xs gap-2"
               >
-                <RotateCcw className="w-3.5 h-3.5 mr-1" />
-                Restablecer
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                <span>Restablecer</span>
               </Button>
             )}
             <Button
@@ -511,20 +511,20 @@ export function EventCostBreakdownCard({
               size="sm"
               onClick={cancelEditing}
               disabled={isPending}
-              className="h-8 text-xs"
+              className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto text-xs gap-2"
             >
-              <X className="w-3.5 h-3.5 mr-1" />
-              Cancelar
+              <X className="w-3.5 h-3.5 shrink-0" />
+              <span>Cancelar</span>
             </Button>
             <Button
               type="button"
               size="sm"
               onClick={handleSave}
               disabled={isPending}
-              className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+              className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold gap-2"
             >
-              {isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <Check className="w-3.5 h-3.5 mr-1" />}
-              {isPending ? "Guardando..." : "Guardar"}
+              {isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <Check className="w-3.5 h-3.5 shrink-0" />}
+              <span>{isPending ? "Guardando..." : "Guardar"}</span>
             </Button>
           </div>
         )}

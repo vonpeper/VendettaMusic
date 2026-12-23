@@ -174,9 +174,9 @@ function SpeiDetailsCard({
           type="button"
           size="sm"
           onClick={() => onCopy(bankClabe, "clabe")}
-          className="bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl h-8 px-3 gap-1.5 shrink-0 cursor-pointer"
+          className="bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl min-w-0 whitespace-normal text-center leading-tight px-3 py-2 h-auto gap-1.5 shrink-0 cursor-pointer"
         >
-          {copiedField === "clabe" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+          {copiedField === "clabe" ? <Check className="w-3.5 h-3.5 shrink-0" /> : <Copy className="w-3.5 h-3.5 shrink-0" />}
           <span>{copiedField === "clabe" ? "Copiada" : "Copiar"}</span>
         </Button>
       </div>
@@ -493,11 +493,11 @@ export function PremiumClientQuoteView({
   }
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-950 relative overflow-x-hidden font-sans selection:bg-red-600 selection:text-white">
+    <div className="min-h-screen bg-[#f8fafc] text-slate-950 relative overflow-x-hidden min-w-0 max-w-full font-sans selection:bg-red-600 selection:text-white">
       <RockBackground intensity="subtle" />
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 sm:pt-28 pb-16 relative z-10 min-w-0">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start min-w-0">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 sm:pt-28 pb-16 relative z-10 min-w-0 max-w-full">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start min-w-0 max-w-full">
           {/* ============================================================== */}
           {/* COLUMNA PRINCIPAL (HOJA DE INVOICE / PROPUESTA)                */}
           {/* ============================================================== */}
@@ -722,10 +722,10 @@ export function PremiumClientQuoteView({
                       size="sm"
                       variant="outline"
                       onClick={() => setIsRepertoireOpen(true)}
-                      className="h-8 px-3 rounded-xl border-red-200 bg-white hover:bg-red-50 text-red-700 font-bold text-xs gap-1.5 cursor-pointer shrink-0"
+                      className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto rounded-xl border-red-200 bg-white hover:bg-red-50 text-red-700 font-bold text-xs gap-2 cursor-pointer"
                     >
-                      <Music2 className="w-3.5 h-3.5" />
-                      Ver Repertorio Oficial
+                      <Music2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Ver Repertorio</span>
                     </Button>
                   </div>
 
@@ -778,13 +778,13 @@ export function PremiumClientQuoteView({
                         <th scope="col" className="py-3 pl-3 pr-4">
                           Concepto
                         </th>
-                        <th scope="col" className="py-3 px-3 text-center whitespace-nowrap">
+                        <th scope="col" className="py-3 px-3 text-center sm:whitespace-nowrap">
                           Cant.
                         </th>
-                        <th scope="col" className="py-3 px-3 text-right whitespace-nowrap">
+                        <th scope="col" className="py-3 px-3 text-right sm:whitespace-nowrap">
                           Precio Unit.
                         </th>
-                        <th scope="col" className="py-3 pl-3 pr-3 text-right whitespace-nowrap">
+                        <th scope="col" className="py-3 pl-3 pr-3 text-right sm:whitespace-nowrap">
                           Importe
                         </th>
                       </tr>
@@ -803,20 +803,20 @@ export function PremiumClientQuoteView({
                           <td
                             data-label="Cantidad"
                             data-mobile-hide={row.qty <= 1 ? "true" : undefined}
-                            className="py-4 px-3 text-center font-mono text-sm text-slate-600 align-top whitespace-nowrap tabular-nums"
+                            className="py-4 px-3 text-center font-mono text-sm text-slate-600 align-top sm:whitespace-nowrap tabular-nums"
                           >
                             {row.qty}
                           </td>
                           <td
                             data-label="Precio unitario"
                             data-mobile-hide={row.qty <= 1 ? "true" : undefined}
-                            className="py-4 px-3 text-right font-mono text-sm text-slate-600 align-top whitespace-nowrap tabular-nums"
+                            className="py-4 px-3 text-right font-mono text-sm text-slate-600 align-top sm:whitespace-nowrap tabular-nums"
                           >
                             {formatMXN(row.unitPrice)}
                           </td>
                           <td
                             data-label="Importe"
-                            className="py-4 pl-3 pr-3 text-right font-mono text-sm sm:text-base font-bold text-slate-950 align-top whitespace-nowrap tabular-nums"
+                            className="py-4 pl-3 pr-3 text-right font-mono text-sm sm:text-base font-bold text-slate-950 align-top sm:whitespace-nowrap tabular-nums"
                           >
                             {formatMXN(row.total)}
                           </td>
@@ -979,11 +979,11 @@ export function PremiumClientQuoteView({
                   <Button
                     asChild
                     variant="outline"
-                    className="w-full h-11 rounded-2xl border-slate-300 text-slate-800 hover:bg-slate-50 font-bold text-sm"
+                    className="w-full min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto min-h-[44px] rounded-2xl border-slate-300 text-slate-800 hover:bg-slate-50 font-bold text-sm gap-2"
                   >
                     <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">
-                      <MessageCircle className="w-4 h-4 mr-2 text-emerald-600 shrink-0" />
-                      Resolver duda por WhatsApp
+                      <MessageCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>Abrir WhatsApp</span>
                     </a>
                   </Button>
                 </div>
@@ -992,26 +992,31 @@ export function PremiumClientQuoteView({
                   {isReview && (
                     <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-950 leading-relaxed break-words">
                       <strong className="font-bold">Comprobante en validación:</strong>{" "}
-                      <span className="font-mono">{booking.paymentRef}</span>. Validaremos tu depósito a la brevedad.
+                      <span className="font-mono break-all">{booking.paymentRef}</span>. Validaremos tu depósito a la brevedad.
                     </div>
                   )}
 
-                  <Button
-                    type="button"
-                    onClick={() => setIsModalOpen(true)}
-                    className="w-full h-12 sm:h-13 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-black text-sm shadow-md shadow-red-600/20 cursor-pointer"
-                  >
-                    Apartar Fecha y Firmar Contrato
-                  </Button>
+                  <div className="space-y-1.5 min-w-0">
+                    <Button
+                      type="button"
+                      onClick={() => setIsModalOpen(true)}
+                      className="w-full min-w-0 whitespace-normal text-center leading-tight px-3 py-3 h-auto min-h-[48px] rounded-2xl bg-red-600 hover:bg-red-700 text-white font-black text-sm shadow-md shadow-red-600/20 cursor-pointer"
+                    >
+                      Firmar y Apartar
+                    </Button>
+                    <p className="text-[11px] text-center text-slate-500">
+                      Firma digital del contrato y datos SPEI
+                    </p>
+                  </div>
 
                   <Button
                     asChild
                     variant="outline"
-                    className="w-full h-11 rounded-2xl border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs sm:text-sm"
+                    className="w-full min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto min-h-[44px] rounded-2xl border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs sm:text-sm gap-2"
                   >
                     <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">
-                      <MessageCircle className="w-4 h-4 mr-2 text-emerald-600 shrink-0" />
-                      Resolver duda por WhatsApp
+                      <MessageCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>Abrir WhatsApp</span>
                     </a>
                   </Button>
                 </div>
@@ -1052,11 +1057,11 @@ export function PremiumClientQuoteView({
                     {!isClientContract && isSigned && downloadContractUrl && (
                       <Button
                         asChild
-                        className="w-full h-12 rounded-2xl bg-slate-950 hover:bg-slate-800 text-white font-bold text-sm"
+                        className="w-full min-w-0 whitespace-normal text-center leading-tight px-3 py-3 h-auto min-h-[44px] rounded-2xl bg-slate-950 hover:bg-slate-800 text-white font-bold text-sm gap-2"
                       >
                         <a href={downloadContractUrl} target="_blank" rel="noopener noreferrer">
-                          <Download className="w-4 h-4 mr-2 shrink-0" />
-                          Descargar Contrato PDF
+                          <Download className="w-4 h-4 shrink-0" />
+                          <span>Descargar PDF</span>
                         </a>
                       </Button>
                     )}
@@ -1065,9 +1070,9 @@ export function PremiumClientQuoteView({
                       <Button
                         type="button"
                         onClick={() => setIsModalOpen(true)}
-                        className="w-full h-12 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-black text-sm shadow-md shadow-red-600/20 cursor-pointer"
+                        className="w-full min-w-0 whitespace-normal text-center leading-tight px-3 py-3 h-auto min-h-[44px] rounded-2xl bg-red-600 hover:bg-red-700 text-white font-black text-sm shadow-md shadow-red-600/20 cursor-pointer"
                       >
-                        Firmar Contrato Digital
+                        Firmar Contrato
                       </Button>
                     )}
 
@@ -1075,11 +1080,11 @@ export function PremiumClientQuoteView({
                       <Button
                         asChild
                         variant="outline"
-                        className="w-full h-11 rounded-2xl border-slate-200 text-slate-800 font-bold text-sm"
+                        className="w-full min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto min-h-[44px] rounded-2xl border-slate-200 text-slate-800 font-bold text-sm gap-2"
                       >
                         <a href={downloadQuoteUrl} target="_blank" rel="noopener noreferrer">
-                          <Download className="w-4 h-4 mr-2 shrink-0" />
-                          Descargar Cotización PDF
+                          <Download className="w-4 h-4 shrink-0" />
+                          <span>Descargar PDF</span>
                         </a>
                       </Button>
                     )}
@@ -1102,9 +1107,9 @@ export function PremiumClientQuoteView({
                         <button
                           type="button"
                           onClick={() => setIsModalOpen(true)}
-                          className="w-full text-center text-xs font-bold text-red-600 hover:text-red-700 underline underline-offset-2 py-1 cursor-pointer"
+                          className="w-full min-w-0 whitespace-normal text-center leading-tight px-3 py-2 text-xs font-bold text-red-600 hover:text-red-700 underline underline-offset-2 cursor-pointer"
                         >
-                          Reportar comprobante de transferencia SPEI
+                          Reportar Pago
                         </button>
                       )}
                     </div>
@@ -1113,11 +1118,11 @@ export function PremiumClientQuoteView({
                   <Button
                     asChild
                     variant="ghost"
-                    className="w-full h-10 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-semibold text-xs sm:text-sm"
+                    className="w-full min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto min-h-[44px] rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-semibold text-xs sm:text-sm gap-2"
                   >
                     <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">
-                      <MessageCircle className="w-4 h-4 mr-2 text-emerald-600 shrink-0" />
-                      Resolver duda por WhatsApp
+                      <MessageCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>Abrir WhatsApp</span>
                     </a>
                   </Button>
                 </div>
@@ -1258,7 +1263,7 @@ export function PremiumClientQuoteView({
                       <Button
                         type="submit"
                         disabled={isSubmittingDeposit}
-                        className="h-10 px-4 rounded-xl bg-slate-950 hover:bg-slate-800 text-white font-bold text-xs shrink-0 cursor-pointer"
+                        className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-4 py-2.5 h-auto min-h-[44px] rounded-xl bg-slate-950 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer"
                       >
                         {isSubmittingDeposit ? (
                           <Loader2 className="w-4 h-4 animate-spin" />

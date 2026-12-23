@@ -12,7 +12,7 @@ import { VenueCombobox, VenueData } from "@/components/admin/crm/VenueCombobox"
 import { QuoteLineItems } from "@/components/admin/crm/QuoteLineItems"
 import { FinancialSummary } from "@/components/admin/crm/FinancialSummary"
 import { computeEventFinancials, calculateQuoteTotals, calculateShowBasePrice, calculateShowPackageBasePrice, formatCurrencyMXN, calculateEventHours, AdditionalLineItem } from "@/lib/pricing"
-import { isLocalCity, calcularViatcos } from "@/lib/viaticos"
+import { isLocalCity, resolveZoneClassification } from "@/lib/viaticos/zone"
 import { ESTADOS_MUNICIPIOS } from "@/lib/municipios"
 import { saveUnifiedEventQuoteAction } from "@/actions/events"
 import { Toggle } from "@/components/ui/Toggle"
@@ -419,10 +419,26 @@ export function UnifiedEventQuoteForm({
   // Detección de zona foránea (+20%)
   const isOutsideZone = useMemo(() => {
     const city = venueCity || clientCity
-    if (!city) return Boolean(initialData?.isOutsideZone ?? initialData?.bookingRequest?.isOutsideZone ?? false)
-    if (isLocalCity(city, venueState)) return false
-    return true
-  }, [venueCity, clientCity, venueState, initialData?.isOutsideZone, initialData?.bookingRequest?.isOutsideZone])
+    return (
+      resolveZoneClassification({
+        city,
+        state: venueState,
+        distanceKm: initialData?.distanceKm ?? initialData?.bookingRequest?.distanceKm,
+        viaticosAmount: initialData?.viaticosAmount ?? initialData?.bookingRequest?.viaticosAmount,
+        explicitIsOutsideZone: initialData?.isOutsideZone ?? initialData?.bookingRequest?.isOutsideZone,
+      }).status === "foraneo"
+    )
+  }, [
+    venueCity,
+    clientCity,
+    venueState,
+    initialData?.distanceKm,
+    initialData?.bookingRequest?.distanceKm,
+    initialData?.viaticosAmount,
+    initialData?.bookingRequest?.viaticosAmount,
+    initialData?.isOutsideZone,
+    initialData?.bookingRequest?.isOutsideZone,
+  ])
 
   // Precio base sugerido de catálogo (solo referencia o al cambiar paquete manualmente)
   const defaultPackagePrice = useMemo(() => {
@@ -465,7 +481,14 @@ export function UnifiedEventQuoteForm({
     if (targetPkg) {
       const city = initialData?.venueCity || initialData?.city || initialData?.clientCity || ""
       const state = initialData?.venueState || initialData?.state || "Estado de México"
-      const outside = city ? !isLocalCity(city, state) : false
+      const outside =
+        resolveZoneClassification({
+          city,
+          state,
+          distanceKm: initialData?.distanceKm ?? initialData?.bookingRequest?.distanceKm,
+          viaticosAmount: initialData?.viaticosAmount ?? initialData?.bookingRequest?.viaticosAmount,
+          explicitIsOutsideZone: initialData?.isOutsideZone ?? initialData?.bookingRequest?.isOutsideZone,
+        }).status === "foraneo"
       const hours = (initialNormStart && initialNormEnd ? calculateEventHours(initialNormStart, initialNormEnd) : null) || targetPkg.minDuration || 2
       const pkgLower = targetPkg.name.toLowerCase()
       const local =
@@ -491,9 +514,6 @@ export function UnifiedEventQuoteForm({
     const state = initialData?.venueState || initialData?.state || initialData?.bookingRequest?.state || "Estado de México"
     if (city && isLocalCity(city, state)) {
       return 0
-    }
-    if (city) {
-      return calcularViatcos(city, state).amount
     }
     return mode === "edit" ? 0 : null
   })

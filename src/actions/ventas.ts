@@ -1589,17 +1589,21 @@ export async function updateBookingIdentityAction(params: {
 
       if (destination) {
         try {
-          const { calculateViaticos } = await import("@/lib/viaticos/googleMaps")
+          const { calculateViaticos, resolveZoneClassification } = await import("@/lib/viaticos/googleMaps")
           const viaticosResult = await calculateViaticos(destination, "escape_2014")
-          const { isLocalCity } = await import("@/lib/viaticos")
-          const textOutsideZone = incomingCity ? !isLocalCity(incomingCity, incomingState || undefined) : false
           nextViaticos = viaticosResult.viaticosAmount
+          const zoneEval = resolveZoneClassification({
+            city: incomingCity,
+            state: incomingState,
+            distanceKm: !viaticosResult.routeNotResolved ? viaticosResult.distanceKm : null,
+            viaticosAmount: viaticosResult.viaticosAmount,
+            requiresManualQuote: viaticosResult.requiresManualQuote,
+            explicitIsOutsideZone: gpsOutsideZone !== undefined ? gpsOutsideZone : booking.isOutsideZone,
+          })
           nextIsOutsideZone =
             gpsOutsideZone !== undefined
               ? gpsOutsideZone
-              : viaticosResult.routeNotResolved
-                ? textOutsideZone
-                : Boolean(viaticosResult.distanceKm > 25 || viaticosResult.viaticosAmount > 0 || viaticosResult.requiresManualQuote)
+              : Boolean(zoneEval.status === "foraneo")
           nextDistanceKm = viaticosResult.distanceKm
           nextDurationSec = viaticosResult.durationSec
           nextTollCost = viaticosResult.tollCost
@@ -1609,8 +1613,14 @@ export async function updateBookingIdentityAction(params: {
         } catch (vErr) {
           console.warn("[updateBookingIdentityAction] calculateViaticos fallback:", vErr)
           if (gpsOutsideZone === undefined && incomingCity) {
-            const { isLocalCity } = await import("@/lib/viaticos")
-            nextIsOutsideZone = !isLocalCity(incomingCity, incomingState || undefined)
+            const { resolveZoneClassification } = await import("@/lib/viaticos/googleMaps")
+            nextIsOutsideZone =
+              resolveZoneClassification({
+                city: incomingCity,
+                state: incomingState,
+                viaticosAmount: nextViaticos,
+                explicitIsOutsideZone: booking.isOutsideZone,
+              }).status === "foraneo"
           }
         }
       }

@@ -104,14 +104,15 @@ export default async function CotizarPage({ searchParams }: CotizarPageProps) {
     "527222417045"
 
   return (
-    <div className="min-h-screen bg-[#070709] text-foreground pb-24">
+    <div className="min-h-screen bg-[#070709] text-foreground pb-24 overflow-x-hidden min-w-0 max-w-full">
       {/* Header del Cotizador */}
-      <section className="relative pt-28 md:pt-36 pb-10 overflow-hidden border-b border-white/10 bg-gradient-to-b from-black via-zinc-950 to-[#070709]">
+      <section className="relative pt-28 md:pt-36 pb-10 overflow-hidden border-b border-white/10 bg-gradient-to-b from-black via-zinc-950 to-[#070709] min-w-0 max-w-full">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-96 md:w-[600px] h-36 bg-primary/20 blur-[120px] pointer-events-none rounded-full" />
 
-        <div className="container mx-auto px-4 max-w-3xl text-center relative z-10">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-primary/40 bg-primary/10 text-primary text-xs font-black uppercase tracking-[0.22em] mb-4 shadow-sm">
-            <Sparkles className="w-3.5 h-3.5" /> Propuesta en 30 Segundos
+        <div className="container mx-auto px-4 max-w-3xl text-center relative z-10 min-w-0">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-primary/40 bg-primary/10 text-primary text-xs font-black uppercase tracking-[0.18em] mb-4 shadow-sm max-w-full">
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span className="break-words">Propuesta en 30 Segundos</span>
           </div>
 
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-heading font-black text-white uppercase tracking-tight leading-tight">
@@ -156,7 +157,7 @@ export default async function CotizarPage({ searchParams }: CotizarPageProps) {
       </section>
 
       {/* Contenedor del Formulario Progresivo + FAQ */}
-      <main className="container mx-auto px-4 max-w-2xl mt-8">
+      <main className="container mx-auto px-4 max-w-2xl mt-8 min-w-0 space-y-8">
         <DirectQuoteForm
           adminWhatsapp={adminWhatsapp}
           initialPackage={initialPackage}

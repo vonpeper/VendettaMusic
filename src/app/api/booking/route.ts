@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { revalidatePath } from "next/cache"
 import { dispatchNotification, notifyMusicians } from "@/lib/notifications"
 import { assignDefaultMusicians } from "@/lib/musicians"
-import { calculateViaticos } from "@/lib/viaticos/googleMaps";
+import { calculateViaticos, resolveZoneClassification } from "@/lib/viaticos/googleMaps";
 import { findOrCreateClient } from "@/lib/clients"
 import { formatDateMX } from "@/lib/utils"
 import crypto from "crypto"
@@ -101,7 +101,13 @@ export async function POST(req: NextRequest) {
         address:       address || "No especificada",
         city:          city || "No especificada",
         state:         state || "México",
-        isOutsideZone: viaticosResult.viaticosAmount > 0 || viaticosResult.requiresManualQuote || body.requiresManualQuote === true,
+        isOutsideZone: resolveZoneClassification({
+          city,
+          state,
+          distanceKm: !viaticosResult.routeNotResolved ? viaticosResult.distanceKm : null,
+          viaticosAmount: viaticosResult.viaticosAmount,
+          requiresManualQuote: viaticosResult.requiresManualQuote || body.requiresManualQuote === true,
+        }).status === "foraneo",
         viaticosAmount: viaticosResult.viaticosAmount || 0,
         distanceKm:    viaticosResult.distanceKm,
         durationSec:   viaticosResult.durationSec,

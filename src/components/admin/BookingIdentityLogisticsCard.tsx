@@ -505,24 +505,24 @@ export function BookingIdentityLogisticsCard({
   }
 
   return (
-    <Card className="bg-card border border-border rounded-2xl shadow-xs overflow-hidden min-w-0">
-      <CardContent className="p-4 sm:p-6 space-y-4 min-w-0">
+    <Card className="bg-card border border-border rounded-2xl shadow-xs overflow-hidden min-w-0 max-w-full">
+      <CardContent className="p-4 sm:p-6 space-y-4 min-w-0 max-w-full">
         {/* Fila superior: Folio + Nombre + Badge de Etapa + Acciones rápidas */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border/50 min-w-0">
-          <div className="flex items-start sm:items-center gap-3 min-w-0">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border/50 min-w-0 max-w-full">
+          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
             <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
               <User className="w-5 h-5 text-primary" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <span className="font-mono font-black text-xs sm:text-sm tracking-wider px-2.5 py-0.5 rounded-lg bg-[#6F0D2B]/10 text-[#6F0D2B] dark:text-rose-400 border border-[#6F0D2B]/20 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+                <span className="font-mono font-black text-xs sm:text-sm tracking-wider px-2.5 py-0.5 rounded-lg bg-[#6F0D2B]/10 text-[#6F0D2B] dark:text-rose-400 border border-[#6F0D2B]/20">
                   {shortId}
                 </span>
-                <Badge variant="outline" className={cn("text-[10px] font-black uppercase tracking-wider shrink-0", stage.badgeClass)}>
+                <Badge variant="outline" className={cn("text-[10px] font-black uppercase tracking-wider", stage.badgeClass)}>
                   {stage.label}
                 </Badge>
                 {expiryMeta && (
-                  <Badge variant="outline" className={cn("text-[10px] font-bold shrink-0", expiryMeta.toneClass)}>
+                  <Badge variant="outline" className={cn("text-[10px] font-bold", expiryMeta.toneClass)}>
                     <Clock4 className="w-3 h-3 mr-1 shrink-0" />
                     {expiryMeta.text}
                   </Badge>
@@ -530,26 +530,26 @@ export function BookingIdentityLogisticsCard({
                 <Badge
                   variant="outline"
                   className={cn(
-                    "text-[10px] font-bold shrink-0",
+                    "text-[10px] font-bold",
                     Number(form.guestCount) > 0
                       ? "bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/30"
                       : "bg-muted text-muted-foreground border-border/60"
                   )}
                 >
                   <Users className="w-3 h-3 mr-1 shrink-0" />
-                  {Number(form.guestCount) > 0 ? `${form.guestCount} invitados` : "Invitados: Por definir"}
+                  {Number(form.guestCount) > 0 ? `${form.guestCount} pax` : "Sin aforo"}
                 </Badge>
                 <Badge
                   variant="outline"
                   className={cn(
-                    "text-[10px] font-bold shrink-0",
+                    "text-[10px] font-bold",
                     form.clientProvidesAudio
                       ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35"
                       : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
                   )}
                 >
                   <Volume2 className="w-3 h-3 mr-1 shrink-0" />
-                  {form.clientProvidesAudio ? "Audio por Cliente (Solo Backline)" : "Audio Vendetta"}
+                  {form.clientProvidesAudio ? "Audio Cliente" : "Audio Vendetta"}
                 </Badge>
                 {followUpCount > 0 && stage.label !== "Confirmado" && (
                   <span className="text-[10px] font-mono text-muted-foreground px-1.5 py-0.5 rounded bg-muted border border-border/50">
@@ -557,22 +557,22 @@ export function BookingIdentityLogisticsCard({
                   </span>
                 )}
               </div>
-              <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight truncate mt-1">
+              <h1 className="text-xl sm:text-2xl font-black text-foreground tracking-tight break-words mt-1">
                 {form.clientName}
               </h1>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2 w-full sm:w-auto min-w-0">
             {waHref && (
               <Button
                 size="sm"
                 asChild
-                className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-1.5"
+                className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto min-h-[38px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-2"
               >
                 <a href={waHref} target="_blank" rel="noopener noreferrer">
                   <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                  WhatsApp
+                  <span>WhatsApp</span>
                 </a>
               </Button>
             )}
@@ -581,11 +581,11 @@ export function BookingIdentityLogisticsCard({
               size="sm"
               variant="outline"
               asChild
-              className="h-9 px-3 rounded-xl text-xs font-bold gap-1.5 border-border"
+              className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto min-h-[38px] rounded-xl text-xs font-bold gap-2 border-border"
             >
               <Link href={`/propuesta/${shortId}`} target="_blank" rel="noopener noreferrer">
-                <ExternalLink className="w-3.5 h-3.5" />
-                Propuesta
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                <span>Propuesta</span>
               </Link>
             </Button>
 
@@ -594,21 +594,22 @@ export function BookingIdentityLogisticsCard({
               size="sm"
               variant="outline"
               onClick={handleCopyProposal}
-              className="h-9 w-9 p-0 rounded-xl border-border"
+              className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto min-h-[38px] rounded-xl border-border text-xs font-bold gap-2"
               title="Copiar enlace público"
             >
-              {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> : <Copy className="w-3.5 h-3.5 shrink-0" />}
+              <span>{copiedLink ? "Copiado" : "Copiar Link"}</span>
             </Button>
 
             <Button
               size="sm"
               variant="outline"
               asChild
-              className="h-9 px-3 rounded-xl text-xs font-bold gap-1.5 border-red-500/30 text-red-600 hover:bg-red-500/10"
+              className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto min-h-[38px] rounded-xl text-xs font-bold gap-2 border-red-500/30 text-red-600 hover:bg-red-500/10"
             >
               <a href={`/api/admin/contract/${bookingId}?t=${Date.now()}${(clientProvidesContract || ["pendiente", "pendiente_aprobacion", "propuesta_enviada", "cotizado", "requiere_llamada", "llamada_agendada", "no_cerrado"].includes((status || "").toLowerCase())) ? "&type=quote" : ""}`}>
-                <FileText className="w-3.5 h-3.5" />
-                PDF
+                <FileText className="w-3.5 h-3.5 shrink-0" />
+                <span>PDF</span>
               </a>
             </Button>
 
@@ -618,10 +619,10 @@ export function BookingIdentityLogisticsCard({
                 size="sm"
                 variant="outline"
                 onClick={() => setIsEditing(true)}
-                className="h-9 px-3 rounded-xl text-xs font-bold gap-1.5 border-primary/30 text-primary hover:bg-primary/10"
+                className="col-span-2 sm:col-span-1 w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto min-h-[38px] rounded-xl text-xs font-bold gap-2 border-primary/30 text-primary hover:bg-primary/10"
               >
-                <Pencil className="w-3.5 h-3.5" />
-                Editar
+                <Pencil className="w-3.5 h-3.5 shrink-0" />
+                <span>Editar</span>
               </Button>
             )}
           </div>
@@ -832,7 +833,7 @@ export function BookingIdentityLogisticsCard({
               </label>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/40">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2 border-t border-border/40 min-w-0">
               <Button
                 type="button"
                 size="sm"
@@ -842,70 +843,70 @@ export function BookingIdentityLogisticsCard({
                   setForm(buildPropsForm())
                   setIsEditing(false)
                 }}
-                className="h-9 px-4 rounded-xl text-xs"
+                className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto rounded-xl text-xs gap-2"
               >
-                <X className="w-3.5 h-3.5 mr-1" />
-                Cancelar
+                <X className="w-3.5 h-3.5 shrink-0" />
+                <span>Cancelar</span>
               </Button>
               <Button
                 type="submit"
                 size="sm"
                 disabled={isPending}
-                className="h-9 px-5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white"
+                className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-4 py-2.5 h-auto rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white gap-2"
               >
-                {isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> : <Check className="w-3.5 h-3.5 mr-1.5" />}
-                {isPending ? "Guardando..." : "Guardar"}
+                {isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <Check className="w-3.5 h-3.5 shrink-0" />}
+                <span>{isPending ? "Guardando..." : "Guardar"}</span>
               </Button>
             </div>
           </form>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs min-w-0">
-            <div className="p-3 rounded-xl bg-muted/30 border border-border/50 space-y-1 min-w-0">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs min-w-0 max-w-full">
+            <div className="p-3 rounded-xl bg-muted/30 border border-border/50 space-y-1 min-w-0 max-w-full">
               <span className="text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">
                 <Phone className="w-3 h-3 text-primary shrink-0" /> Contacto
               </span>
-              <div className="font-mono font-bold text-foreground truncate">{validPhone || "Sin teléfono"}</div>
+              <div className="font-mono font-bold text-foreground break-words">{validPhone || "Sin teléfono"}</div>
               {form.clientEmail && (
                 <div className="flex items-center gap-1 text-[11px] text-muted-foreground min-w-0">
                   <Mail className="w-3 h-3 shrink-0" />
-                  <span className="truncate">{form.clientEmail}</span>
+                  <span className="break-all">{form.clientEmail}</span>
                 </div>
               )}
             </div>
 
-            <div className="p-3 rounded-xl bg-muted/30 border border-border/50 space-y-1 min-w-0">
+            <div className="p-3 rounded-xl bg-muted/30 border border-border/50 space-y-1 min-w-0 max-w-full">
               <span className="text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">
                 <Calendar className="w-3 h-3 text-primary shrink-0" /> Fecha, Horario &amp; Aforo
               </span>
-              <div className="font-bold text-foreground capitalize truncate">
+              <div className="font-bold text-foreground capitalize break-words">
                 {requestedDate ? formatDateMX(requestedDate, "EEE d MMM yyyy") : "Por definir"}
               </div>
-              <div className="font-mono text-[11px] text-muted-foreground flex items-center gap-1">
+              <div className="font-mono text-[11px] text-muted-foreground flex items-center gap-1 min-w-0">
                 <Clock className="w-3 h-3 shrink-0" />
-                <span>Show: {form.startTime} — {form.endTime} ({durationHours}h)</span>
+                <span className="break-words">Show: {form.startTime} — {form.endTime} ({durationHours}h)</span>
               </div>
-              <div className="font-mono text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
+              <div className="font-mono text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold break-words">
                 Cita/Montaje: {form.arrivalTime || "Por definir"} · Soundcheck: {form.setupTime || "Por definir"}
               </div>
-              <div className="text-[11px] font-bold text-foreground flex items-center gap-1 pt-0.5">
+              <div className="text-[11px] font-bold text-foreground flex items-center gap-1 pt-0.5 min-w-0">
                 <Users className="w-3 h-3 text-violet-500 shrink-0" />
-                <span>
+                <span className="break-words">
                   {Number(form.guestCount) > 0
                     ? `${form.guestCount} invitados${form.venueType ? ` · ${form.venueType}` : ""}`
                     : `Sin aforo definido${form.venueType ? ` · ${form.venueType}` : ""}`}
                 </span>
               </div>
-              <div className="text-[11px] text-muted-foreground">
+              <div className="text-[11px] text-muted-foreground break-words">
                 Vestimenta: <span className="font-semibold text-foreground">{formatDressCodeLabel(form.dressCode)}</span>
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-muted/30 border border-border/50 space-y-1.5 min-w-0 sm:col-span-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="p-3 rounded-xl bg-muted/30 border border-border/50 space-y-1.5 min-w-0 max-w-full sm:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                 <span className="text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">
                   <MapPin className="w-3 h-3 text-amber-500 shrink-0" /> Recinto &amp; Ubicación
                 </span>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
                   <MapsStatusBadge mapsLink={form.mapsLink} lat={lat} lng={lng} />
                   {effectiveMapsUrl && (
                     <a
@@ -914,59 +915,60 @@ export function BookingIdentityLogisticsCard({
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline shrink-0"
                     >
-                      <ExternalLink className="w-3 h-3" /> Maps
+                      <ExternalLink className="w-3 h-3 shrink-0" /> Maps
                     </a>
                   )}
                 </div>
               </div>
-              <div className="font-bold text-foreground truncate">
+              <div className="font-bold text-foreground break-words">
                 {form.address || "Recinto por definir"}
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[11px] text-muted-foreground truncate">
+              <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                <div className="text-[11px] text-muted-foreground break-words min-w-0">
                   {[form.city, form.state].filter(Boolean).join(", ") || "Por definir"}
                   {form.guestCount ? ` · ${form.guestCount} pax` : ""}
                   {form.venueType ? ` · ${form.venueType}` : ""}
                 </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
                   <button
                     type="button"
                     disabled={audioToggling}
                     onClick={handleToggleClientAudio}
                     className={cn(
-                      "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer",
+                      "w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight inline-flex items-center justify-center gap-2 px-3 py-2 h-auto rounded-lg border text-[11px] font-bold transition-colors cursor-pointer",
                       form.clientProvidesAudio
                         ? "bg-amber-500/15 border-amber-500/35 text-amber-800 dark:text-amber-300 hover:bg-amber-500/25"
                         : "bg-muted/60 border-border text-muted-foreground hover:text-foreground hover:bg-muted"
                     )}
                     title="Alternar si el cliente provee el audio PA y sincronizar con Evento"
                   >
-                    {audioToggling ? <Loader2 className="w-3 h-3 animate-spin" /> : <Volume2 className="w-3 h-3 shrink-0" />}
-                    {form.clientProvidesAudio ? "Audio: Cliente (Cambiar)" : "Audio: Vendetta (Cambiar)"}
+                    {audioToggling ? <Loader2 className="w-3 h-3 animate-spin shrink-0" /> : <Volume2 className="w-3 h-3 shrink-0" />}
+                    <span>{form.clientProvidesAudio ? "Audio: Cliente" : "Audio: Vendetta"}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowMusicianPreview((v) => !v)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold hover:bg-emerald-500/20 transition-colors cursor-pointer"
+                    className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight inline-flex items-center justify-center gap-2 px-3 py-2 h-auto rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold hover:bg-emerald-500/20 transition-colors cursor-pointer"
                   >
                     <MessageCircle className="w-3 h-3 shrink-0" />
-                    {showMusicianPreview ? "Ocultar WhatsApp Banda" : "Ver WhatsApp Banda"}
+                    <span>{showMusicianPreview ? "Ocultar Banda" : "WhatsApp Banda"}</span>
                   </button>
                   {mapsStatus.status !== "verified" && pinRequestWaUrl && (
                     <a
                       href={pinRequestWaUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-bold hover:bg-amber-500/25 transition-colors shrink-0"
+                      title="Pedir Pin por WhatsApp"
+                      className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight inline-flex items-center justify-center gap-2 px-3 py-2 h-auto rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-bold hover:bg-amber-500/25 transition-colors"
                     >
                       <MessageCircle className="w-3 h-3 shrink-0" />
-                      Pedir Pin por WhatsApp
+                      <span>Pedir Pin</span>
                     </a>
                   )}
                 </div>
               </div>
               {form.musicianNotes && (
-                <div className="text-[11px] text-foreground/85 bg-amber-500/5 border border-amber-500/20 rounded-lg px-2.5 py-1.5">
+                <div className="text-[11px] text-foreground/85 bg-amber-500/5 border border-amber-500/20 rounded-lg px-2.5 py-1.5 break-words">
                   <span className="font-bold text-amber-700 dark:text-amber-300">Notas Banda:</span> {form.musicianNotes}
                 </div>
               )}
@@ -1020,25 +1022,25 @@ export function BookingIdentityLogisticsCard({
 
         {/* Controles rápidos de Prórroga (+48h) y No Cerrado */}
         {!isEditing && stage.label !== "Confirmado" && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/50 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/50 min-w-0 max-w-full">
             <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 min-w-0">
               <Clock4 className="w-3.5 h-3.5 shrink-0 text-primary" />
-              <span className="truncate">
-                {expiryMeta ? `Vigencia actual: ${expiryMeta.text}` : "Ventana comercial estándar (7 días al enviar propuesta)"}
+              <span className="break-words">
+                {expiryMeta ? `Vigencia actual: ${expiryMeta.text}` : "Ventana comercial: 7 días al enviar"}
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
                 disabled={lifecycleLoading !== null}
                 onClick={handleExtend48h}
-                className="h-8 px-3 rounded-xl text-xs font-bold gap-1.5 border-blue-500/30 text-blue-600 dark:text-blue-400 hover:bg-blue-500/10"
+                className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto rounded-xl text-xs font-bold gap-2 border-blue-500/30 text-blue-600 dark:text-blue-400 hover:bg-blue-500/10"
               >
-                {lifecycleLoading === "extend" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Clock4 className="w-3.5 h-3.5" />}
-                Dar Prórroga (+48h)
+                {lifecycleLoading === "extend" ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <Clock4 className="w-3.5 h-3.5 shrink-0" />}
+                <span>Prórroga +48h</span>
               </Button>
 
               {stage.label !== "Archivo" && !confirmNotClosed && (
@@ -1048,15 +1050,15 @@ export function BookingIdentityLogisticsCard({
                   variant="outline"
                   disabled={lifecycleLoading !== null}
                   onClick={() => setConfirmNotClosed(true)}
-                  className="h-8 px-3 rounded-xl text-xs font-bold gap-1.5 border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/10"
+                  className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto rounded-xl text-xs font-bold gap-2 border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/10"
                 >
-                  <ArchiveX className="w-3.5 h-3.5" />
-                  No Cerrado
+                  <ArchiveX className="w-3.5 h-3.5 shrink-0" />
+                  <span>No Cerrado</span>
                 </Button>
               )}
 
               {stage.label !== "Archivo" && confirmNotClosed && (
-                <div className="inline-flex items-center gap-1.5 bg-red-500/10 border border-red-500/30 px-2 py-1 rounded-xl">
+                <div className="flex flex-wrap items-center gap-2 bg-red-500/10 border border-red-500/30 px-2.5 py-2 rounded-xl w-full sm:w-auto min-w-0">
                   <span className="text-[11px] font-bold text-red-600 dark:text-red-400">¿Archivar?</span>
                   <Button
                     type="button"
@@ -1064,9 +1066,9 @@ export function BookingIdentityLogisticsCard({
                     variant="destructive"
                     disabled={lifecycleLoading !== null}
                     onClick={handleMarkNotClosed}
-                    className="h-6 px-2.5 text-[11px] font-bold rounded-lg"
+                    className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2 h-auto text-[11px] font-bold rounded-lg"
                   >
-                    {lifecycleLoading === "close" ? <Loader2 className="w-3 h-3 animate-spin" /> : "Confirmar"}
+                    {lifecycleLoading === "close" ? <Loader2 className="w-3 h-3 animate-spin shrink-0" /> : "Confirmar"}
                   </Button>
                   <Button
                     type="button"
@@ -1074,7 +1076,7 @@ export function BookingIdentityLogisticsCard({
                     variant="ghost"
                     disabled={lifecycleLoading !== null}
                     onClick={() => setConfirmNotClosed(false)}
-                    className="h-6 px-2 text-[11px] rounded-lg"
+                    className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2 h-auto text-[11px] rounded-lg"
                   >
                     Cancelar
                   </Button>
@@ -1091,19 +1093,19 @@ export function BookingIdentityLogisticsCard({
           if (!open && !isPending) setPricingConfirmModal(null)
         }}
       >
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="w-[calc(100%-1.5rem)] sm:max-w-lg min-w-0">
           <DialogHeader>
-            <DialogTitle className="text-base font-black uppercase tracking-tight">
-              Evento Confirmado: ¿Modificar monto aprobado?
+            <DialogTitle className="text-base font-black uppercase tracking-tight break-words">
+              Evento Confirmado: ¿Modificar monto?
             </DialogTitle>
-            <DialogDescription className="text-xs leading-relaxed">
+            <DialogDescription className="text-xs leading-relaxed break-words">
               Este evento ya está confirmado. El cambio en el mapa, zona o duración modificaría el acuerdo comercial actual:
             </DialogDescription>
           </DialogHeader>
 
           {pricingConfirmModal && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs min-w-0">
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-1 min-w-0">
                 <div className="text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                   Acuerdo Aprobado Actual
                 </div>
@@ -1114,7 +1116,7 @@ export function BookingIdentityLogisticsCard({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-1">
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-1 min-w-0">
                 <div className="text-[10px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400">
                   Nuevo Cálculo Detectado
                 </div>
@@ -1127,7 +1129,7 @@ export function BookingIdentityLogisticsCard({
             </div>
           )}
 
-          <DialogFooter className="flex-col sm:flex-row gap-2 pt-2">
+          <DialogFooter className="flex-col sm:flex-row gap-2 pt-2 min-w-0">
             <Button
               type="button"
               disabled={isPending || !pricingConfirmModal}
@@ -1138,9 +1140,9 @@ export function BookingIdentityLogisticsCard({
                   recalculateConfirmedPricing: false,
                 })
               }}
-              className="w-full sm:w-auto font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+              className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
             >
-              Conservar acuerdo actual (${pricingConfirmModal?.currentFinancials.clientTotal.toLocaleString("es-MX")})
+              Conservar Acuerdo
             </Button>
             <Button
               type="button"
@@ -1153,9 +1155,9 @@ export function BookingIdentityLogisticsCard({
                   recalculateConfirmedPricing: true,
                 })
               }}
-              className="w-full sm:w-auto font-bold border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10"
+              className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto font-bold border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10"
             >
-              Sí, actualizar monto aprobado
+              Actualizar Monto
             </Button>
           </DialogFooter>
         </DialogContent>

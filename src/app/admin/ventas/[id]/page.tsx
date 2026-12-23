@@ -210,6 +210,14 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
   )
 
   const resolvedViaticos = Number(booking.viaticosAmount) || 0
+  const resolvedIsOutsideZone =
+    booking.isOutsideZone ||
+    resolvedViaticos > 0 ||
+    (booking.distanceKm !== null && booking.distanceKm !== undefined && booking.distanceKm > 25)
+      ? true
+      : booking.isOutsideZone === false
+        ? false
+        : undefined
   const resolvedDiscount = Math.abs(Number(booking.discountAmount) || 0)
 
   const effectiveStartTime = booking.event?.performanceStart || (booking.event as any)?.startTime || booking.startTime || "21:00"
@@ -274,19 +282,19 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
   }))
 
   return (
-    <div className="p-4 sm:p-6 md:p-8 bg-background min-h-screen min-w-0">
-      <div className="max-w-5xl mx-auto space-y-6 min-w-0">
+    <div className="p-4 sm:p-6 md:p-8 bg-background min-h-screen min-w-0 max-w-full overflow-x-hidden">
+      <div className="max-w-5xl mx-auto space-y-6 min-w-0 max-w-full">
         {/* Breadcrumb + Atajos superiores (sin wizard modal duplicado) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 min-w-0 max-w-full">
           <nav className="flex flex-wrap items-center gap-1 text-xs sm:text-sm text-muted-foreground font-medium min-w-0">
             <Link href="/admin" className="hover:text-foreground transition-colors">Inicio</Link>
             <ChevronRight className="w-3.5 h-3.5 opacity-40 shrink-0" />
-            <Link href="/admin/ventas" className="hover:text-foreground transition-colors truncate">Ventas</Link>
+            <Link href="/admin/ventas" className="hover:text-foreground transition-colors break-words">Ventas</Link>
             <ChevronRight className="w-3.5 h-3.5 opacity-40 shrink-0" />
-            <span className="text-foreground font-black truncate">{booking.shortId}</span>
+            <span className="text-foreground font-black break-words">{booking.shortId}</span>
           </nav>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
             <BookingStatusSwitcher
               bookingId={booking.id}
               currentStatus={booking.status}
@@ -295,10 +303,10 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
             />
             <Link
               href="/admin/eventos"
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-blue-600/10 border border-blue-600/20 text-blue-600 text-xs font-bold hover:bg-blue-600/20 transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[36px] h-auto px-3 py-2 rounded-xl bg-blue-600/10 border border-blue-600/20 text-blue-600 text-xs font-bold hover:bg-blue-600/20 transition-colors whitespace-normal leading-tight"
             >
-              <LayoutList className="w-3.5 h-3.5" />
-              Agenda
+              <LayoutList className="w-3.5 h-3.5 shrink-0" />
+              <span>Agenda</span>
             </Link>
             <CancelBookingButton
               bookingId={booking.id}
@@ -307,7 +315,7 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
               redirectOnSuccess={true}
               variant="outline"
               label=""
-              className="inline-flex items-center justify-center h-9 w-9 rounded-xl bg-red-600/10 border border-red-600/20 text-red-600 hover:bg-red-600/20 p-0"
+              className="inline-flex items-center justify-center h-9 w-9 shrink-0 rounded-xl bg-red-600/10 border border-red-600/20 text-red-600 hover:bg-red-600/20 p-0"
             />
           </div>
         </div>
@@ -366,11 +374,11 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
               mapsLink={booking.mapsLink || booking.event?.mapsLink || undefined}
               venueType={booking.venueType || booking.ceremonyType}
               guestCount={resolvedGuestCount > 0 ? resolvedGuestCount : undefined}
-              isOutsideZone={booking.isOutsideZone || undefined}
+              isOutsideZone={resolvedIsOutsideZone}
               distanceKm={booking.distanceKm || undefined}
               initialTollCost={booking.tollCost}
               initialFuelCost={booking.fuelCost}
-              initialPackage={booking.packageName || targetPkg?.name || "Show Vendetta - Full Band"}
+              initialPackage={booking.packageName || targetPkg?.name || "Show Vendetta (Por definir)"}
               initialBase={resolvedBase}
               initialViaticos={resolvedViaticos}
               initialDiscount={resolvedDiscount}
@@ -426,7 +434,7 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
                 <Button
                   asChild
                   variant="outline"
-                  className="w-full h-10 border-primary/30 text-primary hover:bg-primary/10 font-bold text-xs gap-2 rounded-xl"
+                  className="w-full min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto min-h-[44px] border-primary/30 text-primary hover:bg-primary/10 font-bold text-xs gap-2 rounded-xl"
                 >
                   <Link
                     href={`/admin/ventas/manual?${new URLSearchParams({
@@ -437,8 +445,8 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
                       city: booking.city || ""
                     }).toString()}`}
                   >
-                    <FilePlus2 className="w-4 h-4" />
-                    Nueva Cotización
+                    <FilePlus2 className="w-4 h-4 shrink-0" />
+                    <span>Nueva Cotización</span>
                   </Link>
                 </Button>
               </CardContent>

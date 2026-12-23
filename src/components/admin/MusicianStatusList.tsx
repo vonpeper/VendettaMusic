@@ -93,26 +93,27 @@ export function MusicianStatusList({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 min-w-0 max-w-full">
       {musicians.map((m: any) => (
         <div 
           key={m.id} 
-          className="flex items-center justify-between p-3 rounded-xl bg-muted/30 border border-border/40"
+          className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-muted/30 border border-border/40 min-w-0"
         >
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-blue-600/10 flex items-center justify-center">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="w-8 h-8 rounded-full bg-blue-600/10 flex items-center justify-center shrink-0">
               <User className="w-4 h-4 text-blue-600" />
             </div>
-            <div>
-              <div className="text-sm font-bold text-foreground">
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-bold text-foreground break-words">
                 {m.musician?.user?.name || "Músico"}
               </div>
-              <div className="text-[10px] text-muted-foreground flex items-center gap-1">
-                <Music className="w-3 h-3" /> {m.musician?.instrument || "Instrumento no especificado"}
+              <div className="text-[10px] text-muted-foreground flex items-center gap-1 min-w-0">
+                <Music className="w-3 h-3 shrink-0" />
+                <span className="break-words">{m.musician?.instrument || "Instrumento no especificado"}</span>
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Badge variant="outline" className={`text-[9px] font-black uppercase tracking-tighter ${getStatusColor(m.status)}`}>
               {getStatusIcon(m.status)}
               <span className="ml-1.5">{getStatusLabel(m.status)}</span>

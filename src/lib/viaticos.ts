@@ -1,3 +1,12 @@
+import {
+  isLocalCity,
+  LOCAL_MUNICIPALITIES,
+  normalizeGeoText,
+  resolveZoneClassification,
+} from "./viaticos/zone"
+
+export { isLocalCity, LOCAL_MUNICIPALITIES, resolveZoneClassification }
+
 /**
  * Redondea viáticos hacia arriba en bloques de $100 MXN.
  * Función pura compartida de forma segura entre cliente y servidor.
@@ -8,15 +17,6 @@ export function roundTo100(amount: number): number {
 }
 
 export const roundTo500 = roundTo100;
-
-// ZONA 1: Ciudades y colonias dentro de la zona sin viáticos (Valle de Toluca)
-const ZONA_LOCAL = [
-  "toluca", "toluca de lerdo", "metepec", "zinacantepec", "zinaca", "ocoyoacac", "san mateo atenco", "lerma",
-  "santiago tianguistenco", "tianguistenco", "capulhuac", "xonacatlan",
-  "almoloya de juarez", "temoaya", "otzolotepec", "mexicaltzingo", "calimaya",
-  "tenango del valle", "tenango", "san antonio la isla", "rayon", "chapultepec",
-  "almoloya del rio", "santa cruz atizapan", "texcalyacac", "joquicingo"
-]
 
 // ZONA 2: Media Distancia
 const ZONA_2 = [
@@ -42,14 +42,6 @@ export interface ViaticosResult {
   description: string
 }
 
-function normalize(str: string): string {
-  return str
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim()
-}
-
 export interface ViaticosConfig {
   zona2Rate?: number | null
   zona3Rate?: number | null
@@ -57,21 +49,13 @@ export interface ViaticosConfig {
   zona3Cities?: string | null
 }
 
-export function isLocalCity(city: string, state?: string): boolean {
-  if (!city) return false
-  const normCity = normalize(city)
-  const normState = state ? normalize(state) : ""
-  const isStateOk = !normState || normState.includes("mexico") || normState.includes("edomex")
-  if (!isStateOk) return false
-  return ZONA_LOCAL.some(z => {
-    const normZ = normalize(z)
-    return normCity === normZ || normCity.includes(normZ)
-  })
-}
-
+/**
+ * @deprecated Preferir `calculateViaticos` en `@/lib/viaticos/googleMaps` + `resolveZoneClassification` en `@/lib/viaticos/zone`.
+ * Mantenido únicamente como fallback de compatibilidad cuando Google Maps / OSRM no responde.
+ */
 export function calcularViatcos(city: string, state?: string, config?: ViaticosConfig): ViaticosResult {
-  const normCity = normalize(city)
-  const normState = state ? normalize(state) : ""
+  const normCity = normalizeGeoText(city)
+  const normState = normalizeGeoText(state)
 
   const isLocal = isLocalCity(city, state)
   if (isLocal) {
@@ -92,7 +76,7 @@ export function calcularViatcos(city: string, state?: string, config?: ViaticosC
     ? config.zona3Cities.split(",").map(c => c.trim()).filter(Boolean)
     : ZONA_3;
 
-  const isZona2 = activeZona2.some(z => normalize(z) === normCity || (normState && normalize(z) === normState))
+  const isZona2 = activeZona2.some(z => normalizeGeoText(z) === normCity || (normState && normalizeGeoText(z) === normState))
   if (isZona2) {
     return {
       isOutsideZone: true,
@@ -102,7 +86,7 @@ export function calcularViatcos(city: string, state?: string, config?: ViaticosC
     }
   }
 
-  const isZona3 = activeZona3.some(z => normalize(z) === normCity || (normState && normalize(z) === normState))
+  const isZona3 = activeZona3.some(z => normalizeGeoText(z) === normCity || (normState && normalizeGeoText(z) === normState))
   if (isZona3) {
     return {
       isOutsideZone: true,

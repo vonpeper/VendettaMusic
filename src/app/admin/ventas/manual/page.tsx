@@ -7,8 +7,7 @@ import { Button } from "@/components/ui/button"
 
 import { redirect } from "next/navigation"
 import { parseInquiryDetails } from "@/lib/inquiry-parser"
-import { isLocalCity } from "@/lib/viaticos"
-import { calculateViaticos } from "@/lib/viaticos/googleMaps"
+import { calculateViaticos, resolveZoneClassification } from "@/lib/viaticos/googleMaps"
 import { calculateShowBasePrice, calculateShowPackageBasePrice, calculateEventHours } from "@/lib/pricing"
 
 interface ManualBookingPageProps {
@@ -179,7 +178,11 @@ export default async function ManualBookingPage({ searchParams }: ManualBookingP
       }
 
       const effectiveCity = venueCity || parsed.city || ""
-      const isOutside = effectiveCity ? !isLocalCity(effectiveCity, venueState) : false
+      const isOutside = resolveZoneClassification({
+        city: effectiveCity,
+        state: venueState,
+        viaticosAmount: parsed.viaticosAmount,
+      }).status === "foraneo"
       const durationHours = (parsed.startTime && parsed.endTime ? calculateEventHours(parsed.startTime, parsed.endTime) : null) || targetPkg?.minDuration || 2
 
       if (targetPkg) {
@@ -257,7 +260,7 @@ export default async function ManualBookingPage({ searchParams }: ManualBookingP
     if (client) {
       const defaultPkg = formattedPackages.find(p => p.name.toLowerCase().includes("essential")) || formattedPackages[0]
       const city = client.city || paramCity || ""
-      const isOutside = city ? !isLocalCity(city) : false
+      const isOutside = resolveZoneClassification({ city }).status === "foraneo"
       const initialBase = defaultPkg ? calculateShowBasePrice(defaultPkg.baseCostPerHour * (defaultPkg.minDuration || 2), isOutside) : undefined
       let initialViat: number | undefined = undefined
       if (city) {
@@ -301,7 +304,7 @@ export default async function ManualBookingPage({ searchParams }: ManualBookingP
 
     const defaultPkg = formattedPackages.find(p => p.name.toLowerCase().includes("essential")) || formattedPackages[0]
     const city = paramCity || ""
-    const isOutside = city ? !isLocalCity(city) : false
+    const isOutside = resolveZoneClassification({ city }).status === "foraneo"
     const initialBase = defaultPkg ? calculateShowBasePrice(defaultPkg.baseCostPerHour * (defaultPkg.minDuration || 2), isOutside) : undefined
     let initialViat: number | undefined = undefined
     if (city) {

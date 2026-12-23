@@ -33,7 +33,7 @@ import {
   type CanonicalPackageKind,
   type ProductionItemDef,
 } from "@/lib/pricing"
-import { isLocalCity } from "@/lib/viaticos"
+import { resolveClosingCardInitialState } from "@/lib/closing-card-state"
 import { toast } from "sonner"
 import { EventCostBreakdownCard } from "@/components/admin/EventCostBreakdownCard"
 
@@ -122,7 +122,7 @@ export function CommercialClosingCard({
   distanceKm,
   initialTollCost = null,
   initialFuelCost = null,
-  initialPackage = "Show Vendetta - Full Band",
+  initialPackage = "Show Vendetta (Por definir)",
   initialBase = 0,
   initialViaticos = 0,
   initialDiscount = 0,
@@ -146,29 +146,30 @@ export function CommercialClosingCard({
     if (kind === "essential" || kind === "full_band" || kind === "festival") {
       return calculateShowPackageBasePrice(getCanonicalCatalogName(kind), hours)
     }
-    return initialBase > 0 ? initialBase : calculateShowPackageBasePrice("Full Band", hours)
+    return initialBase > 0 ? initialBase : 0
   }
 
-  const isCityLocal = city ? isLocalCity(city, state || undefined) : false
-  const initialForaneo = Boolean(isOutsideZone || (!isCityLocal && distanceKm !== undefined && distanceKm > 25))
+  const resolvedInit = resolveClosingCardInitialState({
+    initialPackage,
+    initialBase,
+    durationHours,
+    city,
+    state,
+    isOutsideZone,
+    distanceKm,
+    initialViaticos,
+  })
+  const isCityLocal = resolvedInit.isCityLocal
+  const initialForaneo = resolvedInit.initialForaneo
   const [isForaneo, setIsForaneo] = useState<boolean>(initialForaneo)
 
-  const initialLocalComputed = initialBase > 0
-    ? (initialForaneo ? Math.round(initialBase / 1.20) : initialBase)
-    : 0
-
-  // Inicialización directa desde BD (sin useEffects que reseteen a Essential)
-  const initialKind = detectCanonicalPackageKind(initialPackage, initialLocalComputed)
+  // Inicialización directa desde BD (sin inventar precio Full Band si baseAmount=0 y está Por definir)
+  const initialKind = resolvedInit.packageKind
   const [packageKind, setPackageKind] = useState<BasePackageKind>(initialKind)
-  const [packageName, setPackageName] = useState<string>(initialPackage || "Show Vendetta - Full Band")
+  const [packageName, setPackageName] = useState<string>(resolvedInit.packageName)
 
   // Separación explícita entre tarifa local base (`catalogBasePrice`) y recargo foráneo único (+20%)
-  const [catalogBasePrice, setCatalogBasePrice] = useState<number>(() => {
-    if (initialBase > 0) {
-      return initialLocalComputed
-    }
-    return getCatalogPrice(initialKind)
-  })
+  const [catalogBasePrice, setCatalogBasePrice] = useState<number>(resolvedInit.catalogBasePrice)
 
   // Cálculo determinista de Show Final (sin componer 1.20x dos veces)
   const showFinalPrice = isForaneo ? Math.round(catalogBasePrice * 1.20) : catalogBasePrice
@@ -357,8 +358,8 @@ export function CommercialClosingCard({
 
   // Inicialización determinista de anticipo desde BD
   const initFinancials = useMemo(() => computeEventFinancials({
-    baseShowPrice: initialBase > 0 ? initialBase : getCatalogPrice(initialKind),
-    catalogBasePrice: initialBase > 0 ? (initialForaneo ? Math.round(initialBase / 1.20) : initialBase) : getCatalogPrice(initialKind),
+    baseShowPrice: initialBase > 0 ? initialBase : (resolvedInit.initialForaneo ? Math.round(resolvedInit.catalogBasePrice * 1.20) : resolvedInit.catalogBasePrice),
+    catalogBasePrice: resolvedInit.catalogBasePrice,
     isForaneo: initialForaneo,
     viaticosAmount: initialViaticos > 0 ? initialViaticos : 0,
     discountAmount: Math.abs(initialDiscount),
@@ -369,7 +370,7 @@ export function CommercialClosingCard({
       lineTotal: li.lineTotal,
     })),
     applyIva: Boolean(initialInvoice),
-  }), [initialBase, initialKind, initialForaneo, initialViaticos, initialDiscount, initialLineItems, initialInvoice])
+  }), [initialBase, resolvedInit.catalogBasePrice, initialForaneo, initialViaticos, initialDiscount, initialLineItems, initialInvoice])
 
   const hasInitialDeposit = initialDeposit !== undefined && initialDeposit !== null && !isNaN(Number(initialDeposit))
   const matchesAuto50Init = hasInitialDeposit && Math.abs(Number(initialDeposit) - initFinancials.requiredDeposit) <= 1
@@ -491,23 +492,23 @@ export function CommercialClosingCard({
   }
 
   return (
-    <div className="space-y-6 min-w-0">
+    <div className="space-y-6 min-w-0 max-w-full">
       {/* TARJETA 2: COTIZADOR COMERCIAL */}
-      <div className="bg-card border border-border rounded-2xl shadow-xs p-4 sm:p-6 space-y-5 min-w-0">
-        <div className="flex items-center justify-between pb-3 border-b border-border/50 min-w-0">
+      <div className="bg-card border border-border rounded-2xl shadow-xs p-4 sm:p-6 space-y-5 min-w-0 max-w-full">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border/50 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
             <Sparkles className="w-4 h-4 text-[#6F0D2B] dark:text-rose-400 shrink-0" />
-            <h2 className="text-sm sm:text-base font-black uppercase tracking-tight text-foreground truncate">
+            <h2 className="text-sm sm:text-base font-black uppercase tracking-tight text-foreground break-words">
               Cotizador Comercial
             </h2>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             {guestCount && guestCount > 0 ? (
               <span className="text-[11px] font-bold text-violet-700 dark:text-violet-300 bg-violet-500/10 border border-violet-500/20 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1">
-                <Users className="w-3 h-3" /> {guestCount} pax
+                <Users className="w-3 h-3 shrink-0" /> {guestCount} pax
               </span>
             ) : null}
-            <span className="text-xs font-mono font-bold text-muted-foreground shrink-0">
+            <span className="text-xs font-mono font-bold text-muted-foreground">
               {durationHours}h show
             </span>
           </div>
@@ -515,12 +516,12 @@ export function CommercialClosingCard({
 
         {/* Alerta visible si la tarifa guardada sigue en base 2h aunque el show dura >= 3h */}
         {showsDurationMismatch && expectedCatalogLocalForDuration !== null && (
-          <div className="p-3.5 rounded-xl bg-amber-500/12 border-2 border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="text-xs space-y-0.5">
-              <div className="font-black text-amber-800 dark:text-amber-300">
+          <div className="p-3.5 rounded-xl bg-amber-500/12 border-2 border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0 max-w-full">
+            <div className="text-xs space-y-0.5 min-w-0">
+              <div className="font-black text-amber-800 dark:text-amber-300 break-words">
                 ⚠️ Tarifa desfasada con duración ({durationHours}h show)
               </div>
-              <div className="text-foreground/85">
+              <div className="text-foreground/85 break-words">
                 La tarifa local actual es <strong>{MXN(catalogBasePrice)}</strong>, pero el tabulador para <strong>{durationHours} horas</strong> ({getCanonicalCatalogName(activeKindForDuration)}) es <strong>{MXN(expectedCatalogLocalForDuration)}</strong>{isForaneo ? ` (${MXN(Math.round(expectedCatalogLocalForDuration * 1.2))} foráneo +20%)` : ""}.
               </div>
             </div>
@@ -532,19 +533,19 @@ export function CommercialClosingCard({
                 setCatalogBasePrice(expectedCatalogLocalForDuration)
                 handleSaveOrSend(true, expectedCatalogLocalForDuration)
               }}
-              className="h-9 px-3.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shrink-0 cursor-pointer"
+              className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs cursor-pointer"
             >
-              Aplicar {MXN(expectedCatalogLocalForDuration)} y Guardar
+              Aplicar Tarifa
             </Button>
           </div>
         )}
 
         {/* 1. Paquete Base (Essential | Full Band | Personalizado) */}
-        <div className="space-y-2.5">
+        <div className="space-y-2.5 min-w-0">
           <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
             Paquete Base
           </Label>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 min-w-0">
             {([
               { kind: "essential" as const, label: "Essential", price: getCatalogPrice("essential") },
               { kind: "full_band" as const, label: "Full Band", price: getCatalogPrice("full_band") },
@@ -556,16 +557,16 @@ export function CommercialClosingCard({
                   key={opt.kind}
                   type="button"
                   onClick={() => handleSelectPackageKind(opt.kind)}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer min-w-0 ${
+                  className={`w-full p-3 rounded-xl border text-left transition-all cursor-pointer min-w-0 whitespace-normal ${
                     active
                       ? "bg-[#6F0D2B]/5 dark:bg-[#6F0D2B]/15 border-[#6F0D2B] ring-1 ring-[#6F0D2B]"
                       : "bg-muted/20 border-border hover:bg-muted/40"
                   }`}
                 >
-                  <div className={`text-sm font-black truncate ${active ? "text-[#6F0D2B] dark:text-rose-400" : "text-foreground"}`}>
+                  <div className={`text-sm font-black break-words ${active ? "text-[#6F0D2B] dark:text-rose-400" : "text-foreground"}`}>
                     {opt.label}
                   </div>
-                  <div className="text-[11px] font-mono text-muted-foreground mt-0.5 truncate">
+                  <div className="text-[11px] font-mono text-muted-foreground mt-0.5 break-words">
                     {opt.price !== null ? `${MXN(opt.price)} base local (${durationHours}h)` : "Nombre y tarifa libre"}
                   </div>
                 </button>
@@ -574,7 +575,12 @@ export function CommercialClosingCard({
           </div>
 
           {packageKind === "custom" && (
-            <div className="pt-1">
+            <div className="pt-1 space-y-1.5">
+              {catalogBasePrice === 0 && (
+                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                  Estado comercial: <strong>Por definir</strong> — elige Essential, Full Band o captura una tarifa base manual antes de enviar propuesta.
+                </div>
+              )}
               <Input
                 value={packageName}
                 onChange={(e) => setPackageName(e.target.value)}
@@ -601,24 +607,24 @@ export function CommercialClosingCard({
             <button
               type="button"
               onClick={() => setIsForaneo(prev => !prev)}
-              className="flex items-center gap-1.5 text-xs font-bold cursor-pointer shrink-0"
+              className="flex items-center gap-2 text-xs font-bold cursor-pointer whitespace-normal min-w-0"
             >
               {isForaneo ? (
                 <>
-                  <ToggleRight className="w-6 h-6 text-[#6F0D2B] dark:text-rose-400" />
+                  <ToggleRight className="w-6 h-6 text-[#6F0D2B] dark:text-rose-400 shrink-0" />
                   <span className="text-[#6F0D2B] dark:text-rose-400">Foráneo (+20%)</span>
                 </>
               ) : (
                 <>
-                  <ToggleLeft className="w-6 h-6 text-muted-foreground" />
+                  <ToggleLeft className="w-6 h-6 text-muted-foreground shrink-0" />
                   <span className="text-muted-foreground">Local</span>
                 </>
               )}
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border/50">
-            <div className="space-y-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border/50 min-w-0">
+            <div className="space-y-1 min-w-0">
               <Label className="text-xs font-bold text-foreground">Tarifa Base Local ($)</Label>
               <Input
                 type="number"
@@ -630,26 +636,26 @@ export function CommercialClosingCard({
               />
             </div>
 
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <Label className="text-xs font-bold text-foreground">Show Final al Cliente</Label>
-              <div className="h-10 px-3 rounded-xl bg-background border border-border flex items-center justify-between font-mono text-sm">
-                <span className="text-[11px] text-muted-foreground truncate">
+              <div className="min-h-[40px] h-auto px-3 py-2 rounded-xl bg-background border border-border flex flex-wrap items-center justify-between gap-2 font-mono text-sm min-w-0">
+                <span className="text-[11px] text-muted-foreground break-words">
                   {isForaneo ? "Incluye +20%" : "Sin recargo"}
                 </span>
-                <span className="font-black text-foreground">{MXN(showFinalPrice)}</span>
+                <span className="font-black text-foreground shrink-0">{MXN(showFinalPrice)}</span>
               </div>
             </div>
           </div>
 
           {/* Desglose explícito determinista + ajuste rápido por horas del show */}
-          <div className="text-xs font-mono px-3 py-2 rounded-lg bg-background border border-border/60 text-foreground flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-mono px-3 py-2 rounded-lg bg-background border border-border/60 text-foreground flex flex-wrap items-center justify-between gap-2 min-w-0">
             {isForaneo ? (
-              <span>
+              <span className="break-words min-w-0">
                 Base <strong>{MXN(catalogBasePrice)}</strong> + Foráneo 20% (<strong>{MXN(foraneoSurcharge)}</strong>) ={" "}
                 <strong className="text-[#6F0D2B] dark:text-rose-400">{MXN(showFinalPrice)}</strong>
               </span>
             ) : (
-              <span>
+              <span className="break-words min-w-0">
                 Tarifa Local Base = <strong>{MXN(showFinalPrice)}</strong>
               </span>
             )}
@@ -657,18 +663,18 @@ export function CommercialClosingCard({
               <button
                 type="button"
                 onClick={() => setCatalogBasePrice(expectedCatalogLocalForDuration)}
-                className="text-[11px] font-sans font-bold px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 transition-colors cursor-pointer"
+                className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight text-[11px] font-sans font-bold px-3 py-2 h-auto rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 transition-colors cursor-pointer"
               >
-                Ajustar a {durationHours}h ({MXN(expectedCatalogLocalForDuration)})
+                Aplicar {durationHours}h
               </button>
             )}
           </div>
         </div>
 
         {/* 3. Adicionales de Producción (Costos de paso excluidos de nómina) */}
-        <div className="p-4 rounded-xl bg-muted/25 border border-border space-y-3 min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+        <div className="p-4 rounded-xl bg-muted/25 border border-border space-y-3 min-w-0 max-w-full">
+          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <span className="text-xs font-bold uppercase tracking-wider text-foreground flex flex-wrap items-center gap-1.5 min-w-0">
               <Speaker className="w-3.5 h-3.5 text-[#6F0D2B] dark:text-rose-400 shrink-0" />
               <span>Adicionales de Producción</span>
               {guestCount && guestCount > 0 ? (
@@ -681,12 +687,12 @@ export function CommercialClosingCard({
                 </span>
               ) : null}
             </span>
-            <span className="text-xs font-mono font-bold text-foreground">
+            <span className="text-xs font-mono font-bold text-foreground shrink-0">
               {MXN(financials.lineItemsClientTotal)}
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
             {PRODUCTION_CATALOG.map((item) => {
               const isSelected = selectedProduction.has(item.id)
               return (
@@ -694,19 +700,19 @@ export function CommercialClosingCard({
                   key={item.id}
                   type="button"
                   onClick={() => toggleProduction(item.id)}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer space-y-1 min-w-0 ${
+                  className={`w-full p-3 rounded-xl border text-left transition-all cursor-pointer space-y-1 min-w-0 whitespace-normal ${
                     isSelected
                       ? "bg-[#6F0D2B]/5 dark:bg-[#6F0D2B]/15 border-[#6F0D2B] ring-1 ring-[#6F0D2B]"
                       : "bg-background border-border hover:bg-muted/30"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={`text-xs font-bold truncate ${isSelected ? "text-[#6F0D2B] dark:text-rose-400" : "text-foreground"}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                    <span className={`text-xs font-bold break-words min-w-0 ${isSelected ? "text-[#6F0D2B] dark:text-rose-400" : "text-foreground"}`}>
                       {item.name}
                     </span>
                     <span className="text-xs font-mono font-black shrink-0">{MXN(item.clientPrice)}</span>
                   </div>
-                  <div className="text-[10px] text-muted-foreground font-mono flex items-center justify-between">
+                  <div className="text-[10px] text-muted-foreground font-mono flex flex-wrap items-center justify-between gap-2">
                     <span>Prov: {MXN(item.providerCost)}</span>
                     <span className="text-emerald-600 font-bold">Oficina: +{MXN(item.officeMargin)}</span>
                   </div>
@@ -716,55 +722,60 @@ export function CommercialClosingCard({
           </div>
 
           {/* Extras personalizados opcionales */}
-          <div className="pt-2 border-t border-border/50 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-muted-foreground flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5" /> Conceptos Personalizados
+          <div className="pt-2 border-t border-border/50 space-y-2 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+              <span className="text-[11px] font-bold text-muted-foreground flex items-center gap-1.5 min-w-0">
+                <Layers className="w-3.5 h-3.5 shrink-0" />
+                <span className="break-words">Conceptos Personalizados</span>
               </span>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={handleAddCustomItem}
-                className="h-7 px-2.5 text-xs rounded-lg"
+                className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2 h-auto text-xs rounded-lg gap-1.5"
               >
-                <Plus className="w-3 h-3 mr-1" /> Agregar
+                <Plus className="w-3 h-3 shrink-0" />
+                <span>Agregar</span>
               </Button>
             </div>
 
             {customLineItems.map((item) => (
-              <div key={item.id} className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-2.5 rounded-xl bg-background border border-border">
+              <div key={item.id} className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-2.5 rounded-xl bg-background border border-border min-w-0">
                 <Input
                   value={item.description}
                   onChange={(e) => handleUpdateCustomItem(item.id, "description", e.target.value)}
                   placeholder="Descripción..."
-                  className="sm:col-span-6 h-8 text-xs"
+                  className="sm:col-span-6 h-9 text-xs min-w-0"
                 />
-                <Input
-                  type="number"
-                  min={1}
-                  value={item.quantity}
-                  onChange={(e) => handleUpdateCustomItem(item.id, "quantity", e.target.value)}
-                  className="sm:col-span-2 h-8 text-xs font-mono text-center"
-                />
-                <Input
-                  type="number"
-                  min={0}
-                  step={100}
-                  value={item.unitCost || ""}
-                  onChange={(e) => handleUpdateCustomItem(item.id, "unitCost", e.target.value)}
-                  placeholder="$"
-                  className="sm:col-span-3 h-8 text-xs font-mono"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => handleRemoveCustomItem(item.id)}
-                  className="sm:col-span-1 h-8 w-8 text-red-500 hover:bg-red-500/10"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </Button>
+                <div className="grid grid-cols-5 sm:contents gap-2 min-w-0">
+                  <Input
+                    type="number"
+                    min={1}
+                    value={item.quantity}
+                    onChange={(e) => handleUpdateCustomItem(item.id, "quantity", e.target.value)}
+                    className="col-span-2 sm:col-span-2 h-9 text-xs font-mono text-center min-w-0"
+                  />
+                  <Input
+                    type="number"
+                    min={0}
+                    step={100}
+                    value={item.unitCost || ""}
+                    onChange={(e) => handleUpdateCustomItem(item.id, "unitCost", e.target.value)}
+                    placeholder="$"
+                    className="col-span-2 sm:col-span-3 h-9 text-xs font-mono min-w-0"
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Quitar concepto"
+                    onClick={() => handleRemoveCustomItem(item.id)}
+                    className="col-span-1 sm:col-span-1 h-9 w-full sm:w-8 text-red-500 hover:bg-red-500/10"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  </Button>
+                </div>
               </div>
             ))}
           </div>
@@ -772,16 +783,16 @@ export function CommercialClosingCard({
 
         {/* 4. Viáticos Independientes ($0 default local) + Descuento + IVA */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-0">
-          <div className="p-3.5 rounded-xl bg-muted/25 border border-border space-y-2 min-w-0">
-            <div className="flex items-center justify-between gap-1">
+          <div className="p-3.5 rounded-xl bg-muted/25 border border-border space-y-2 min-w-0 max-w-full">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
               <Label className="text-xs font-bold flex items-center gap-1">
-                <Truck className="w-3.5 h-3.5 text-[#FF5A5F]" /> Viáticos ($)
+                <Truck className="w-3.5 h-3.5 text-[#FF5A5F] shrink-0" /> Viáticos ($)
               </Label>
               <button
                 type="button"
                 onClick={handleAutoCalculateViaticos}
                 disabled={calculatingViaticos || !destinationQuery}
-                className="text-[10px] font-bold text-primary hover:underline disabled:opacity-40 cursor-pointer"
+                className="text-[11px] font-bold text-primary hover:underline disabled:opacity-40 cursor-pointer whitespace-normal text-right leading-tight py-1"
               >
                 {calculatingViaticos ? "Calculando..." : "Calcular Ruta"}
               </button>
@@ -805,7 +816,9 @@ export function CommercialClosingCard({
               </span>
             ) : (
               <span className="text-[10px] text-muted-foreground block">
-                {viaticosAmount === 0 ? "$0 en zona local (≤50 km)" : "Excluido de utilidad"}
+                {viaticosAmount === 0
+                  ? (resolvedInit.zoneStatus === "pending" ? "Zona por definir (pendiente GPS/ruta)" : "$0 en zona local (≤25 km)")
+                  : "Excluido de utilidad"}
               </span>
             )}
           </div>
@@ -872,8 +885,8 @@ export function CommercialClosingCard({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs min-w-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
               <span className="font-bold text-foreground">
                 Anticipo {manualDeposit ? "(Manual)" : "(50% Oficial)"}:
               </span>
@@ -884,7 +897,7 @@ export function CommercialClosingCard({
                   setManualDeposit(next)
                   if (!next) setCustomDepositAmount(financials.requiredDeposit)
                 }}
-                className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
+                className="text-[11px] font-bold text-primary hover:underline cursor-pointer whitespace-normal leading-tight py-1"
               >
                 {manualDeposit ? "Usar 50%" : "Ajustar"}
               </button>
@@ -912,35 +925,38 @@ export function CommercialClosingCard({
         </div>
 
         {/* 6. Dos Únicos Botones Claros: Guardar | Enviar Propuesta */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 min-w-0">
           <Button
             type="button"
             variant="outline"
             onClick={() => handleSaveOrSend(true)}
             disabled={loading || showFinalPrice <= 0}
-            className="h-11 rounded-xl font-bold text-xs uppercase tracking-wider gap-2 border-border"
+            className="w-full min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto min-h-[44px] rounded-xl font-bold text-xs uppercase tracking-wider gap-2 border-border"
           >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4 text-primary" />}
-            {loading ? "Guardando..." : "Guardar"}
+            {loading ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Save className="w-4 h-4 text-primary shrink-0" />}
+            <span>{loading ? "Guardando..." : "Guardar"}</span>
           </Button>
 
           <Button
             type="button"
             onClick={() => handleSaveOrSend(false)}
             disabled={loading || showFinalPrice <= 0}
-            className="h-11 rounded-xl font-bold text-xs uppercase tracking-wider gap-2 bg-[#6F0D2B] hover:bg-[#580a22] text-white"
+            className="w-full min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto min-h-[44px] rounded-xl font-bold text-xs uppercase tracking-wider gap-2 bg-[#6F0D2B] hover:bg-[#580a22] text-white"
           >
             {loading ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin" /> Guardando...
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <span>Guardando...</span>
               </>
             ) : isApproved || isConfirmed ? (
               <>
-                <CheckCircle2 className="w-4 h-4" /> Reenviar Propuesta
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Reenviar Propuesta</span>
               </>
             ) : (
               <>
-                <Send className="w-4 h-4" /> Enviar Propuesta
+                <Send className="w-4 h-4 shrink-0" />
+                <span>Enviar Propuesta</span>
               </>
             )}
           </Button>

@@ -321,14 +321,14 @@ DÉCIMA OCTAVA.- ${REPERTOIRE_IDENTITY_CLAUSE}`
                 Este documento constituye un acuerdo legal vinculante entre las partes. La firma digital ha sido registrada y respaldada con sello de tiempo e IP.
               </p>
               
-              <div className="flex justify-center pt-1">
+              <div className="flex justify-center pt-1 min-w-0">
                 <Button 
                   asChild
-                  className="bg-red-600 hover:bg-red-700 text-white text-xs font-black uppercase tracking-wider h-11 px-6 rounded-xl shadow-md transition-all gap-2"
+                  className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-4 py-2.5 h-auto min-h-[44px] bg-red-600 hover:bg-red-700 text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-md transition-all gap-2"
                 >
                   <a href={downloadContractUrl || `/api/admin/contract/${bookingId}?t=${Date.now()}`} target="_blank" rel="noreferrer">
-                    <FileText className="w-4 h-4" />
-                    Descargar Contrato
+                    <FileText className="w-4 h-4 shrink-0" />
+                    <span>Descargar Contrato</span>
                   </a>
                 </Button>
               </div>
@@ -342,10 +342,10 @@ DÉCIMA OCTAVA.- ${REPERTOIRE_IDENTITY_CLAUSE}`
     return (
       <div className="space-y-4 min-w-0">
         <details className="group rounded-2xl border border-slate-200 bg-slate-50/80 overflow-hidden min-w-0">
-          <summary className="flex items-center justify-between gap-3 px-4 py-3 cursor-pointer list-none select-none text-xs sm:text-sm font-bold text-slate-900 hover:bg-slate-100/80 transition-colors [&::-webkit-details-marker]:hidden">
+          <summary className="flex items-center justify-between gap-3 px-4 py-3 cursor-pointer list-none select-none text-xs sm:text-sm font-bold text-slate-900 hover:bg-slate-100/80 transition-colors [&::-webkit-details-marker]:hidden min-w-0">
             <span className="flex items-center gap-2 min-w-0">
               <FileText className="w-4 h-4 text-red-600 shrink-0" />
-              <span className="truncate">Ver resumen y cláusulas del contrato</span>
+              <span className="break-words">Ver resumen y cláusulas del contrato</span>
             </span>
             <ChevronDown className="w-4 h-4 text-slate-500 shrink-0 motion-safe:transition-transform duration-200 group-open:rotate-180" />
           </summary>
@@ -430,10 +430,10 @@ DÉCIMA OCTAVA.- ${REPERTOIRE_IDENTITY_CLAUSE}`
           {!showPad ? (
             <Button 
               onClick={() => setShowPad(true)}
-              className="w-full h-14 bg-red-600 hover:bg-red-700 text-white font-bold uppercase tracking-wider rounded-2xl shadow-lg shadow-red-600/20 active:scale-[0.99] transition-all text-sm flex items-center justify-center gap-2"
+              className="w-full min-w-0 whitespace-normal text-center leading-tight px-3 py-3 h-auto min-h-[48px] bg-red-600 hover:bg-red-700 text-white font-bold uppercase tracking-wider rounded-2xl shadow-lg shadow-red-600/20 active:scale-[0.99] transition-all text-sm flex items-center justify-center gap-2"
             >
-              <FileText className="w-5 h-5" />
-              Firmar Contrato
+              <FileText className="w-5 h-5 shrink-0" />
+              <span>Firmar Contrato</span>
             </Button>
           ) : (
             <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -494,11 +494,11 @@ DÉCIMA OCTAVA.- ${REPERTOIRE_IDENTITY_CLAUSE}`
                   <SignaturePad onSave={handleSign} placeholder="Firma del cliente" disabled={loading || !canSign} />
                </div>
 
-               <div className="pt-2 flex justify-center">
+               <div className="pt-2 flex justify-center min-w-0">
                  <Button 
                    variant="ghost" 
                    onClick={() => setShowPad(false)}
-                   className="text-slate-600 hover:text-slate-900 hover:bg-slate-100 text-xs font-bold uppercase tracking-wider rounded-xl h-10 px-6 transition-colors"
+                   className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-4 py-2.5 h-auto min-h-[44px] text-slate-600 hover:text-slate-900 hover:bg-slate-100 text-xs font-bold uppercase tracking-wider rounded-xl transition-colors"
                  >
                    Cancelar
                  </Button>

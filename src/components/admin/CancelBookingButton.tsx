@@ -74,16 +74,16 @@ export function CancelBookingButton({
           <Button 
             {...triggerProps}
             variant={variant} 
-            className={className || "w-full border-red-500/30 text-red-500 hover:bg-red-500 hover:text-foreground transition-all rounded-xl h-11 px-2 gap-1.5 font-black text-xs uppercase tracking-widest overflow-hidden"}
+            className={className || "w-full min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto min-h-[44px] border-red-500/30 text-red-500 hover:bg-red-500 hover:text-foreground transition-all rounded-xl gap-2 font-black text-xs uppercase tracking-widest"}
           >
             <Trash2 className="w-4 h-4 shrink-0" /> {label}
           </Button>
         )}
       />
-      <DialogContent showCloseButton={false} className="bg-card border-border/40 backdrop-blur-xl admin-theme text-foreground">
+      <DialogContent showCloseButton={false} className="bg-card border-border/40 backdrop-blur-xl admin-theme text-foreground w-[calc(100%-1.5rem)] max-w-md min-w-0">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-red-500">
-            <AlertTriangle className="w-5 h-5" /> ¿Estás completamente seguro?
+            <AlertTriangle className="w-5 h-5 shrink-0" /> ¿Estás completamente seguro?
           </DialogTitle>
           <DialogDescription className="text-muted-foreground pt-2">
             Esta acción es irreversible. Se eliminará el registro <strong>{shortId}</strong> permanentemente. 
@@ -94,20 +94,20 @@ export function CancelBookingButton({
             )}
           </DialogDescription>
         </DialogHeader>
-        <DialogFooter className="mt-4">
-          <DialogClose render={<Button variant="ghost" className="rounded-xl border-border/40" />}>
-            No, conservar
+        <DialogFooter className="mt-4 flex-col-reverse sm:flex-row gap-2 min-w-0">
+          <DialogClose render={<Button variant="ghost" className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto rounded-xl border-border/40" />}>
+            Conservar
           </DialogClose>
           <Button 
             onClick={e => {
               e.preventDefault()
               handleCancel()
             }}
-            className="bg-red-600 hover:bg-red-500 text-foreground rounded-xl font-bold"
+            className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto bg-red-600 hover:bg-red-500 text-foreground rounded-xl font-bold gap-2"
             disabled={loading}
           >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-            Sí, eliminar
+            {loading ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : null}
+            <span>Confirmar</span>
           </Button>
         </DialogFooter>
       </DialogContent>

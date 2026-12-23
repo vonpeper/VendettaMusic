@@ -55,15 +55,15 @@ const MOTIVOS_FESTEJO = [
 ]
 
 const AFORO_OPCIONES = [
-  { label: "Íntimo (~50-80)", value: 80 },
-  { label: "Salón (~120-180)", value: 120 },
-  { label: "Masivo (+300)", value: 350 },
+  { label: "Íntimo 50-80", value: 80 },
+  { label: "Salón 120-180", value: 120 },
+  { label: "Masivo +300", value: 350 },
 ]
 
 const DURACION_OPCIONES = [
-  { label: "2 hrs (Estándar)", hours: 2 },
+  { label: "2 hrs Base", hours: 2 },
   { label: "3 hrs", hours: 3 },
-  { label: "4 hrs (Máx.)", hours: 4 },
+  { label: "4 hrs Máx.", hours: 4 },
 ]
 
 const ESTADOS_DISPONIBLES = [
@@ -465,20 +465,20 @@ export function DirectQuoteForm({
 
   return (
     <>
-      <div className="relative bg-zinc-950/85 border border-white/10 backdrop-blur-2xl rounded-3xl p-5 sm:p-8 shadow-2xl overflow-hidden">
+      <div className="relative bg-zinc-950/85 border border-white/10 backdrop-blur-2xl rounded-3xl p-4 sm:p-8 shadow-2xl overflow-hidden min-w-0 max-w-full">
         <div className="absolute -top-12 -right-12 w-72 h-72 bg-[#e11d48]/15 blur-[90px] pointer-events-none rounded-full" />
         <div className="absolute -bottom-12 -left-12 w-72 h-72 bg-[#f59e0b]/10 blur-[90px] pointer-events-none rounded-full" />
 
         {/* Indicador de Progreso 3 Pasos */}
-        <div className="relative z-10 mb-6 pb-5 border-b border-white/10">
-          <div className="flex items-center justify-between text-xs font-bold mb-2.5">
-            <span className="text-[#FF5A5F] uppercase tracking-wider">Paso {step} de 3</span>
-            <span className="text-gray-400">
+        <div className="relative z-10 mb-6 pb-5 border-b border-white/10 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold mb-2.5 min-w-0">
+            <span className="text-[#FF5A5F] uppercase tracking-wider shrink-0">Paso {step} de 3</span>
+            <span className="text-gray-400 break-words">
               {step === 1
                 ? "Fecha y Zona"
                 : step === 2
                   ? "Formato del Show"
-                  : "Tu WhatsApp para la Propuesta"}
+                  : "WhatsApp de Envío"}
             </span>
           </div>
           <div className="grid grid-cols-3 gap-2">
@@ -540,7 +540,7 @@ export function DirectQuoteForm({
                           setSelectedEstado(z.estado)
                           setSelectedMunicipio(z.muni)
                         }}
-                        className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                        className={`px-3 py-2 rounded-full text-xs font-bold border transition-all cursor-pointer min-w-0 whitespace-normal text-center leading-tight ${
                           active
                             ? "bg-[#FF5A5F] text-white border-[#FF5A5F]"
                             : "bg-white/5 text-gray-300 border-white/15 hover:bg-white/10"
@@ -670,24 +670,30 @@ export function DirectQuoteForm({
                 ) : null}
               </div>
 
-              <Button
-                type="button"
-                onClick={handleNextStep1}
-                className="w-full h-13 rounded-2xl bg-gradient-to-r from-[#be123c] via-[#e11d48] to-[#f59e0b] text-white font-black uppercase tracking-wider text-sm hover:opacity-95 shadow-xl shadow-[#e11d48]/25 flex items-center justify-center gap-2 cursor-pointer"
-              >
-                Continuar: Formato del Evento <ArrowRight className="w-4 h-4" />
-              </Button>
+              <div className="space-y-1.5 min-w-0">
+                <Button
+                  type="button"
+                  onClick={handleNextStep1}
+                  className="w-full min-w-0 whitespace-normal text-center leading-tight px-3 py-3 h-auto min-h-[48px] rounded-2xl bg-gradient-to-r from-[#be123c] via-[#e11d48] to-[#f59e0b] text-white font-black uppercase tracking-wider text-sm hover:opacity-95 shadow-xl shadow-[#e11d48]/25 flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>Continuar</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </Button>
+                <p className="text-[11px] text-center text-gray-400">
+                  Siguiente: tipo de evento, invitados y duración
+                </p>
+              </div>
             </div>
           )}
 
           {/* PASO 2: MOTIVO, AFORO Y DURACIÓN */}
           {step === 2 && (
-            <div className="space-y-5 animate-fadeIn">
-              <div className="space-y-2">
+            <div className="space-y-5 animate-fadeIn min-w-0">
+              <div className="space-y-2 min-w-0">
                 <Label className="text-xs font-bold uppercase tracking-wider text-gray-200 flex items-center gap-1.5">
-                  <PartyPopper className="w-3.5 h-3.5 text-[#f59e0b]" /> ¿Qué tipo de evento celebras? *
+                  <PartyPopper className="w-3.5 h-3.5 text-[#f59e0b] shrink-0" /> ¿Qué tipo de evento celebras? *
                 </Label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 min-w-0">
                   {MOTIVOS_FESTEJO.map((item) => {
                     const isSelected = motivo === item
                     return (
@@ -695,7 +701,7 @@ export function DirectQuoteForm({
                         key={item}
                         type="button"
                         onClick={() => setMotivo(item)}
-                        className={`h-11 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center transition-all cursor-pointer ${
+                        className={`min-h-[44px] h-auto px-2.5 py-2 rounded-xl border text-xs font-bold flex items-center justify-center text-center leading-tight whitespace-normal min-w-0 transition-all cursor-pointer ${
                           isSelected
                             ? "bg-gradient-to-r from-[#f59e0b] to-[#d97706] text-black border-[#f59e0b] shadow-lg font-black"
                             : "bg-black/40 border-white/10 text-gray-300 hover:bg-white/5 hover:border-white/25"
@@ -708,11 +714,11 @@ export function DirectQuoteForm({
                 </div>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="space-y-2.5 min-w-0">
                 <Label htmlFor="invitadosExactos" className="text-xs font-bold uppercase tracking-wider text-gray-200 flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-[#e11d48]" /> Número de Invitados *
+                  <Users className="w-3.5 h-3.5 text-[#e11d48] shrink-0" /> Número de Invitados *
                 </Label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 min-[380px]:grid-cols-3 gap-2 min-w-0">
                   {AFORO_OPCIONES.map((op) => {
                     const isSelected = aforoLabel === op.label && Number(aforo) === op.value
                     return (
@@ -723,7 +729,7 @@ export function DirectQuoteForm({
                           setAforoLabel(op.label)
                           setAforo(String(op.value))
                         }}
-                        className={`h-11 px-2 rounded-xl border text-xs font-bold flex items-center justify-center transition-all cursor-pointer ${
+                        className={`min-h-[44px] h-auto px-2.5 py-2 rounded-xl border text-xs font-bold flex items-center justify-center text-center leading-tight whitespace-normal min-w-0 transition-all cursor-pointer ${
                           isSelected
                             ? "bg-gradient-to-r from-[#e11d48] to-[#be123c] text-white border-[#e11d48] shadow-lg"
                             : "bg-black/40 border-white/10 text-gray-300 hover:bg-white/5"
@@ -741,30 +747,30 @@ export function DirectQuoteForm({
                   max={5000}
                   step={1}
                   required
-                  placeholder="Escribe el número exacto de invitados (ej. 50, 80, 120)"
+                  placeholder="Invitados aproximados (ej. 80, 120)"
                   value={aforo}
                   onChange={(e) => {
                     setAforoLabel("")
                     setAforo(e.target.value)
                   }}
-                  className="bg-black/50 border-white/15 text-white placeholder:text-gray-500 rounded-xl h-11 font-mono text-sm"
+                  className="bg-black/50 border-white/15 text-white placeholder:text-gray-500 rounded-xl h-11 font-mono text-sm min-w-0"
                 />
               </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
+              <div className="space-y-2 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                   <Label className="text-xs font-bold uppercase tracking-wider text-gray-200 flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-[#f59e0b]" /> Duración del Show en Vivo *
+                    <Clock className="w-3.5 h-3.5 text-[#f59e0b] shrink-0" /> Duración del Show *
                   </Label>
                   <button
                     type="button"
                     onClick={() => setShowCustomTime((v) => !v)}
-                    className="text-[11px] font-bold text-[#FF5A5F] hover:underline cursor-pointer"
+                    className="text-[11px] font-bold text-[#FF5A5F] hover:underline cursor-pointer whitespace-normal text-right leading-tight py-1"
                   >
-                    {showCustomTime ? "Ocultar hora" : "Indicar hora de inicio (opcional)"}
+                    {showCustomTime ? "Ocultar hora" : "Hora de inicio"}
                   </button>
                 </div>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 min-[380px]:grid-cols-3 gap-2 min-w-0">
                   {DURACION_OPCIONES.map((op) => {
                     const isSelected = duracionHoras === op.hours
                     return (
@@ -772,7 +778,7 @@ export function DirectQuoteForm({
                         key={op.hours}
                         type="button"
                         onClick={() => setDuracionHoras(op.hours)}
-                        className={`h-12 px-2 rounded-xl border text-xs font-bold flex items-center justify-center transition-all cursor-pointer ${
+                        className={`min-h-[44px] h-auto px-2.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-center text-center leading-tight whitespace-normal min-w-0 transition-all cursor-pointer ${
                           isSelected
                             ? "bg-white text-black border-white font-black shadow"
                             : "bg-black/40 border-white/10 text-gray-300 hover:bg-white/5"
@@ -825,47 +831,54 @@ export function DirectQuoteForm({
                 />
               </div>
 
-              <div className="flex flex-col-reverse sm:flex-row gap-3 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setStep(1)}
-                  className="h-12 px-5 rounded-xl border-white/15 text-gray-300 hover:bg-white/5 font-bold text-xs cursor-pointer"
-                >
-                  <ArrowLeft className="w-4 h-4 mr-1.5" /> Atrás
-                </Button>
-                <Button
-                  type="button"
-                  onClick={handleNextStep2}
-                  className="flex-1 h-12 rounded-2xl bg-gradient-to-r from-[#be123c] via-[#e11d48] to-[#f59e0b] text-white font-black uppercase tracking-wider text-sm hover:opacity-95 shadow-xl shadow-[#e11d48]/25 flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  Siguiente: ¿Dónde Enviamos Tu Propuesta? <ArrowRight className="w-4 h-4" />
-                </Button>
+              <div className="space-y-1.5 pt-2 min-w-0">
+                <div className="flex flex-col-reverse sm:flex-row gap-2.5 min-w-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setStep(1)}
+                    className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-4 py-2.5 h-auto min-h-[44px] rounded-xl border-white/15 text-gray-300 hover:bg-white/5 font-bold text-xs gap-2 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
+                    <span>Atrás</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={handleNextStep2}
+                    className="w-full sm:w-auto sm:flex-1 min-w-0 whitespace-normal text-center leading-tight px-3 py-3 h-auto min-h-[48px] rounded-2xl bg-gradient-to-r from-[#be123c] via-[#e11d48] to-[#f59e0b] text-white font-black uppercase tracking-wider text-sm hover:opacity-95 shadow-xl shadow-[#e11d48]/25 flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span>Siguiente</span>
+                    <ArrowRight className="w-4 h-4 shrink-0" />
+                  </Button>
+                </div>
+                <p className="text-[11px] text-center text-gray-400">
+                  Último paso: te enviamos tu propuesta formal por WhatsApp
+                </p>
               </div>
             </div>
           )}
 
           {/* PASO 3: NOMBRE Y WHATSAPP (CIERRE) */}
           {step === 3 && (
-            <div className="space-y-5 animate-fadeIn">
+            <div className="space-y-5 animate-fadeIn min-w-0">
               {/* Resumen Visual Compacto */}
-              <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5 text-xs">
-                <div className="flex items-center justify-between">
+              <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5 text-xs min-w-0 max-w-full">
+                <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                   <span className="text-[10px] font-black uppercase tracking-wider text-[#FF5A5F]">
                     Resumen de Tu Solicitud
                   </span>
                   <button
                     type="button"
                     onClick={() => setStep(2)}
-                    className="text-[11px] font-bold text-gray-400 hover:text-white underline cursor-pointer"
+                    className="text-[11px] font-bold text-gray-400 hover:text-white underline cursor-pointer py-1 px-1"
                   >
                     Editar
                   </button>
                 </div>
-                <div className="text-white font-bold">
+                <div className="text-white font-bold break-words">
                   {motivo} · {fecha} · {duracionHoras} hrs en vivo ({aforo ? `${aforo} invitados` : aforoLabel})
                 </div>
-                <div className="text-gray-400">
+                <div className="text-gray-400 break-words">
                   Zona: <strong className="text-gray-200">{finalMunicipioLabel}, {selectedEstado}</strong>
                   {viaticos ? (
                     viaticos.amount === 0 ? " • $0 viáticos" : ` • Traslado est. ${MXN(viaticos.amount)}`
@@ -945,32 +958,38 @@ export function DirectQuoteForm({
                 </span>
               </label>
 
-              <div className="flex flex-col-reverse sm:flex-row gap-3 pt-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setStep(2)}
-                  className="h-13 px-5 rounded-xl border-white/15 text-gray-300 hover:bg-white/5 font-bold text-xs cursor-pointer"
-                >
-                  <ArrowLeft className="w-4 h-4 mr-1.5" /> Atrás
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="flex-1 h-14 rounded-2xl bg-gradient-to-r from-[#be123c] via-[#e11d48] to-[#f59e0b] text-white font-black uppercase tracking-wider text-sm hover:opacity-95 transition-all shadow-xl shadow-[#e11d48]/25 flex items-center justify-center gap-2 group cursor-pointer disabled:opacity-60 border border-white/20"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                      Generando Folio...
-                    </>
-                  ) : (
-                    <>
-                      Recibir Mi Propuesta por WhatsApp
-                      <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                    </>
-                  )}
-                </Button>
+              <div className="space-y-1.5 pt-1 min-w-0">
+                <div className="flex flex-col-reverse sm:flex-row gap-2.5 min-w-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setStep(2)}
+                    className="w-full sm:w-auto min-w-0 whitespace-normal text-center leading-tight px-4 py-2.5 h-auto min-h-[44px] rounded-xl border-white/15 text-gray-300 hover:bg-white/5 font-bold text-xs gap-2 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
+                    <span>Atrás</span>
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="w-full sm:w-auto sm:flex-1 min-w-0 whitespace-normal text-center leading-tight px-3 py-3 h-auto min-h-[52px] rounded-2xl bg-gradient-to-r from-[#be123c] via-[#e11d48] to-[#f59e0b] text-white font-black uppercase tracking-wider text-sm hover:opacity-95 transition-all shadow-xl shadow-[#e11d48]/25 flex items-center justify-center gap-2 group cursor-pointer disabled:opacity-60 border border-white/20"
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="w-5 h-5 animate-spin shrink-0" />
+                        <span>Generando Folio...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Recibir Propuesta</span>
+                        <ArrowRight className="w-4 h-4 shrink-0 group-hover:translate-x-1 transition-transform" />
+                      </>
+                    )}
+                  </Button>
+                </div>
+                <p className="text-[11px] text-center text-gray-400">
+                  Recibirás tu cotización formal y disponibilidad por WhatsApp
+                </p>
               </div>
             </div>
           )}
@@ -979,84 +998,90 @@ export function DirectQuoteForm({
 
       {/* MODAL DE CONFIRMACIÓN CON ACCIÓN ACTIVA */}
       <Dialog open={!!submittedData} onOpenChange={() => setSubmittedData(null)}>
-        <DialogContent className="bg-zinc-950 border border-white/15 text-white max-w-lg rounded-3xl p-6 sm:p-8 backdrop-blur-2xl shadow-2xl">
-          <DialogHeader className="text-center sm:text-center space-y-3">
+        <DialogContent className="bg-zinc-950 border border-white/15 text-white w-[calc(100%-1.5rem)] max-w-lg min-w-0 rounded-3xl p-5 sm:p-8 backdrop-blur-2xl shadow-2xl">
+          <DialogHeader className="text-center sm:text-center space-y-3 min-w-0">
             <div className="mx-auto w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 mb-2">
               <CheckCircle2 className="w-8 h-8" />
             </div>
 
-            <div className="inline-flex items-center gap-2 mx-auto px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-mono text-[#f59e0b] font-black">
-              <span>Folio: {submittedData?.shortId}</span>
+            <div className="inline-flex items-center gap-2 mx-auto px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-mono text-[#f59e0b] font-black max-w-full">
+              <span className="break-words">Folio: {submittedData?.shortId}</span>
               <button
                 type="button"
                 onClick={handleCopyFolio}
-                className="hover:text-white transition-colors cursor-pointer"
+                className="hover:text-white transition-colors cursor-pointer shrink-0 p-1"
                 title="Copiar Folio"
+                aria-label="Copiar Folio"
               >
                 {copiedFolio ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
               </button>
             </div>
 
-            <DialogTitle className="text-2xl sm:text-3xl font-heading font-black uppercase tracking-tight text-white">
+            <DialogTitle className="text-2xl sm:text-3xl font-heading font-black uppercase tracking-tight text-white break-words">
               ¡Solicitud Recibida!
             </DialogTitle>
 
-            <DialogDescription className="text-gray-300 text-sm leading-relaxed max-w-sm mx-auto">
+            <DialogDescription className="text-gray-300 text-sm leading-relaxed max-w-sm mx-auto break-words">
               Un productor de Vendetta está confirmando tu fecha y enviará tu propuesta oficial a tu WhatsApp.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="my-5 p-4 rounded-2xl bg-white/5 border border-white/10 space-y-2 text-xs">
-            <div className="flex justify-between items-center text-gray-400">
-              <span>Cliente:</span>
-              <span className="text-white font-bold">{submittedData?.nombre}</span>
+          <div className="my-5 p-4 rounded-2xl bg-white/5 border border-white/10 space-y-2 text-xs min-w-0">
+            <div className="flex justify-between items-center gap-2 text-gray-400 min-w-0">
+              <span className="shrink-0">Cliente:</span>
+              <span className="text-white font-bold text-right break-words min-w-0">{submittedData?.nombre}</span>
             </div>
-            <div className="flex justify-between items-center text-gray-400">
-              <span>Evento:</span>
-              <span className="text-white font-bold">{submittedData?.motivo}</span>
+            <div className="flex justify-between items-center gap-2 text-gray-400 min-w-0">
+              <span className="shrink-0">Evento:</span>
+              <span className="text-white font-bold text-right break-words min-w-0">{submittedData?.motivo}</span>
             </div>
-            <div className="flex justify-between items-center text-gray-400">
-              <span>Fecha:</span>
-              <span className="text-white font-bold">{submittedData?.fecha}</span>
+            <div className="flex justify-between items-center gap-2 text-gray-400 min-w-0">
+              <span className="shrink-0">Fecha:</span>
+              <span className="text-white font-bold text-right break-words min-w-0">{submittedData?.fecha}</span>
             </div>
             {submittedData?.horario && (
-              <div className="flex justify-between items-center text-gray-400">
-                <span>Horario est.:</span>
-                <span className="text-white font-mono font-bold">{submittedData.horario}</span>
+              <div className="flex justify-between items-center gap-2 text-gray-400 min-w-0">
+                <span className="shrink-0">Horario est.:</span>
+                <span className="text-white font-mono font-bold text-right break-words min-w-0">{submittedData.horario}</span>
               </div>
             )}
-            <div className="flex justify-between items-center text-gray-400">
-              <span>Ubicación:</span>
-              <span className="text-white font-bold">{submittedData?.municipio}</span>
+            <div className="flex justify-between items-center gap-2 text-gray-400 min-w-0">
+              <span className="shrink-0">Ubicación:</span>
+              <span className="text-white font-bold text-right break-words min-w-0">{submittedData?.municipio}</span>
             </div>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-3 min-w-0">
             {adminWhatsapp && (
-              <Button
-                asChild
-                className="w-full h-12 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black uppercase text-xs tracking-wider gap-2 cursor-pointer shadow-lg shadow-emerald-600/25"
-              >
-                <a
-                  href={`https://wa.me/${adminWhatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(
-                    `Hola Vendetta 👋 Acabo de solicitar mi propuesta con Folio ${submittedData?.shortId} para ${submittedData?.motivo} (${submittedData?.fecha} en ${submittedData?.municipio}).`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+              <div className="space-y-1 min-w-0">
+                <Button
+                  asChild
+                  className="w-full min-w-0 whitespace-normal text-center leading-tight px-3 py-3 h-auto min-h-[48px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black uppercase text-xs tracking-wider gap-2 cursor-pointer shadow-lg shadow-emerald-600/25"
                 >
-                  <WhatsAppIcon className="w-4 h-4 fill-white" />
-                  Abrir WhatsApp con Mi Folio
-                </a>
-              </Button>
+                  <a
+                    href={`https://wa.me/${adminWhatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(
+                      `Hola Vendetta 👋 Acabo de solicitar mi propuesta con Folio ${submittedData?.shortId} para ${submittedData?.motivo} (${submittedData?.fecha} en ${submittedData?.municipio}).`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <WhatsAppIcon className="w-4 h-4 fill-white shrink-0" />
+                    <span>Abrir WhatsApp</span>
+                  </a>
+                </Button>
+                <p className="text-[11px] text-center text-gray-400">
+                  Se abrirá un chat con tu folio {submittedData?.shortId} prellenado
+                </p>
+              </div>
             )}
 
             <Button
               type="button"
               variant="ghost"
               onClick={() => setSubmittedData(null)}
-              className="w-full h-10 rounded-xl text-gray-400 hover:text-white font-bold text-xs cursor-pointer"
+              className="w-full min-w-0 whitespace-normal text-center leading-tight px-3 py-2.5 h-auto rounded-xl text-gray-400 hover:text-white font-bold text-xs cursor-pointer"
             >
-              Cerrar ventana
+              Cerrar
             </Button>
           </div>
         </DialogContent>
