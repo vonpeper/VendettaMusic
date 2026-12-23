@@ -22,6 +22,27 @@ export function normalizeStateToken(value?: string | null): string {
 }
 
 /**
+ * Elimina folios de reserva (`VND-XXXX`, `[VND-XXXX]`, `Folio: VND-XXXX`) y UUIDs
+ * de textos visibles para músicos (agenda, confirmaciones, notificaciones).
+ */
+export function stripBookingAndEventIds(value?: string | null): string {
+  if (!value) return ""
+  return value
+    .replace(/\(\s*(?:VND-[A-Z0-9-]+|Web)\s*\)/gi, " ")
+    .replace(/\[\s*VND-[A-Z0-9-]+\s*\]/gi, " ")
+    .replace(/\bFolio:\s*VND-[A-Z0-9-]+\b/gi, " ")
+    .replace(/\bVND-[A-Z0-9-]{3,}\b/gi, " ")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, " ")
+    .replace(/\(\s*\)/g, " ")
+    .replace(/\[\s*\]/g, " ")
+    .replace(/\s*[|·•]\s*(?=[|·•])/g, " ")
+    .replace(/^(?:\s*[|·•,-]\s*)+/g, "")
+    .replace(/(?:\s*[|·•,]\s*|\s+-\s*)+$/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim()
+}
+
+/**
  * Repara enlaces de Google Maps corruptos donde se pegó un URL sobre otro
  * (ej. "https://www.google.com/maps/https://maps.app.goo.gl/T7wvDwB6TzYhH2jQ7search/?api=1&query=Valle%20de%20Bravo")
  * o con parámetros de hoja de compartir (`?g_st=iw`).
@@ -263,13 +284,14 @@ export function resolveVenueLocationFields(input: {
     cleanVenueName !== "Lugar aún no definido"
 
   const isUrlAddress = /^https?:\/\//i.test(specificAddress)
+  const cleanClient = stripBookingAndEventIds(input.clientName)
   const locationName = validExplicitName
-    ? cleanVenueName
+    ? stripBookingAndEventIds(cleanVenueName) || cleanVenueName
     : specificAddress && !isUrlAddress && !isGenericLocationText(specificAddress, city, state)
-      ? specificAddress
-      : input.clientName
-        ? `Show - ${input.clientName.trim()} (${input.shortId || "Web"})`
-        : "Evento Vendetta"
+      ? stripBookingAndEventIds(specificAddress) || specificAddress
+      : cleanClient
+        ? `Show - ${cleanClient}`
+        : "Lugar por confirmar"
 
   return { locationName, locationAddress }
 }

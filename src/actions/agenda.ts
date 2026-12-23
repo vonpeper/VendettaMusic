@@ -3,7 +3,7 @@
 import { db } from "@/lib/db"
 import { autoCompleteConcludedEvents } from "@/lib/events-automation"
 import { formatMexicoDateKey } from "@/lib/financial-helpers"
-import { resolveVenueLocationFields, toShortGoogleMapsUrl } from "@/lib/locations"
+import { resolveVenueLocationFields, stripBookingAndEventIds, toShortGoogleMapsUrl } from "@/lib/locations"
 import { sanitizeMusicianNotes } from "@/lib/notifications/musician-gig-payload"
 
 export interface AgendaEvent {
@@ -62,11 +62,12 @@ export async function getAgendaEventsAction(): Promise<AgendaEvent[]> {
       const dateKey = formatMexicoDateKey(e.date)
 
       const title =
-        e.customName ||
-        e.client?.user?.name ||
-        e.bookingRequest?.clientName ||
-        e.location?.name ||
-        "Evento Vendetta"
+        stripBookingAndEventIds(
+          e.customName ||
+            e.client?.user?.name ||
+            e.bookingRequest?.clientName ||
+            e.location?.name
+        ) || "Evento Vendetta"
 
       const start = e.performanceStart || e.startTime || "21:00"
       const end = e.performanceEnd || "23:00"
@@ -84,10 +85,20 @@ export async function getAgendaEventsAction(): Promise<AgendaEvent[]> {
             state: e.location?.state || e.bookingRequest.state,
             zipCode: e.bookingRequest.zipCode,
             clientName: title,
-            shortId: e.bookingRequest.shortId,
             inquiryMessage: e.bookingRequest.sourceInquiry?.message,
           })
         : null
+
+      const cleanLocName =
+        stripBookingAndEventIds(
+          resolvedLoc?.locationName ||
+            e.location?.name ||
+            e.bookingRequest?.address ||
+            (e.isPublic ? "Evento Público" : "Lugar Privado")
+        ) || "Lugar por confirmar"
+      const cleanLocAddress = stripBookingAndEventIds(
+        resolvedLoc?.locationAddress || e.location?.address || e.bookingRequest?.address
+      )
 
       return {
         id: e.id,
@@ -99,16 +110,13 @@ export async function getAgendaEventsAction(): Promise<AgendaEvent[]> {
         endTime: end,
         arrivalTime: e.arrivalTime,
         setupTime: e.setupTime,
-        locationName: resolvedLoc?.locationName || e.location?.name || e.bookingRequest?.address || (e.isPublic ? "Evento Público" : "Lugar Privado"),
-        locationAddress: resolvedLoc?.locationAddress || e.location?.address || e.bookingRequest?.address || null,
+        locationName: cleanLocName,
+        locationAddress: cleanLocAddress || null,
         city: e.location?.city || e.bookingRequest?.city || e.client?.city || null,
         mapsLink:
           toShortGoogleMapsUrl(
             e.mapsLink || e.location?.mapsLink || e.bookingRequest?.mapsLink,
-            [
-              resolvedLoc?.locationAddress || e.location?.address || e.bookingRequest?.address,
-              e.location?.city || e.bookingRequest?.city || e.client?.city,
-            ]
+            [cleanLocAddress, e.location?.city || e.bookingRequest?.city || e.client?.city]
               .filter(Boolean)
               .join(", ")
           ) || null,
@@ -116,8 +124,8 @@ export async function getAgendaEventsAction(): Promise<AgendaEvent[]> {
         packageName: e.package?.name || e.bookingRequest?.packageName || "Show Vendetta",
         dressCode: e.dressCode || e.bookingRequest?.dressCode || null,
         musicianNotes: (() => {
-          const cleanNotes = sanitizeMusicianNotes(e.musicianNotes)
-          return cleanNotes === "Ninguna" ? null : cleanNotes
+          const cleanNotes = stripBookingAndEventIds(sanitizeMusicianNotes(e.musicianNotes))
+          return !cleanNotes || cleanNotes === "Ninguna" ? null : cleanNotes
         })(),
         isPublic: !!e.isPublic,
         musiciansCount: e.musicians?.length || 0,
@@ -137,20 +145,20 @@ export async function getAgendaEventsAction(): Promise<AgendaEvent[]> {
           id: be.id,
           date: dateKey,
           dateTimeISO: be.eventDate.toISOString(),
-          title: be.clientName || "Show Vendetta",
+          title: stripBookingAndEventIds(be.clientName) || "Show Vendetta",
           status: be.status || "completado",
           startTime: "21:00",
           endTime: "23:00",
           arrivalTime: null,
           setupTime: null,
-          locationName: be.location || null,
+          locationName: stripBookingAndEventIds(be.location) || null,
           locationAddress: null,
           city: null,
           mapsLink: null,
           ceremonyType: be.eventType || "Show",
           packageName: "Show Vendetta",
           dressCode: null,
-          musicianNotes: be.notes || null,
+          musicianNotes: stripBookingAndEventIds(be.notes) || null,
           isPublic: false,
           musiciansCount: 0,
           confirmedMusiciansCount: 0,

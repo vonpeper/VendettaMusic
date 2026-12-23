@@ -1506,6 +1506,7 @@ export async function updateBookingIdentityAction(params: {
   venueType?: string
   locationChanged?: boolean
   clientProvidesAudio?: boolean
+  recalculateConfirmedPricing?: boolean
 }) {
   try {
     const booking = await db.bookingRequest.findUnique({
@@ -1620,6 +1621,7 @@ export async function updateBookingIdentityAction(params: {
       calculateShowPackageBasePrice,
       computeEventFinancials,
       detectCanonicalPackageKind,
+      evaluateConfirmedBookingPricingGuard,
       getCanonicalCatalogName,
       recalculateBasePriceForScheduleOrZoneChange,
     } = await import("@/lib/pricing")
@@ -1659,8 +1661,8 @@ export async function updateBookingIdentityAction(params: {
 
     const scheduleOrZoneChanged = newHours !== effectiveOldHours || nextIsOutsideZone !== oldIsForaneo
 
-    let nextBaseAmount: number | undefined = undefined
-    let tariffUpdated = false
+    let candidateBaseAmount: number | undefined = undefined
+    let candidateTariffUpdated = false
 
     if (scheduleOrZoneChanged && currentBaseNum > 0) {
       const recalc = recalculateBasePriceForScheduleOrZoneChange({
@@ -1671,27 +1673,75 @@ export async function updateBookingIdentityAction(params: {
         oldIsForaneo,
         newIsForaneo: nextIsOutsideZone,
       })
-      nextBaseAmount = recalc.newShowBasePrice
-      tariffUpdated = recalc.tariffChanged || nextIsOutsideZone !== oldIsForaneo
+      candidateBaseAmount = recalc.newShowBasePrice
+      candidateTariffUpdated = recalc.tariffChanged || nextIsOutsideZone !== oldIsForaneo
+    }
+
+    const statusLower = normText(booking.status)
+    const isConfirmedStatus = ["agendado", "confirmado", "confirmed", "completado", "completed"].includes(statusLower)
+    const isConfirmedOrSigned = isConfirmedStatus || Boolean(booking.signedAt || booking.clientSignature)
+
+    const applyIvaFlag = Boolean(booking.invoice || booking.event?.invoice)
+    const prevFinancials = computeEventFinancials({
+      baseShowPrice: Number(booking.baseAmount || 0),
+      isForaneo: oldIsForaneo,
+      viaticosAmount: Number(booking.viaticosAmount || 0),
+      discountAmount: Number(booking.discountAmount || 0),
+      lineItems: booking.lineItems || [],
+      applyIva: applyIvaFlag,
+    })
+
+    const proposedBaseVal = candidateBaseAmount !== undefined ? candidateBaseAmount : Number(booking.baseAmount || 0)
+    const proposedViaticosVal = nextViaticos !== undefined ? nextViaticos : Number(booking.viaticosAmount || 0)
+    const proposedForaneo = candidateBaseAmount !== undefined ? nextIsOutsideZone : oldIsForaneo
+    const proposedFinancials = computeEventFinancials({
+      baseShowPrice: proposedBaseVal,
+      isForaneo: proposedForaneo,
+      viaticosAmount: proposedViaticosVal,
+      discountAmount: Number(booking.discountAmount || 0),
+      lineItems: booking.lineItems || [],
+      applyIva: applyIvaFlag,
+    })
+
+    const guard = evaluateConfirmedBookingPricingGuard({
+      isConfirmedStatus,
+      recalculateConfirmedPricing: params.recalculateConfirmedPricing,
+      current: {
+        showBase: prevFinancials.showFinalPrice,
+        viaticos: prevFinancials.viaticosAmount,
+        clientTotal: prevFinancials.clientTotal,
+        isOutsideZone: oldIsForaneo,
+        hours: effectiveOldHours,
+      },
+      proposed: {
+        showBase: proposedFinancials.showFinalPrice,
+        viaticos: proposedFinancials.viaticosAmount,
+        clientTotal: proposedFinancials.clientTotal,
+        isOutsideZone: nextIsOutsideZone,
+        hours: newHours,
+      },
+    })
+
+    if (guard.action === "require_confirmation") {
+      return {
+        success: false,
+        requiresPricingConfirmation: true,
+        currentFinancials: guard.currentFinancials,
+        proposedFinancials: guard.proposedFinancials,
+      }
+    }
+
+    let nextBaseAmount: number | undefined = guard.applyRecalculation ? candidateBaseAmount : undefined
+    let tariffUpdated = guard.applyRecalculation ? candidateTariffUpdated : false
+    let effectiveViaticosToSave: number | undefined = guard.applyRecalculation ? nextViaticos : undefined
+    let effectiveIsOutsideZone = guard.applyRecalculation ? nextIsOutsideZone : oldIsForaneo
+    if (!guard.applyRecalculation) {
+      viaticosUpdated = false
     }
 
     // Preservar anticipo si el evento ya está confirmado o tenía monto manual/cero; escalar 50% solo si estaba en auto-50% pendiente
     let depositOverride: number | undefined = booking.depositAmount
     if (tariffUpdated || viaticosUpdated) {
-      const statusLower = normText(booking.status)
-      const isConfirmedOrSigned =
-        ["agendado", "confirmado", "confirmed", "completado", "completed"].includes(statusLower) ||
-        Boolean(booking.signedAt || booking.clientSignature)
-
-      const prevFinancials = computeEventFinancials({
-        baseShowPrice: Number(booking.baseAmount || 0),
-        isForaneo: oldIsForaneo,
-        viaticosAmount: Number(booking.viaticosAmount || 0),
-        discountAmount: Number(booking.discountAmount || 0),
-        lineItems: booking.lineItems || [],
-        applyIva: Boolean(booking.invoice || booking.event?.invoice),
-      })
-
       const wasAuto50 =
         !isConfirmedOrSigned &&
         Number(booking.depositAmount || 0) > 0 &&
@@ -1722,10 +1772,10 @@ export async function updateBookingIdentityAction(params: {
       guestCount: params.guestCount,
       venueType: params.venueType,
       ceremonyType: params.venueType,
-      isOutsideZone: nextIsOutsideZone,
+      isOutsideZone: effectiveIsOutsideZone,
       ...(params.clientProvidesAudio !== undefined ? { clientProvidesAudio: params.clientProvidesAudio } : {}),
       ...(nextBaseAmount !== undefined ? { baseShowPrice: nextBaseAmount } : {}),
-      ...(nextViaticos !== undefined ? { viaticosAmount: nextViaticos } : {}),
+      ...(effectiveViaticosToSave !== undefined ? { viaticosAmount: effectiveViaticosToSave } : {}),
       ...(nextDistanceKm !== undefined ? { distanceKm: nextDistanceKm } : {}),
       ...(nextDurationSec !== undefined ? { durationSec: nextDurationSec } : {}),
       ...(nextTollCost !== undefined ? { tollCost: nextTollCost } : {}),
@@ -1738,6 +1788,7 @@ export async function updateBookingIdentityAction(params: {
       success: true,
       tariffUpdated,
       viaticosUpdated,
+      preservedConfirmedAgreement: isConfirmedStatus && !guard.applyRecalculation,
       newHours,
       newBaseAmount: syncRes.financials.showFinalPrice,
       newViaticosAmount: syncRes.financials.viaticosAmount,

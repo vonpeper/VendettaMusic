@@ -1,5 +1,5 @@
 import { addMinutesToTime, normalizeTimeTo24h } from "../inquiry-parser"
-import { toShortGoogleMapsUrl, resolveVenueLocationFields } from "../locations-shared"
+import { stripBookingAndEventIds, toShortGoogleMapsUrl, resolveVenueLocationFields } from "../locations-shared"
 import { formatWhatsappMapsSection } from "../short-links"
 import { formatMusicPreferencesSummary, parseStoredMusicPreferences } from "../repertoire"
 
@@ -117,14 +117,16 @@ export function sanitizeMusicianNotes(...candidates: Array<string | null | undef
       trimmed.startsWith("🚨 Nueva solicitud de cotización") ||
       trimmed.includes("Pendiente de aprobación técnica y definición de precio")
     ) {
-      // Si el texto interno trae "Notas: ..." al final, rescatar solo esa parte
+      // Si el texto interno trae "Notas: ..." al final, rescatar solo esa parte sin IDs
       const extraMatch = trimmed.match(/Notas:\s*([^\n]+)$/i)
       if (extraMatch?.[1]?.trim()) {
-        return extraMatch[1].trim()
+        const cleaned = stripBookingAndEventIds(extraMatch[1].trim())
+        if (cleaned) return cleaned
       }
       continue
     }
-    return trimmed
+    const cleaned = stripBookingAndEventIds(trimmed)
+    return cleaned || "Ninguna"
   }
   return "Ninguna"
 }
@@ -225,9 +227,11 @@ export function resolveMusicianGigTemplateData(input: ResolveMusicianGigInput): 
     "Sin Nombre"
 
   const eventName =
-    event?.customName ||
-    gigDetails?.eventName ||
-    (clientName !== "Sin Nombre" ? `Evento ${clientName}` : "Evento Vendetta")
+    stripBookingAndEventIds(
+      event?.customName ||
+        gigDetails?.eventName ||
+        (clientName !== "Sin Nombre" ? `Evento ${clientName}` : "Evento Vendetta")
+    ) || "Evento Vendetta"
 
   const performanceStart =
     gigDetails?.performanceStart ||
@@ -337,12 +341,15 @@ export function resolveMusicianGigTemplateData(input: ResolveMusicianGigInput): 
     input.songsById || new Map()
   )
 
+  const cleanLocationLabel = stripBookingAndEventIds(resolvedLoc.locationName) || "Lugar por confirmar"
+  const cleanLocationAddress = stripBookingAndEventIds(resolvedLoc.locationAddress) || "Dirección no especificada"
+
   return {
     eventName,
     date: input.formattedDate || "Por confirmar",
     ceremony: ceremony || "Por confirmar",
-    location: resolvedLoc.locationName || "Por confirmar",
-    address: resolvedLoc.locationAddress || "Por confirmar",
+    location: cleanLocationLabel,
+    address: cleanLocationAddress,
     mapsLink: shortGoogleMapsUrl || "Por confirmar",
     shortMapsLink,
     mapsSection,

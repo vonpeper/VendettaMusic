@@ -8,6 +8,7 @@ import {
   normalizeStateToken,
   resolveVenueLocationFields,
   sanitizeMapsUrlInput,
+  stripBookingAndEventIds,
   toShortGoogleMapsUrl,
 } from "./locations-shared"
 
@@ -17,6 +18,7 @@ export {
   extractVenueFromInquiryMessage,
   resolveVenueLocationFields,
   sanitizeMapsUrlInput,
+  stripBookingAndEventIds,
   toShortGoogleMapsUrl,
 }
 

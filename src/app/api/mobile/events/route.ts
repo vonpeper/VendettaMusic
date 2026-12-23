@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { getMobileUser } from "@/lib/mobile-auth"
+import { stripBookingAndEventIds, toShortGoogleMapsUrl } from "@/lib/locations"
 
 export async function GET(req: Request) {
   try {
@@ -50,23 +51,23 @@ export async function GET(req: Request) {
         assignmentId: a.id,
         status: a.status, // pending, confirmed, rejected
         date: e.date,
-        customName: e.customName || "Show Vendetta",
+        customName: stripBookingAndEventIds(e.customName) || "Show Vendetta",
         ceremonyType: e.ceremonyType || "Show",
         dressCode: e.dressCode || "Por definir",
         arrivalTime: e.arrivalTime || "Por definir",
         setupTime: e.setupTime || "Por definir",
         performanceStart: e.performanceStart || "Por definir",
         performanceEnd: e.performanceEnd || "Por definir",
-        musicianNotes: e.musicianNotes || "Ninguna",
+        musicianNotes: stripBookingAndEventIds(e.musicianNotes) || "Ninguna",
         isPublic: e.isPublic,
         packageName: e.package?.name || "Paquete Personalizado",
-        clientName: e.client?.user?.name || "Cliente Vendetta",
+        clientName: stripBookingAndEventIds(e.client?.user?.name) || "Cliente Vendetta",
         location: e.location ? {
-          name: e.location.name,
-          address: e.location.address,
+          name: stripBookingAndEventIds(e.location.name) || "Lugar por confirmar",
+          address: stripBookingAndEventIds(e.location.address) || "",
           city: e.location.city || "",
           state: e.location.state || "",
-          mapsLink: e.location.mapsLink || ""
+          mapsLink: toShortGoogleMapsUrl(e.location.mapsLink, e.location.address) || ""
         } : null
       }
     })

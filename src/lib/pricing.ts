@@ -830,4 +830,59 @@ export function calculateEventCostBreakdown(
   }
 }
 
+export interface ConfirmedPricingSummarySnapshot {
+  showBase: number
+  viaticos: number
+  clientTotal: number
+  isOutsideZone: boolean
+  hours: number
+}
+
+/**
+ * Protege el acuerdo comercial en eventos CONFIRMADOS: si una edición de mapa,
+ * zona o horario alteraría el monto aprobado, exige confirmación explícita antes
+ * de modificar tarifas o viáticos (permitiendo guardar solo logística si se elige conservar).
+ */
+export function evaluateConfirmedBookingPricingGuard(input: {
+  isConfirmedStatus: boolean
+  recalculateConfirmedPricing?: boolean
+  current: ConfirmedPricingSummarySnapshot
+  proposed: ConfirmedPricingSummarySnapshot
+}):
+  | {
+      action: "require_confirmation"
+      currentFinancials: ConfirmedPricingSummarySnapshot
+      proposedFinancials: ConfirmedPricingSummarySnapshot
+    }
+  | { action: "keep_approved"; applyRecalculation: false }
+  | { action: "apply_recalculation"; applyRecalculation: true } {
+  if (!input.isConfirmedStatus) {
+    return { action: "apply_recalculation", applyRecalculation: true }
+  }
+
+  const pricingChanged =
+    Math.round(input.current.showBase) !== Math.round(input.proposed.showBase) ||
+    Math.round(input.current.viaticos) !== Math.round(input.proposed.viaticos) ||
+    Math.round(input.current.clientTotal) !== Math.round(input.proposed.clientTotal) ||
+    input.current.isOutsideZone !== input.proposed.isOutsideZone
+
+  if (!pricingChanged) {
+    return { action: "keep_approved", applyRecalculation: false }
+  }
+
+  if (input.recalculateConfirmedPricing === undefined) {
+    return {
+      action: "require_confirmation",
+      currentFinancials: input.current,
+      proposedFinancials: input.proposed,
+    }
+  }
+
+  if (input.recalculateConfirmedPricing === false) {
+    return { action: "keep_approved", applyRecalculation: false }
+  }
+
+  return { action: "apply_recalculation", applyRecalculation: true }
+}
+
 

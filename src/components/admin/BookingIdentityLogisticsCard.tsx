@@ -50,6 +50,14 @@ import {
 } from "@/lib/notifications/musician-gig-payload"
 import { toast } from "sonner"
 import Link from "next/link"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 
 interface BookingIdentityLogisticsCardProps {
   bookingId: string
@@ -246,6 +254,23 @@ export function BookingIdentityLogisticsCard({
   const [confirmNotClosed, setConfirmNotClosed] = useState(false)
   const [copiedLink, setCopiedLink] = useState(false)
   const [showMusicianPreview, setShowMusicianPreview] = useState(false)
+  const [pricingConfirmModal, setPricingConfirmModal] = useState<{
+    payload: Parameters<typeof updateBookingIdentityAction>[0]
+    currentFinancials: {
+      showBase: number
+      viaticos: number
+      clientTotal: number
+      isOutsideZone: boolean
+      hours: number
+    }
+    proposedFinancials: {
+      showBase: number
+      viaticos: number
+      clientTotal: number
+      isOutsideZone: boolean
+      hours: number
+    }
+  } | null>(null)
 
   const buildPropsForm = () =>
     buildInitialFormState({
@@ -393,42 +418,31 @@ export function BookingIdentityLogisticsCard({
     return resolved || null
   })()
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!form.clientName.trim()) {
-      toast.error("El nombre del cliente es obligatorio")
-      return
-    }
-    const hasLocationChanged =
-      form.address.trim() !== (address || "").trim() ||
-      form.city.trim() !== (city || "").trim() ||
-      form.state.trim() !== (state || "").trim() ||
-      form.mapsLink.trim() !== (mapsLink || "").trim()
-
+  const submitIdentityUpdate = (
+    payload: Parameters<typeof updateBookingIdentityAction>[0]
+  ) => {
     startTransition(async () => {
-      const res = await updateBookingIdentityAction({
-        bookingId,
-        clientName: form.clientName.trim(),
-        clientPhone: form.clientPhone.trim(),
-        clientEmail: form.clientEmail.trim() || null,
-        requestedDate: form.requestedDate,
-        startTime: form.startTime,
-        endTime: form.endTime,
-        arrivalTime: form.arrivalTime.trim() || null,
-        setupTime: form.setupTime.trim() || null,
-        dressCode: form.dressCode.trim() || null,
-        musicianNotes: form.musicianNotes.trim() || null,
-        address: form.address.trim() || form.city.trim() || "Por definir",
-        city: form.city.trim() || "Toluca",
-        state: form.state.trim() || "Estado de México",
-        mapsLink: sanitizeMapsUrlInput(form.mapsLink) || null,
-        guestCount: form.guestCount ? Number(form.guestCount) : 0,
-        venueType: form.venueType.trim() || "privado",
-        clientProvidesAudio: form.clientProvidesAudio,
-        locationChanged: hasLocationChanged,
-      })
+      const res = await updateBookingIdentityAction(payload)
+      if (
+        res &&
+        "requiresPricingConfirmation" in res &&
+        res.requiresPricingConfirmation &&
+        res.currentFinancials &&
+        res.proposedFinancials
+      ) {
+        setPricingConfirmModal({
+          payload,
+          currentFinancials: res.currentFinancials,
+          proposedFinancials: res.proposedFinancials,
+        })
+        return
+      }
+
       if (res.success) {
-        if ("tariffUpdated" in res && (res.tariffUpdated || res.viaticosUpdated)) {
+        setPricingConfirmModal(null)
+        if ("preservedConfirmedAgreement" in res && res.preservedConfirmedAgreement) {
+          toast.success("✅ Guardado conservando intacto el monto comercial aprobado")
+        } else if ("tariffUpdated" in res && (res.tariffUpdated || res.viaticosUpdated)) {
           const extras: string[] = []
           if (res.tariffUpdated && typeof res.newBaseAmount === "number") {
             extras.push(`Show ${res.newHours}h: $${res.newBaseAmount.toLocaleString("es-MX")}${res.isOutsideZone ? " (Foráneo +20%)" : ""}`)
@@ -445,6 +459,41 @@ export function BookingIdentityLogisticsCard({
       } else {
         toast.error(res.error || "No se pudo guardar los datos")
       }
+    })
+  }
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!form.clientName.trim()) {
+      toast.error("El nombre del cliente es obligatorio")
+      return
+    }
+    const hasLocationChanged =
+      form.address.trim() !== (address || "").trim() ||
+      form.city.trim() !== (city || "").trim() ||
+      form.state.trim() !== (state || "").trim() ||
+      form.mapsLink.trim() !== (mapsLink || "").trim()
+
+    submitIdentityUpdate({
+      bookingId,
+      clientName: form.clientName.trim(),
+      clientPhone: form.clientPhone.trim(),
+      clientEmail: form.clientEmail.trim() || null,
+      requestedDate: form.requestedDate,
+      startTime: form.startTime,
+      endTime: form.endTime,
+      arrivalTime: form.arrivalTime.trim() || null,
+      setupTime: form.setupTime.trim() || null,
+      dressCode: form.dressCode.trim() || null,
+      musicianNotes: form.musicianNotes.trim() || null,
+      address: form.address.trim() || form.city.trim() || "Por definir",
+      city: form.city.trim() || "Toluca",
+      state: form.state.trim() || "Estado de México",
+      mapsLink: sanitizeMapsUrlInput(form.mapsLink) || null,
+      guestCount: form.guestCount ? Number(form.guestCount) : 0,
+      venueType: form.venueType.trim() || "privado",
+      clientProvidesAudio: form.clientProvidesAudio,
+      locationChanged: hasLocationChanged,
     })
   }
 
@@ -757,7 +806,11 @@ export function BookingIdentityLogisticsCard({
               </div>
 
               <div className="space-y-1 sm:col-span-2 lg:col-span-3 min-w-0">
-                <Label className="text-[11px] font-bold text-muted-foreground">Link Google Maps (Las coordenadas GPS definen automáticamente Local ≤50km vs Foráneo)</Label>
+                <Label className="text-[11px] font-bold text-muted-foreground">
+                  {stage.label === "Confirmado"
+                    ? "Link Google Maps (Evento confirmado: el monto aprobado no cambiará sin tu confirmación)"
+                    : "Link Google Maps (Las coordenadas GPS definen automáticamente Local ≤25km vs Foráneo)"}
+                </Label>
                 <Input
                   value={form.mapsLink}
                   onChange={(e) => setForm(f => ({ ...f, mapsLink: e.target.value }))}
@@ -1031,6 +1084,82 @@ export function BookingIdentityLogisticsCard({
           </div>
         )}
       </CardContent>
+
+      <Dialog
+        open={Boolean(pricingConfirmModal)}
+        onOpenChange={(open) => {
+          if (!open && !isPending) setPricingConfirmModal(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black uppercase tracking-tight">
+              Evento Confirmado: ¿Modificar monto aprobado?
+            </DialogTitle>
+            <DialogDescription className="text-xs leading-relaxed">
+              Este evento ya está confirmado. El cambio en el mapa, zona o duración modificaría el acuerdo comercial actual:
+            </DialogDescription>
+          </DialogHeader>
+
+          {pricingConfirmModal && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-1">
+                <div className="text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                  Acuerdo Aprobado Actual
+                </div>
+                <div>Show ({pricingConfirmModal.currentFinancials.hours}h{pricingConfirmModal.currentFinancials.isOutsideZone ? " Foráneo" : " Local"}): <strong>${pricingConfirmModal.currentFinancials.showBase.toLocaleString("es-MX")}</strong></div>
+                <div>Viáticos: <strong>${pricingConfirmModal.currentFinancials.viaticos.toLocaleString("es-MX")}</strong></div>
+                <div className="pt-1 border-t border-emerald-500/20 font-black text-sm text-foreground">
+                  Total Actual: ${pricingConfirmModal.currentFinancials.clientTotal.toLocaleString("es-MX")}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-1">
+                <div className="text-[10px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                  Nuevo Cálculo Detectado
+                </div>
+                <div>Show ({pricingConfirmModal.proposedFinancials.hours}h{pricingConfirmModal.proposedFinancials.isOutsideZone ? " Foráneo" : " Local"}): <strong>${pricingConfirmModal.proposedFinancials.showBase.toLocaleString("es-MX")}</strong></div>
+                <div>Viáticos: <strong>${pricingConfirmModal.proposedFinancials.viaticos.toLocaleString("es-MX")}</strong></div>
+                <div className="pt-1 border-t border-amber-500/20 font-black text-sm text-foreground">
+                  Nuevo Total: ${pricingConfirmModal.proposedFinancials.clientTotal.toLocaleString("es-MX")}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter className="flex-col sm:flex-row gap-2 pt-2">
+            <Button
+              type="button"
+              disabled={isPending || !pricingConfirmModal}
+              onClick={() => {
+                if (!pricingConfirmModal) return
+                submitIdentityUpdate({
+                  ...pricingConfirmModal.payload,
+                  recalculateConfirmedPricing: false,
+                })
+              }}
+              className="w-full sm:w-auto font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              Conservar acuerdo actual (${pricingConfirmModal?.currentFinancials.clientTotal.toLocaleString("es-MX")})
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isPending || !pricingConfirmModal}
+              onClick={() => {
+                if (!pricingConfirmModal) return
+                submitIdentityUpdate({
+                  ...pricingConfirmModal.payload,
+                  recalculateConfirmedPricing: true,
+                })
+              }}
+              className="w-full sm:w-auto font-bold border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10"
+            >
+              Sí, actualizar monto aprobado
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   )
 }

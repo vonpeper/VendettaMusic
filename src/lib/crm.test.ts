@@ -1,6 +1,6 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { calculateQuoteTotals } from "./pricing"
+import { calculateQuoteTotals, evaluateConfirmedBookingPricingGuard } from "./pricing"
 
 describe("Validaciones de Negocio CRM (crm.test.ts)", () => {
   it("debe evitar montos negativos en subtotal cuando el descuento es mayor al precio base", () => {
@@ -95,5 +95,53 @@ describe("Validaciones de Negocio CRM (crm.test.ts)", () => {
 
     // Otro paquete (ej. $15,000)
     assert.equal(calculateShowBasePrice(15000, true), 18000)
+  })
+
+  it("protege el monto aprobado en eventos confirmados salvo confirmación explícita", () => {
+    const current = {
+      showBase: 17000,
+      viaticos: 1500,
+      clientTotal: 18500,
+      isOutsideZone: false,
+      hours: 2,
+    }
+    const proposed = {
+      showBase: 20400,
+      viaticos: 2600,
+      clientTotal: 23000,
+      isOutsideZone: true,
+      hours: 2,
+    }
+
+    const askFirst = evaluateConfirmedBookingPricingGuard({
+      isConfirmedStatus: true,
+      current,
+      proposed,
+    })
+    assert.equal(askFirst.action, "require_confirmation")
+
+    const keepApproved = evaluateConfirmedBookingPricingGuard({
+      isConfirmedStatus: true,
+      recalculateConfirmedPricing: false,
+      current,
+      proposed,
+    })
+    assert.deepEqual(keepApproved, { action: "keep_approved", applyRecalculation: false })
+
+    const approveChange = evaluateConfirmedBookingPricingGuard({
+      isConfirmedStatus: true,
+      recalculateConfirmedPricing: true,
+      current,
+      proposed,
+    })
+    assert.deepEqual(approveChange, { action: "apply_recalculation", applyRecalculation: true })
+
+    // Si aún está cotizado/pendiente (no confirmado), recalcula sin bloquear
+    const draftRecalc = evaluateConfirmedBookingPricingGuard({
+      isConfirmedStatus: false,
+      current,
+      proposed,
+    })
+    assert.deepEqual(draftRecalc, { action: "apply_recalculation", applyRecalculation: true })
   })
 })

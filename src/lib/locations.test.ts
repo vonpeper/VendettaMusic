@@ -4,6 +4,7 @@ import {
   extractVenueFromInquiryMessage,
   isGenericLocationText,
   resolveVenueLocationFields,
+  stripBookingAndEventIds,
 } from "./locations-shared"
 
 describe("Resolución de recinto y dirección (locations-shared.ts)", () => {
@@ -63,5 +64,24 @@ describe("Resolución de recinto y dirección (locations-shared.ts)", () => {
 
     assert.equal(resolved.locationName, "Hacienda San Gabriel")
     assert.equal(resolved.locationAddress, "Av. Hidalgo, 45, Centro, Metepec, Estado de México")
+  })
+
+  it("nunca expone folios VND-XXXX ni UUIDs en textos de agenda/ubicación para músicos", () => {
+    const resolved = resolveVenueLocationFields({
+      venueName: "Show - Salma Otero (VND-TEST-ERR)",
+      address: "Valle de Bravo, Estado de México",
+      city: "Valle de Bravo",
+      state: "Estado de México",
+      clientName: "Salma Otero",
+      shortId: "VND-TEST-ERR",
+    })
+
+    assert.ok(!resolved.locationName.includes("VND-TEST-ERR"))
+    assert.equal(resolved.locationName, "Show - Salma Otero")
+
+    assert.equal(
+      stripBookingAndEventIds("Show - Eduardo Godinez (VND-91FA) | Folio: VND-91FA · 3133de18-8f16-4240-9f7f-9dffee8645de"),
+      "Show - Eduardo Godinez"
+    )
   })
 })
