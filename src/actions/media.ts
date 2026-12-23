@@ -1,10 +1,16 @@
 "use server"
 
 import { db } from "@/lib/db"
+import { auth } from "@/lib/auth"
 import { revalidatePath } from "next/cache"
-import { writeFile, unlink } from "fs/promises"
+import { writeFile, unlink, mkdir } from "fs/promises"
 import path from "path"
 import { randomUUID } from "crypto"
+
+async function ensureAdminSession() {
+  const session = await auth()
+  return Boolean(session && session.user?.role === "ADMIN")
+}
 
 export async function getMediaBySection(section: string) {
   return await db.siteMedia.findMany({
@@ -14,6 +20,9 @@ export async function getMediaBySection(section: string) {
 
 export async function uploadMedia(formData: FormData) {
   try {
+    if (!(await ensureAdminSession())) {
+      return { success: false, error: "No autorizado" }
+    }
     const file = formData.get("file") as File
     const section = formData.get("section") as string
     const type = formData.get("type") as string || "image"
@@ -24,7 +33,9 @@ export async function uploadMedia(formData: FormData) {
     const bytes = await file.arrayBuffer()
     const buffer = Buffer.from(bytes)
     const uniqueSuffix = randomUUID() + path.extname(file.name)
-    const filepath = path.join(process.cwd(), "public", "images", "uploads", uniqueSuffix)
+    const uploadDir = path.join(process.cwd(), "public", "images", "uploads")
+    await mkdir(uploadDir, { recursive: true })
+    const filepath = path.join(uploadDir, uniqueSuffix)
 
     // Guardar en el filesystem local
     await writeFile(filepath, buffer)
@@ -56,6 +67,9 @@ export async function uploadMedia(formData: FormData) {
 
 export async function deleteMedia(id: string) {
   try {
+    if (!(await ensureAdminSession())) {
+      return { success: false, error: "No autorizado" }
+    }
     const media = await db.siteMedia.findUnique({ where: { id } })
     if (!media) return { success: false, error: "Media no encontrada" }
 
@@ -82,6 +96,9 @@ export async function deleteMedia(id: string) {
 
 export async function saveVideoLink(section: string, url: string) {
   try {
+    if (!(await ensureAdminSession())) {
+      return { success: false, error: "No autorizado" }
+    }
     await db.$executeRawUnsafe(`DELETE FROM SiteMedia WHERE section = ?`, section)
     await db.siteMedia.create({
       data: {
@@ -101,13 +118,18 @@ export async function saveVideoLink(section: string, url: string) {
 
 export async function uploadMusicianPhoto(formData: FormData) {
   try {
+    if (!(await ensureAdminSession())) {
+      return { success: false, error: "No autorizado" }
+    }
     const file = formData.get("file") as File
     if (!file) return { success: false, error: "Archivo no encontrado" }
 
     const bytes = await file.arrayBuffer()
     const buffer = Buffer.from(bytes)
     const uniqueSuffix = `musician-${randomUUID()}${path.extname(file.name)}`
-    const filepath = path.join(process.cwd(), "public", "images", "uploads", uniqueSuffix)
+    const uploadDir = path.join(process.cwd(), "public", "images", "uploads")
+    await mkdir(uploadDir, { recursive: true })
+    const filepath = path.join(uploadDir, uniqueSuffix)
 
     await writeFile(filepath, buffer)
     const url = `/api/uploads/${uniqueSuffix}`
