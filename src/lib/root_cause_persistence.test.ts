@@ -7,7 +7,10 @@ import fs from "fs"
 import path from "path"
 import { submitPublicQuoteAction } from "@/actions/quote-direct"
 import { syncBookingLifecycle } from "@/lib/events-sync"
-import { resolveClosingCardInitialState } from "@/lib/closing-card-state"
+import {
+  formatDurationProrateBreakdown,
+  resolveClosingCardInitialState,
+} from "@/lib/closing-card-state"
 import { resolveZoneClassification } from "@/lib/viaticos/zone"
 
 const TEST_DB_PATH = path.join(process.cwd(), "prisma", "test-root-cause.db")
@@ -146,11 +149,33 @@ describe("Pruebas de Integración en BD Real (Causa Raíz Logística, Por Defini
     })
 
     assert.equal(initialUi.catalogBasePrice, 0)
-    assert.equal(initialUi.packageKind, "custom")
+    assert.equal(initialUi.packageKind, "pending")
+    assert.notEqual(initialUi.packageKind, "custom")
     assert.equal(initialUi.packageName, "Show Vendetta (Por definir)")
     assert.equal(initialUi.isPackagePending, true)
     assert.equal(initialUi.zoneStatus, "pending")
     assert.equal(initialUi.initialForaneo, false)
+
+    // Tarifa personalizada explícita con baseAmount > 0 fuera de catálogo sí activa "custom"
+    const customUi = resolveClosingCardInitialState({
+      initialPackage: "Show Personalizado",
+      initialBase: 14000,
+      durationHours: 3,
+      city: "Metepec",
+      state: "Estado de México",
+      isOutsideZone: false,
+      distanceKm: 10,
+      initialViaticos: 0,
+    })
+    assert.equal(customUi.packageKind, "custom")
+    assert.equal(customUi.catalogBasePrice, 14000)
+
+    // Desglose de prorrateo para duración > 2h
+    assert.equal(
+      formatDurationProrateBreakdown("essential", 3),
+      "$8,500 base (2h) + $4,250 (1h extra) = $12,750"
+    )
+    assert.equal(formatDurationProrateBreakdown("essential", 2), null)
 
     // Guardar estado/datos sin definir tarifa: NO debe inflar baseAmount a Full Band ($23,250)
     await syncBookingLifecycle(booking.id, {

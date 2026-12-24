@@ -33,7 +33,11 @@ import {
   type CanonicalPackageKind,
   type ProductionItemDef,
 } from "@/lib/pricing"
-import { resolveClosingCardInitialState } from "@/lib/closing-card-state"
+import {
+  formatDurationProrateBreakdown,
+  resolveClosingCardInitialState,
+  type ClosingCardPackageKind,
+} from "@/lib/closing-card-state"
 import { toast } from "sonner"
 import { EventCostBreakdownCard } from "@/components/admin/EventCostBreakdownCard"
 
@@ -104,7 +108,7 @@ const MXN = (v: number) =>
     maximumFractionDigits: 0,
   }).format(v)
 
-type BasePackageKind = CanonicalPackageKind
+type BasePackageKind = ClosingCardPackageKind
 
 export function CommercialClosingCard({
   bookingId,
@@ -186,8 +190,16 @@ export function CommercialClosingCard({
     } else if (kind === "festival") {
       setPackageName("Show Vendetta - Festival Premium")
       setCatalogBasePrice(getCatalogPrice("festival"))
-    } else {
-      if (packageName.toLowerCase().includes("essential") || packageName.toLowerCase().includes("full") || packageName.toLowerCase().includes("festival")) {
+    } else if (kind === "custom") {
+      const lower = packageName.toLowerCase()
+      if (
+        !packageName.trim() ||
+        lower.includes("por definir") ||
+        lower.includes("pendiente") ||
+        lower.includes("essential") ||
+        lower.includes("full") ||
+        lower.includes("festival")
+      ) {
         setPackageName("Show Personalizado")
       }
     }
@@ -392,15 +404,18 @@ export function CommercialClosingCard({
   }), [showFinalPrice, catalogBasePrice, isForaneo, viaticosAmount, discountAmount, combinedLineItems, hasInvoice, manualDeposit, customDepositAmount])
 
   const isApproved = currentStatus === "propuesta_enviada"
-  const activeKindForDuration =
-    packageKind !== "custom"
+  const activeKindForDuration: CanonicalPackageKind =
+    packageKind !== "custom" && packageKind !== "pending"
       ? packageKind
       : detectCanonicalPackageKind(packageName, catalogBasePrice)
   const expectedCatalogLocalForDuration =
-    activeKindForDuration !== "custom" ? getCatalogPrice(activeKindForDuration, durationHours) : null
+    packageKind !== "pending" && catalogBasePrice > 0 && activeKindForDuration !== "custom"
+      ? getCatalogPrice(activeKindForDuration, durationHours)
+      : null
   const showsDurationMismatch =
     expectedCatalogLocalForDuration !== null &&
     Math.abs(catalogBasePrice - expectedCatalogLocalForDuration) > 10
+  const selectedDurationProrateText = formatDurationProrateBreakdown(packageKind, durationHours)
 
   const handleSaveOrSend = async (saveOnly: boolean, overrideLocalBase?: number) => {
     const effectiveLocalBase = overrideLocalBase !== undefined ? overrideLocalBase : catalogBasePrice
@@ -545,6 +560,12 @@ export function CommercialClosingCard({
           <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
             Paquete Base
           </Label>
+          {packageKind === "pending" && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+              Sin paquete seleccionado — elige una opción para cotizar
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 min-w-0">
             {([
               { kind: "essential" as const, label: "Essential", price: getCatalogPrice("essential") },
@@ -552,6 +573,7 @@ export function CommercialClosingCard({
               { kind: "custom" as const, label: "Personalizado", price: null },
             ]).map((opt) => {
               const active = packageKind === opt.kind
+              const prorateNote = formatDurationProrateBreakdown(opt.kind, durationHours)
               return (
                 <button
                   key={opt.kind}
@@ -569,6 +591,11 @@ export function CommercialClosingCard({
                   <div className="text-[11px] font-mono text-muted-foreground mt-0.5 break-words">
                     {opt.price !== null ? `${MXN(opt.price)} base local (${durationHours}h)` : "Nombre y tarifa libre"}
                   </div>
+                  {prorateNote && (
+                    <div className="text-[10px] text-muted-foreground/90 mt-0.5 break-words">
+                      {prorateNote}
+                    </div>
+                  )}
                 </button>
               )
             })}
@@ -576,11 +603,6 @@ export function CommercialClosingCard({
 
           {packageKind === "custom" && (
             <div className="pt-1 space-y-1.5">
-              {catalogBasePrice === 0 && (
-                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                  Estado comercial: <strong>Por definir</strong> — elige Essential, Full Band o captura una tarifa base manual antes de enviar propuesta.
-                </div>
-              )}
               <Input
                 value={packageName}
                 onChange={(e) => setPackageName(e.target.value)}
@@ -634,6 +656,11 @@ export function CommercialClosingCard({
                 onChange={(e) => setCatalogBasePrice(Math.max(0, Number(e.target.value) || 0))}
                 className="h-10 rounded-xl text-sm font-mono bg-background"
               />
+              {selectedDurationProrateText && (
+                <p className="text-[11px] font-mono text-muted-foreground break-words">
+                  {selectedDurationProrateText}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1 min-w-0">
