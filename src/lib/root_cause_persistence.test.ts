@@ -12,6 +12,7 @@ import {
   resolveClosingCardInitialState,
 } from "@/lib/closing-card-state"
 import { resolveZoneClassification } from "@/lib/viaticos/zone"
+import { persistOperationalCostsUpdate } from "@/lib/operational-costs-service"
 
 const TEST_DB_PATH = path.join(process.cwd(), "prisma", "test-root-cause.db")
 const TEST_DB_URL = `file:${TEST_DB_PATH}`
@@ -289,5 +290,81 @@ describe("Pruebas de Integración en BD Real (Causa Raíz Logística, Por Defini
     assert.equal(event.arrivalTime, "18:30")
     assert.equal(event.setupTime, "19:30")
     assert.equal(event.clientId, resPropuesta.clientId)
+  })
+
+  test("5. persistOperationalCostsUpdate guarda nómina y staff sin error tanto sin Event como con Event vinculado", async () => {
+    const leadOnly = await prisma.bookingRequest.create({
+      data: {
+        shortId: "VND-TEST05",
+        clientName: "Lead Nómina Pendiente",
+        clientPhone: "5511223344",
+        requestedDate: new Date(futureDateISO(120) + "T18:00:00.000Z"),
+        packageName: "Show Vendetta - Essential",
+        venueType: "privado",
+        address: "Salón Test",
+        city: "Metepec",
+        state: "Estado de México",
+        startTime: "21:00",
+        endTime: "00:00",
+        baseAmount: 12750,
+        viaticosAmount: 0,
+        discountAmount: 0,
+        depositAmount: 6375,
+        status: "propuesta_enviada",
+        paymentMethod: "transferencia",
+        paymentStatus: "pending",
+      },
+    })
+
+    // Caso A: BookingRequest sin Event vinculado (no debe lanzar Unknown argument bookingRequestId)
+    const resLead = await persistOperationalCostsUpdate(
+      {
+        bookingId: leadOnly.id,
+        customMusicianPay: 2800,
+        customStaffPay: 900,
+        customMusiciansCount: 4,
+      },
+      prisma
+    )
+    assert.equal(resLead.success, true)
+
+    const savedLead = await prisma.bookingRequest.findUnique({ where: { id: leadOnly.id } })
+    assert.ok(savedLead)
+    assert.equal(savedLead.customMusicianPay, 2800)
+    assert.equal(savedLead.customStaffPay, 900)
+    assert.equal(savedLead.customMusiciansCount, 4)
+
+    // Caso B: Sincronizar Event y actualizar nómina propagada hacia ambos modelos
+    const confirmed = await syncBookingLifecycle(leadOnly.id, {
+      prismaClient: prisma as any,
+      skipCalendarSync: true,
+      status: "confirmado",
+      paymentStatus: "paid",
+      recordPaidPaymentIfMissing: true,
+      baseShowPrice: 12750,
+      viaticosAmount: 0,
+      depositOverride: 6375,
+      venueCity: "Metepec",
+      venueState: "Estado de México",
+      isOutsideZone: false,
+    })
+    assert.ok(confirmed.eventId)
+
+    const resEvt = await persistOperationalCostsUpdate(
+      {
+        bookingId: leadOnly.id,
+        customMusicianPay: 3000,
+        customStaffPay: 1000,
+        customMusiciansCount: 5,
+      },
+      prisma
+    )
+    assert.equal(resEvt.success, true)
+
+    const updatedEvent = await prisma.event.findUnique({ where: { id: confirmed.eventId! } })
+    assert.ok(updatedEvent)
+    assert.equal(updatedEvent.customMusicianPay, 3000)
+    assert.equal(updatedEvent.customStaffPay, 1000)
+    assert.equal(updatedEvent.customMusiciansCount, 5)
   })
 })

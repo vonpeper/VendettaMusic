@@ -9,7 +9,7 @@ import { formatCleanWhatsappLocation } from "@/lib/locations-shared"
 import { convertQuoteToEvent } from "@/lib/quote-service"
 import { computeQuoteSLA } from "@/lib/quote-followup"
 import { requireAdminErr } from "@/lib/auth-guards"
-import { operationalCostsSchema } from "@/lib/operational-costs-validation"
+import { persistOperationalCostsUpdate } from "@/lib/operational-costs-service"
 
 export async function markBookingAsCompleted(bookingId: string) {
   try {
@@ -1228,105 +1228,32 @@ export async function updateEventOperationalCostsAction(
   if (unauth) return unauth
 
   try {
-    const parsed = operationalCostsSchema.safeParse({
-      bookingId,
-      customMusicianPay,
-      customStaffPay,
-      customMusiciansCount,
-    })
-
-    if (!parsed.success) {
-      return {
-        success: false,
-        error: parsed.error.issues[0]?.message || "Datos inválidos de nómina",
-      }
-    }
-
-    const trimmedId = parsed.data.bookingId
-    const cleanMusicianPay =
-      parsed.data.customMusicianPay !== null ? Math.max(0, parsed.data.customMusicianPay) : null
-    const cleanStaffPay =
-      parsed.data.customStaffPay !== null ? Math.max(0, parsed.data.customStaffPay) : null
-    const hasCustomCountParam = parsed.data.customMusiciansCount !== undefined
-    const cleanMusiciansCount =
-      parsed.data.customMusiciansCount !== null && parsed.data.customMusiciansCount !== undefined
-        ? Math.max(1, Math.min(30, Math.round(parsed.data.customMusiciansCount)))
-        : null
-
-    // 1. Buscar BookingRequest
-    const booking = await db.bookingRequest.findFirst({
-      where: {
-        OR: [
-          { id: trimmedId },
-          { shortId: trimmedId.toUpperCase() }
-        ]
+    const res = await persistOperationalCostsUpdate(
+      {
+        bookingId,
+        customMusicianPay,
+        customStaffPay,
+        customMusiciansCount,
       },
-      include: { event: true }
-    })
+      db
+    )
 
-    if (booking) {
-      await db.$transaction(async (tx) => {
-        await tx.bookingRequest.update({
-          where: { id: booking.id },
-          data: {
-            customMusicianPay: cleanMusicianPay,
-            customStaffPay: cleanStaffPay,
-            ...(hasCustomCountParam ? { customMusiciansCount: cleanMusiciansCount } : {}),
-          }
-        })
+    if (!res.success) {
+      return res
+    }
 
-        const eventMatches: Array<{ id?: string; bookingRequestId?: string }> = [
-          { bookingRequestId: booking.id },
-        ]
-        if (booking.eventId) {
-          eventMatches.push({ id: booking.eventId })
-        }
-
-        await tx.event.updateMany({
-          where: { OR: eventMatches },
-          data: {
-            customMusicianPay: cleanMusicianPay,
-            customStaffPay: cleanStaffPay,
-            ...(hasCustomCountParam ? { customMusiciansCount: cleanMusiciansCount } : {}),
-          }
-        })
-      })
-
-      revalidatePath("/admin/ventas")
-      revalidatePath(`/admin/ventas/${booking.id}`)
-      if (booking.shortId) revalidatePath(`/admin/ventas/${booking.shortId}`)
-      revalidatePath("/admin/eventos")
+    revalidatePath("/admin/ventas")
+    if (res.matchedType === "booking" && res.id) {
+      revalidatePath(`/admin/ventas/${res.id}`)
+      if (res.shortId) revalidatePath(`/admin/ventas/${res.shortId}`)
       revalidatePath("/admin/eventualidades")
-      revalidatePath("/admin")
-
-      return { success: true }
+    } else {
+      revalidatePath(`/admin/ventas/${bookingId}`)
     }
+    revalidatePath("/admin/eventos")
+    revalidatePath("/admin")
 
-    // 2. Soporte para cotizaciones legacy (Quote)
-    const quote = await db.quote.findFirst({
-      where: { id: trimmedId },
-      include: { event: true }
-    })
-
-    if (quote && quote.event) {
-      await db.event.updateMany({
-        where: { id: quote.event.id },
-        data: {
-          customMusicianPay: cleanMusicianPay,
-          customStaffPay: cleanStaffPay,
-          ...(hasCustomCountParam ? { customMusiciansCount: cleanMusiciansCount } : {}),
-        }
-      })
-
-      revalidatePath("/admin/ventas")
-      revalidatePath(`/admin/ventas/${quote.id}`)
-      revalidatePath("/admin/eventos")
-      revalidatePath("/admin")
-
-      return { success: true }
-    }
-
-    return { success: false, error: "Reserva o evento no encontrado" }
+    return { success: true }
   } catch (error: any) {
     console.error("Error updating operational costs:", error)
     return { success: false, error: error?.message || "Error al actualizar los costos operativos." }
