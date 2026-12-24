@@ -7,6 +7,7 @@ import {
   OFFICIAL_REPERTOIRE_WHITELIST_ID,
   syncOfficialRepertoireStrictWithClient,
 } from "./official-repertoire-whitelist"
+import { recoverEdselJan16BookingWithClient } from "./booking-recovery"
 
 export function resolveDbUrl(): string {
   const env = process.env.DATABASE_URL?.trim()
@@ -182,6 +183,20 @@ export async function ensureSqliteSchemaReady(): Promise<void> {
           }
         } catch (mapsErr) {
           console.warn("[DB Bootstrap] Skipped mapsLink repair:", mapsErr)
+        }
+
+        // Recuperación única e idempotente (Zero-Contact) del evento de Edsel (16 de enero) en Agenda
+        try {
+          const edselRes = await recoverEdselJan16BookingWithClient(client, { dbUrl })
+          const totalRecovered =
+            edselRes.recoveredBookings + edselRes.recoveredEvents + edselRes.recoveredBandEvents
+          if (totalRecovered > 0) {
+            console.log(
+              `[DB Bootstrap] Recovered Edsel Jan 16 event (bookings=${edselRes.recoveredBookings}, events=${edselRes.recoveredEvents}, bandEvents=${edselRes.recoveredBandEvents})`
+            )
+          }
+        } catch (recoveryErr) {
+          console.warn("[DB Bootstrap] Skipped Edsel Jan 16 recovery:", recoveryErr)
         }
       } catch (err: unknown) {
         const code = (err as { code?: string } | null)?.code

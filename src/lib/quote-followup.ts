@@ -174,17 +174,43 @@ async function resolveDeliveryTarget(params: {
   return { recipient: validClientPhone, prefix: "" }
 }
 
+const CONFIRMED_OR_TERMINAL_FOLLOWUP_STATUSES = new Set([
+  "confirmado",
+  "confirmed",
+  "agendado",
+  "scheduled",
+  "completado",
+  "completed",
+  "no_cerrado",
+  "cancelado",
+  "cancelled",
+  "expirado",
+  "expired",
+  "no_interesado",
+  "discarded",
+])
+
+const PROTECTED_PAYMENT_STATUSES = new Set(["paid", "partial", "review"])
+
 export async function fetchQuoteFollowUpCandidates(dbClient: typeof defaultDb) {
   return dbClient.bookingRequest.findMany({
     where: {
       status: { in: ["cotizado", "propuesta_enviada", "llamada_agendada"] },
-      paymentStatus: { not: "paid" },
+      paymentStatus: { notIn: ["paid", "partial", "review"] },
+      eventId: null,
+      payments: {
+        none: {
+          status: { in: ["completed", "paid"] },
+        },
+      },
     },
     include: {
       client: { select: { whatsapp: true, user: { select: { name: true } } } },
+      payments: { select: { status: true } },
       event: {
         select: {
           id: true,
+          status: true,
           contracts: { select: { status: true, signedAt: true } },
         },
       },
@@ -248,6 +274,30 @@ export async function runQuoteFollowUpLifecycle(
         (v: string | null | undefined) => v && v.toLowerCase().includes("bar")
       )
       if (isBar) continue
+
+      // Blindaje absoluto: jamás enviar seguimiento ni liberar fecha si ya está confirmado,
+      // tiene evento vinculado activo, o tiene algún pago/anticipo registrado o en revisión.
+      const statusNorm = String(booking.status || "").toLowerCase().trim()
+      const payNorm = String(booking.paymentStatus || "").toLowerCase().trim()
+      const eventStatusNorm = String(booking.event?.status || "").toLowerCase().trim()
+      const hasLinkedActiveEvent =
+        Boolean(booking.eventId) ||
+        Boolean(booking.event?.id && !["cancelado", "cancelled"].includes(eventStatusNorm))
+      const hasPaidTransaction =
+        Array.isArray(booking.payments) &&
+        booking.payments.some((p: { status?: string | null }) => {
+          const ps = String(p?.status || "").toLowerCase().trim()
+          return ps === "completed" || ps === "paid"
+        })
+
+      if (
+        CONFIRMED_OR_TERMINAL_FOLLOWUP_STATUSES.has(statusNorm) ||
+        PROTECTED_PAYMENT_STATUSES.has(payNorm) ||
+        hasLinkedActiveEvent ||
+        hasPaidTransaction
+      ) {
+        continue
+      }
 
       res.evaluated++
 

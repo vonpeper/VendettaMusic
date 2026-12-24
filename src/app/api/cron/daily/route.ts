@@ -102,6 +102,10 @@ async function handleCron(request: Request) {
       const pending5Days = await db.bookingRequest.findMany({
         where: {
           status: "pendiente",
+          eventId: null,
+          signedAt: null,
+          clientSignature: null,
+          paymentStatus: { notIn: ["paid", "partial", "review"] },
           followUpCount: 0,
           requestedDate: { gte: now }, // Evitar enviar seguimientos si la fecha del evento ya pasó
           createdAt: {
@@ -154,6 +158,10 @@ async function handleCron(request: Request) {
       const pending10Days = await db.bookingRequest.findMany({
         where: {
           status: "pendiente",
+          eventId: null,
+          signedAt: null,
+          clientSignature: null,
+          paymentStatus: { notIn: ["paid", "partial", "review"] },
           followUpCount: 1, // Already had the first follow-up
           requestedDate: { gte: now }, // Evitar enviar seguimientos si la fecha del evento ya pasó
           createdAt: {

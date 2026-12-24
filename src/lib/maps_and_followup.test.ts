@@ -514,3 +514,110 @@ test("Blindaje fecha pasada: cierra silenciosamente sin enviar ningún mensaje d
   assert.equal(sentCalls.length, 0)
   assert.equal(notificationsLog.length, 0)
 })
+
+test("Blindaje confirmados/pagos: jamás envía seguimiento ni libera fecha si tiene eventId, anticipo parcial, revisión SPEI o pago completado", async () => {
+  const sentCalls: Array<{ to: string; message: string }> = []
+  const fakeSender = async (to: string, message: string) => {
+    sentCalls.push({ to, message })
+    return { messageId: `msg_${sentCalls.length}`, error: null }
+  }
+
+  const now = new Date("2026-12-24T17:00:00Z") // 11:00 AM CDMX
+  const DAY = 24 * 60 * 60 * 1000
+
+  const protectedBookings: any[] = [
+    {
+      id: "bk_with_event",
+      shortId: "VND-EVT1",
+      clientName: "Edsel Estrad",
+      clientPhone: "7221112233",
+      status: "propuesta_enviada",
+      paymentStatus: "pending",
+      eventId: "ev_123",
+      signedAt: null,
+      clientSignature: null,
+      venueType: "privado",
+      packageName: "Essential",
+      requestedDate: new Date("2027-01-16T18:00:00Z"),
+      quoteSentAt: new Date(now.getTime() - 10 * DAY),
+      expiresAt: new Date(now.getTime() - 2 * DAY),
+      followUpCount: 1,
+      lastFollowUpAt: null,
+      createdAt: new Date(now.getTime() - 10 * DAY),
+      event: { id: "ev_123", status: "agendado", contracts: [] },
+      payments: [],
+    },
+    {
+      id: "bk_partial",
+      shortId: "VND-PRT1",
+      clientName: "Cliente Parcial",
+      clientPhone: "7222223344",
+      status: "cotizado",
+      paymentStatus: "partial",
+      eventId: null,
+      signedAt: null,
+      clientSignature: null,
+      venueType: "boda",
+      packageName: "Experience",
+      requestedDate: new Date("2027-02-14T18:00:00Z"),
+      quoteSentAt: new Date(now.getTime() - 10 * DAY),
+      expiresAt: new Date(now.getTime() - 2 * DAY),
+      followUpCount: 1,
+      lastFollowUpAt: null,
+      createdAt: new Date(now.getTime() - 10 * DAY),
+      event: null,
+      payments: [],
+    },
+    {
+      id: "bk_paid_payment_row",
+      shortId: "VND-PAY1",
+      clientName: "Cliente Con Transferencia",
+      clientPhone: "7223334455",
+      status: "propuesta_enviada",
+      paymentStatus: "pending",
+      eventId: null,
+      signedAt: null,
+      clientSignature: null,
+      venueType: "boda",
+      packageName: "Essential",
+      requestedDate: new Date("2027-02-20T18:00:00Z"),
+      quoteSentAt: new Date(now.getTime() - 10 * DAY),
+      expiresAt: new Date(now.getTime() - 2 * DAY),
+      followUpCount: 1,
+      lastFollowUpAt: null,
+      createdAt: new Date(now.getTime() - 10 * DAY),
+      event: null,
+      payments: [{ status: "completed" }],
+    },
+  ]
+
+  const mockDb: any = {
+    globalConfig: {
+      findUnique: async () => ({
+        id: "vendetta_config",
+        autoFollowUpEnabled: true,
+        isSandbox: false,
+        adminWhatsapp: "7220009999",
+      }),
+    },
+    bookingRequest: {
+      findMany: async () => protectedBookings,
+      update: async () => {
+        throw new Error("No debe mutar ningún BookingRequest protegido")
+      },
+    },
+    notification: {
+      findFirst: async () => null,
+      create: async () => null,
+    },
+    contactInquiry: {
+      updateMany: async () => ({ count: 0 }),
+    },
+  }
+
+  const res = await runQuoteFollowUpLifecycle(mockDb, now, fakeSender)
+  assert.equal(res.autoClosed, 0)
+  assert.equal(res.touch1Sent, 0)
+  assert.equal(res.touch2Sent, 0)
+  assert.equal(sentCalls.length, 0)
+})

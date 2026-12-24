@@ -100,12 +100,18 @@ export async function getAgendaEventsAction(): Promise<AgendaEvent[]> {
         resolvedLoc?.locationAddress || e.location?.address || e.bookingRequest?.address
       )
 
+      const rawEventStatus = (e.status || "").toLowerCase().trim()
+      const normalizedAgendaStatus =
+        rawEventStatus === "scheduled" || rawEventStatus === "confirmado" || rawEventStatus === "confirmed"
+          ? "agendado"
+          : (e.status || "agendado")
+
       return {
         id: e.id,
         date: dateKey,
         dateTimeISO: e.date.toISOString(),
         title,
-        status: e.status === "scheduled" ? "agendado" : (e.status || "agendado"),
+        status: normalizedAgendaStatus,
         startTime: start,
         endTime: end,
         arrivalTime: e.arrivalTime,

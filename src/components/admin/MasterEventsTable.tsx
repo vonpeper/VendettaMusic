@@ -33,6 +33,14 @@ const DRESS_LABELS: Record<string, string> = {
   nocturno:      "🌙 Nocturno",
 }
 
+function normalizeMasterEventStatus(status?: string | null): string {
+  const s = String(status || "").toLowerCase().trim()
+  if (s === "scheduled" || s === "confirmado" || s === "confirmed") return "agendado"
+  if (s === "completed") return "completado"
+  if (s === "cancelled") return "cancelado"
+  return s || "pendiente"
+}
+
 export function MasterEventsTable({ events, clients, locations, packages, staff, allMusicians = [] }: any) {
   const [activeTab, setActiveTab] = useState("todos")
   const [showCurrentMonth, setShowCurrentMonth] = useState(false)
@@ -46,7 +54,7 @@ export function MasterEventsTable({ events, clients, locations, packages, staff,
 
   const missingMapsCount = (events || []).filter((evt: any) => {
     if (!evt) return false
-    const normStatus = evt.status === "scheduled" ? "agendado" : evt.status
+    const normStatus = normalizeMasterEventStatus(evt.status)
     if (normStatus === "cancelado") return false
     return getMapsStatus(resolveEventMaps(evt), evt.location?.lat, evt.location?.lng).status !== "verified"
   }).length
@@ -56,8 +64,8 @@ export function MasterEventsTable({ events, clients, locations, packages, staff,
     const eventDate = new Date(evt.date)
     const isValidDate = !isNaN(eventDate.getTime())
     
-    // Status Filter (normaliza "scheduled" a "agendado")
-    const normStatus = evt.status === "scheduled" ? "agendado" : evt.status
+    // Status Filter (normaliza "scheduled"/"confirmado"/"confirmed" a "agendado")
+    const normStatus = normalizeMasterEventStatus(evt.status)
     if (activeTab !== "todos" && normStatus !== activeTab) return false
     
     // Month Filter
@@ -561,7 +569,8 @@ function StatusSwitcher({ status, id, onStatusChange, isUpdating }: {
     cancelado:  { color: "text-red-600 border-red-500/40 bg-red-500/10 hover:bg-red-500/20", label: "Cancelado" },
   }
   
-  const cfg = configs[status] || configs.pendiente
+  const normalizedKey = normalizeMasterEventStatus(status)
+  const cfg = configs[normalizedKey] || configs.pendiente
 
   return (
     <DropdownMenu>

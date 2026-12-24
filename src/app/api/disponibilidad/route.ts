@@ -19,14 +19,14 @@ export async function GET(req: NextRequest) {
     db.event.findMany({
       where: {
         date: { gte: dayStart, lt: dayEnd },
-        status: { in: ["agendado", "completado"] }
+        status: { in: ["agendado", "confirmado", "confirmed", "scheduled", "completado"] }
       },
       select: { id: true, startTime: true, performanceEnd: true, status: true, customName: true }
     }),
     db.bookingRequest.findMany({
       where: {
         requestedDate: { gte: dayStart, lt: dayEnd },
-        status: { in: ["pendiente", "agendado"] }
+        status: { in: ["pendiente", "agendado", "confirmado", "confirmed", "scheduled"] }
       },
       select: { id: true, startTime: true, endTime: true, status: true, clientName: true }
     })
@@ -77,8 +77,9 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const isConfirmed  = events.some(e => e.status === "agendado") ||
-                       bookings.some(b => b.status === "agendado")
+  const confirmedStatuses = new Set(["agendado", "confirmado", "confirmed", "scheduled"])
+  const isConfirmed  = events.some(e => confirmedStatuses.has((e.status || "").toLowerCase().trim())) ||
+                       bookings.some(b => confirmedStatuses.has((b.status || "").toLowerCase().trim()))
   const hasPending   = bookings.some(b => b.status === "pendiente")
 
   return NextResponse.json({
