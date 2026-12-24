@@ -27,7 +27,11 @@ describe("Pruebas de Integración en BD Real (Causa Raíz Logística, Por Defini
 
   before(() => {
     if (fs.existsSync(TEST_DB_PATH)) fs.unlinkSync(TEST_DB_PATH)
-    execSync(`DATABASE_URL="${TEST_DB_URL}" npx prisma migrate deploy`, { stdio: "pipe" })
+    const migrateEnv: NodeJS.ProcessEnv = { ...process.env, DATABASE_URL: TEST_DB_URL }
+    delete migrateEnv.NODE_TEST_CONTEXT
+    delete migrateEnv.NODE_CHANNEL_FD
+    delete migrateEnv.NODE_OPTIONS
+    execSync(`npx prisma migrate deploy`, { stdio: "pipe", env: migrateEnv })
     const adapter = new PrismaLibSql({ url: TEST_DB_URL })
     prisma = new PrismaClient({ adapter })
   })

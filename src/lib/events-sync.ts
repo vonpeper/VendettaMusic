@@ -845,11 +845,13 @@ export async function syncBookingLifecycle(
     await safeSyncGoogleCalendar(txResult.eventId)
   }
 
-  revalidateEventRoutes({
-    bookingId: txResult.bookingId,
-    shortId: txResult.shortId,
-    eventId: txResult.eventId,
-  })
+  if (!data.prismaClient) {
+    revalidateEventRoutes({
+      bookingId: txResult.bookingId,
+      shortId: txResult.shortId,
+      eventId: txResult.eventId,
+    })
+  }
 
   return txResult
 }
