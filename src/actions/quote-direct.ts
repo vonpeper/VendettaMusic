@@ -334,17 +334,19 @@ export async function submitPublicQuoteAction(
     if (rawViaticos && typeof rawViaticos.amount === "number") {
       finalViaticosAmount = rawViaticos.amount
       finalDistanceKm = Number(rawViaticos.distanceKm) > 0 ? Number(rawViaticos.distanceKm) : null
-      finalTollCost = Number(rawViaticos.tollCost) > 0 ? Number(rawViaticos.tollCost) : null
-      finalFuelCost = Number(rawViaticos.fuelCost) > 0 ? Number(rawViaticos.fuelCost) : null
+      finalTollCost = Number(rawViaticos.tollCost) >= 0 ? Number(rawViaticos.tollCost) : 0
+      finalFuelCost = Number(rawViaticos.fuelCost) >= 0 ? Number(rawViaticos.fuelCost) : 0
       finalRequiresManualQuote = Boolean(rawViaticos.requiresManualQuote)
     } else {
       const destinationQuery = rawMapsLink || [municipio, estado].filter(Boolean).join(", ")
-      const viaticosRes = await calculateViaticos(destinationQuery, "escape_2014").catch(() => null)
+      const viaticosRes = await calculateViaticos(destinationQuery, "escape_2014", {
+        prismaClient: prisma,
+      }).catch(() => null)
       if (viaticosRes && !viaticosRes.routeNotResolved) {
         finalViaticosAmount = viaticosRes.viaticosAmount || 0
         finalDistanceKm = viaticosRes.distanceKm > 0 ? viaticosRes.distanceKm : null
-        finalTollCost = viaticosRes.tollCost > 0 ? viaticosRes.tollCost : null
-        finalFuelCost = viaticosRes.fuelCost > 0 ? viaticosRes.fuelCost : null
+        finalTollCost = Number(viaticosRes.tollCost) >= 0 ? Number(viaticosRes.tollCost) : 0
+        finalFuelCost = Number(viaticosRes.fuelCost) >= 0 ? Number(viaticosRes.fuelCost) : 0
         finalRequiresManualQuote = Boolean(viaticosRes.requiresManualQuote)
       }
     }

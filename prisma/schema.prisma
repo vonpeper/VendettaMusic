@@ -636,10 +636,13 @@ model GlobalConfig {
   stripeWebhookSecret      String?
   mercadoPagoAccessToken   String?
   mercadoPagoPublicKey     String?
-  googleMapsApiKey         String?
-  viaticosLocalRadius      Float?    @default(50.0)
-  viaticosVehicleCount     Int?      @default(2)
-  msgTodayReminderActive   Boolean   @default(true)
+  googleMapsApiKey             String?
+  viaticosLocalRadius          Float?    @default(25.0)
+  viaticosVehicleCount         Int?      @default(2)
+  viaticosKmPerLiter           Float?    @default(7.0)
+  viaticosFuelPricePerLiter    Float?    @default(29.0)
+  viaticosFallbackTollPerKm    Float?    @default(2.8)
+  msgTodayReminderActive       Boolean   @default(true)
   msgTemplateTodayReminder String?
   googleAnalyticsPropertyId    String?
   googleAnalyticsMeasurementId String?
@@ -729,4 +732,23 @@ model ContactInquiry {
 
   @@index([status])
   @@index([email])
+}
+
+model TollRoute {
+  id                      String   @id @default(cuid())
+  destinationKey          String   @unique
+  displayName             String
+  state                   String
+  oneWayKm                Float
+  tollBoothsJson          String   @default("[]")
+  roundTripTollPerVehicle Float    @default(0)
+  source                  String   @default("seed_2026")
+  notes                   String?
+  verifiedAt              DateTime @default(now())
+  active                  Boolean  @default(true)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  @@index([active])
+  @@index([state])
 }

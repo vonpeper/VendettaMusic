@@ -1,5 +1,4 @@
 // src/lib/viaticos/googleMaps.ts
-import { VEHICLE_PROFILES } from "@/lib/vehicles";
 import { db } from "@/lib/db";
 import { roundTo100, roundTo500 } from "@/lib/viaticos";
 import {
@@ -7,12 +6,26 @@ import {
   haversineKm,
   isLocalCity,
   LOCAL_COVERAGE_RADIUS_KM,
+  normalizeGeoText,
   resolveZoneClassification,
   VENDETTA_ORIGIN_LAT,
   VENDETTA_ORIGIN_LNG,
 } from "./zone";
 import { extractCoordinatesFromUrl } from "./maps-status";
 import { toShortGoogleMapsUrl } from "@/lib/locations-shared";
+import {
+  computeViaticosFormulaBreakdown,
+  DEFAULT_VIATICOS_CONFIG,
+  normalizeDestinationKey,
+  parseTollBoothsJson,
+  roundToNearest50,
+  type TollBoothItem,
+  type TollRouteSource,
+  type ViaticosBreakdown,
+  type ViaticosGlobalParams,
+} from "@/lib/viaticosConfig";
+import { INITIAL_TOLL_ROUTES } from "@/lib/toll-routes-seed";
+
 export {
   getMapsStatus,
   getPinRequestWhatsAppUrl,
@@ -31,22 +44,28 @@ export {
   roundTo500,
 };
 
-// Environment variables are read dynamically to allow tests to set them post-import
 const getApiKey = () => process.env.GOOGLE_MAPS_API_KEY;
-const getDefaultOrigin = () => process.env.DEFAULT_ORIGIN_ADDRESS || "Metepec, Estado de México, México";
-const getFuelPrice = () => Number(process.env.FUEL_PRICE_MXN ?? "28.5"); // MXN per litre Gasolina Premium
 
 /**
- * Resultado del cálculo de viáticos.
+ * Resultado del cálculo de viáticos (compatible con consumidores legacy + cascada 3 niveles).
  */
 export interface ViaticosResult {
   distanceKm: number;
   durationSec: number;
-  tollCost: number; // MXN, 0 si no hay peaje
-  fuelCost: number; // MXN, costo estimado de combustible
-  viaticosAmount: number; // MXN, redondeado
-  requiresManualQuote: boolean; // true si > 250km o ruta no resuelta
-  routeNotResolved?: boolean; // true si ninguna fuente pudo resolver la ruta
+  tollCost: number; // MXN total ida y vuelta para N SUVs
+  fuelCost: number; // MXN total ida y vuelta para N SUVs
+  viaticosAmount: number; // MXN total redondeado al múltiplo superior de $100
+  requiresManualQuote: boolean; // informativo para giras > 250 km
+  routeNotResolved?: boolean; // siempre false en cascada 3 niveles cuando hay destino
+  isOutsideZone?: boolean;
+  source?: TollRouteSource;
+  breakdown?: ViaticosBreakdown;
+}
+
+export interface CalculateViaticosOptions {
+  vehicleCountOverride?: number;
+  prismaClient?: typeof db;
+  bypassCache?: boolean;
 }
 
 /** In‑memory cache for viáticos calculations (TTL: 5 minutes). */
@@ -55,25 +74,22 @@ const viaticosCache = new Map<string, { result: ViaticosResult; timestamp: numbe
 
 export function clearViaticosCache() {
   viaticosCache.clear();
-  console.log("🧹 Viáticos cache cleared successfully");
 }
 
 interface KnownRoute {
   keywords: string[];
   distanceKm: number;
   durationSec: number;
-  tollCostSingle: number;
 }
 
 const KNOWN_ROUTES: KnownRoute[] = [
-  // Querétaro / San Juan del Río / Juriquilla
   {
-    keywords: ["queretaro", "santiago de queretaro", "juriquilla", "san juan del rio", "el marques", "corregidora"],
+    keywords: [
+      "queretaro", "santiago de queretaro", "juriquilla", "san juan del rio", "el marques", "corregidora",
+    ],
     distanceKm: 195,
-    durationSec: 8400, // 2h 20m
-    tollCostSingle: 327 // El Dorado ($105) + Atlacomulco-Palmillas ($120) + Palmillas-Qro ($102)
+    durationSec: 8400,
   },
-  // CDMX / Zona Metropolitana
   {
     keywords: [
       "ciudad de mexico", "cdmx", "df", "distrito federal", "santa fe", "interlomas", "cuajimalpa",
@@ -81,142 +97,152 @@ const KNOWN_ROUTES: KnownRoute[] = [
       "tlalnepantla", "atizapan", "iztapalapa", "iztacalco", "gustavo a madero", "venustiano carranza",
       "azcapotzalco", "polanco", "condesa", "roma", "roma norte", "roma sur", "san angel", "pedregal",
       "cuauhtemoc", "magdalena contreras", "huixquilucan", "bosque real", "satelite", "santa monica",
-      "zona esmeralda", "del valle", "narvarte", "napoles"
+      "zona esmeralda", "del valle", "narvarte", "napoles",
     ],
     distanceKm: 65,
-    durationSec: 4200, // 1h 10m
-    tollCostSingle: 120 // Caseta México-Toluca
+    durationSec: 4200,
   },
-  // Zona Norte Edomex: Tepotzotlán / San Mateo Xoloc / Cuautitlán Izcalli
   {
-    keywords: ["tepotzotlan", "san mateo xoloc", "xoloc", "cuautitlan", "cuautitlan izcalli", "tultitlan", "teoloyucan", "huehuetoca", "coyotepec"],
+    keywords: [
+      "tepotzotlan", "san mateo xoloc", "xoloc", "cuautitlan", "cuautitlan izcalli",
+      "tultitlan", "teoloyucan", "huehuetoca", "coyotepec",
+    ],
     distanceKm: 90,
-    durationSec: 5400, // 1h 30m
-    tollCostSingle: 178 // La Venta-Chamapa ($109) + Chamapa-Lechería ($69)
+    durationSec: 5400,
   },
-  // Valle de Bravo / Avándaro
   {
     keywords: ["valle de bravo", "avandaro", "colorines", "donato guerra"],
     distanceKm: 85,
-    durationSec: 5400, // 1h 30m
-    tollCostSingle: 180
+    durationSec: 5400,
   },
-  // Malinalco / Tenancingo
   {
     keywords: ["malinalco", "tenancingo", "chalma"],
     distanceKm: 70,
     durationSec: 4800,
-    tollCostSingle: 82 // Tenango ($37) + Tenancingo ($45)
   },
-  // Ixtapan de la Sal / Tonatico
   {
     keywords: ["ixtapan de la sal", "tonatico", "villa guerrero"],
     distanceKm: 65,
     durationSec: 3600,
-    tollCostSingle: 158 // Tenango ($37) + Villa Guerrero ($45) + La Finca ($76)
   },
-  // Morelos: Cuernavaca / Tepoztlán
   {
     keywords: ["cuernavaca", "tepoztlan", "jiutepec", "morelos", "yautepec"],
     distanceKm: 120,
     durationSec: 7200,
-    tollCostSingle: 240
   },
-  // Puebla / Cholula / Atlixco
   {
     keywords: ["puebla", "cholula", "atlixco", "san martin texmelucan"],
     distanceKm: 190,
     durationSec: 9000,
-    tollCostSingle: 290
   },
-  // Hidalgo: Pachuca / Tulancingo
   {
     keywords: ["pachuca", "hidalgo", "tulancingo", "mineral del monte"],
     distanceKm: 160,
     durationSec: 7800,
-    tollCostSingle: 210
   },
-  // Michoacán: Morelia / Pátzcuaro / Uruapan
   {
     keywords: ["morelia", "patzcuaro", "uruapan", "michoacan"],
     distanceKm: 245,
-    durationSec: 10800, // 3h
-    tollCostSingle: 480
+    durationSec: 10800,
   },
-  // Bajío Cercano: San Miguel de Allende / Celaya
   {
     keywords: ["san miguel de allende", "celaya", "salvatierra"],
     distanceKm: 255,
-    durationSec: 10800, // 3h
-    tollCostSingle: 460
+    durationSec: 10800,
   },
-  // Guanajuato / León / Irapuato
   {
     keywords: ["guanajuato", "irapuato", "salamanca", "silao", "leon"],
     distanceKm: 375,
-    durationSec: 15600, // 4h 20m
-    tollCostSingle: 690
+    durationSec: 15600,
   },
-  // Guerrero Sur: Acapulco / Chilpancingo (antes de fallback genérico)
   {
     keywords: ["acapulco", "chilpancingo"],
     distanceKm: 390,
-    durationSec: 16200, // 4h 30m
-    tollCostSingle: 890
+    durationSec: 16200,
   },
-  // Guerrero Norte: Taxco / Iguala
   {
     keywords: ["taxco", "iguala", "buenavista de cuellar"],
     distanceKm: 145,
-    durationSec: 7800, // 2h 10m
-    tollCostSingle: 260
+    durationSec: 7800,
   },
-  // San Luis Potosí
   {
     keywords: ["san luis potosi"],
     distanceKm: 410,
-    durationSec: 17400, // 4h 50m
-    tollCostSingle: 720
+    durationSec: 17400,
   },
-  // Veracruz / Xalapa
   {
     keywords: ["veracruz", "xalapa", "boca del rio", "cordoba", "orizaba"],
     distanceKm: 430,
-    durationSec: 18000, // 5h
-    tollCostSingle: 750
+    durationSec: 18000,
   },
-  // Aguascalientes
   {
     keywords: ["aguascalientes"],
     distanceKm: 480,
-    durationSec: 19800, // 5h 30m
-    tollCostSingle: 890
+    durationSec: 19800,
   },
-  // Jalisco: Guadalajara / Zapopan / Zona Metropolitana (~6 horas de viaje desde Toluca)
   {
     keywords: [
       "guadalajara", "zapopan", "tlaquepaque", "tlajomulco", "tonala",
-      "eden benavento", "chapala", "ajijic", "tequila", "jalisco"
+      "eden benavento", "chapala", "ajijic", "tequila", "jalisco",
     ],
     distanceKm: 495,
-    durationSec: 21000, // 5h 50m
-    tollCostSingle: 1130 // El Dorado + Atlacomulco + Contepec + Zinapécuaro + Panindícuaro + Ecuandureo + Ocotlán
+    durationSec: 21000,
   },
-  // Oaxaca
   {
     keywords: ["oaxaca"],
     distanceKm: 520,
-    durationSec: 21600, // 6h
-    tollCostSingle: 780
+    durationSec: 21600,
   },
-  // Nuevo León: Monterrey
   {
     keywords: ["monterrey", "san pedro garza garcia", "nuevo leon"],
     distanceKm: 920,
-    durationSec: 36000, // 10h
-    tollCostSingle: 1650
-  }
+    durationSec: 36000,
+  },
+  {
+    keywords: ["tlaxcala"],
+    distanceKm: 195,
+    durationSec: 9000,
+  },
+  {
+    keywords: ["tequisquiapan", "bernal", "ezequiel montes", "amealco"],
+    distanceKm: 175,
+    durationSec: 7800,
+  },
+  {
+    keywords: ["cuautla", "tequesquitengo", "xochitepec"],
+    distanceKm: 140,
+    durationSec: 7200,
+  },
+  {
+    keywords: ["ziltepec", "tejupilco", "lago de guadalupe"],
+    distanceKm: 105,
+    durationSec: 6000,
+  },
+  {
+    keywords: ["cancun", "playa del carmen", "tulum", "quintana roo", "merida", "yucatan"],
+    distanceKm: 1550,
+    durationSec: 54000,
+  },
+  {
+    keywords: ["puerto vallarta", "punta mita", "riviera nayarit", "tepic"],
+    distanceKm: 820,
+    durationSec: 32400,
+  },
+  {
+    keywords: ["zihuatanejo", "ixtapa"],
+    distanceKm: 470,
+    durationSec: 21000,
+  },
+  {
+    keywords: ["zacatecas", "durango", "torreon", "saltillo", "chihuahua", "tijuana", "hermosillo", "culiacan", "mazatlan"],
+    distanceKm: 750,
+    durationSec: 28800,
+  },
 ];
+
+const ROUTE_ALIAS_BY_KEY = new Map<string, string[]>(
+  INITIAL_TOLL_ROUTES.map((r) => [r.destinationKey, r.aliases])
+);
 
 const BASE_ORIGIN_LAT = VENDETTA_ORIGIN_LAT;
 const BASE_ORIGIN_LNG = VENDETTA_ORIGIN_LNG;
@@ -233,10 +259,6 @@ const ALLOWED_REDIRECT_HOSTS = new Set([
   "maps.google.com.mx",
 ]);
 
-/**
- * Resuelve de forma segura enlaces acortados de Google Maps (maps.app.goo.gl, goo.gl/maps)
- * siguiendo redirecciones únicamente hacia dominios oficiales de Google.
- */
 export async function expandGoogleMapsUrl(rawInput: string): Promise<string> {
   if (!rawInput || typeof rawInput !== "string") return rawInput;
   const trimmed = rawInput.trim();
@@ -289,7 +311,10 @@ export function extractPlaceQueryFromUrl(url: string): string | null {
       return decodeURIComponent(placeMatch[1].replace(/\+/g, " ")).trim();
     }
     const parsed = new URL(trimmed);
-    const q = parsed.searchParams.get("q") || parsed.searchParams.get("query") || parsed.searchParams.get("destination");
+    const q =
+      parsed.searchParams.get("q") ||
+      parsed.searchParams.get("query") ||
+      parsed.searchParams.get("destination");
     if (q && !/^-?\d+\.\d+,\s*-?\d+\.\d+$/.test(q.trim())) {
       return q.trim();
     }
@@ -297,36 +322,14 @@ export function extractPlaceQueryFromUrl(url: string): string | null {
   return null;
 }
 
-function findKnownTollByCoordinates(coords: { lat: number; lng: number } | null): number | null {
-  if (!coords) return null;
-  const { lat, lng } = coords;
-  // Zona Metropolitana de Guadalajara / Zapopan / Ajijic
-  if (lat >= 20.2 && lat <= 20.9 && lng >= -103.7 && lng <= -103.0) return 1130;
-  // Querétaro / San Juan del Río
-  if (lat >= 20.3 && lat <= 20.8 && lng >= -100.6 && lng <= -99.9) return 327;
-  // Puebla / Cholula / Atlixco
-  if (lat >= 18.8 && lat <= 19.2 && lng >= -98.5 && lng <= -98.0) return 290;
-  // Cuernavaca / Tepoztlán
-  if (lat >= 18.7 && lat <= 19.05 && lng >= -99.4 && lng <= -98.9) return 240;
-  // León / Guanajuato / Silao
-  if (lat >= 20.9 && lat <= 21.25 && lng >= -101.8 && lng <= -101.1) return 690;
-  // Morelia
-  if (lat >= 19.6 && lat <= 19.8 && lng >= -101.35 && lng <= -101.0) return 480;
-  // CDMX / Área Metropolitana
-  if (lat >= 19.2 && lat <= 19.6 && lng >= -99.38 && lng <= -98.95) return 120;
-  return null;
-}
-
-function estimateMexicanTollCost(distanceKm: number): number {
-  if (distanceKm <= 55) return 0;
-  return Math.round(distanceKm * 2.0);
-}
-
 async function geocodeWithNominatim(query: string): Promise<{ lat: number; lng: number } | null> {
   if (!query || query.trim().length < 2) return null;
   try {
     const url = new URL("https://nominatim.openstreetmap.org/search");
-    url.searchParams.set("q", query.includes("México") || query.includes("Mexico") ? query : `${query}, México`);
+    url.searchParams.set(
+      "q",
+      query.includes("México") || query.includes("Mexico") ? query : `${query}, México`
+    );
     url.searchParams.set("countrycodes", "mx");
     url.searchParams.set("format", "json");
     url.searchParams.set("limit", "1");
@@ -348,7 +351,9 @@ async function geocodeWithNominatim(query: string): Promise<{ lat: number; lng: 
   return null;
 }
 
-async function fetchOsrmRoute(coords: { lat: number; lng: number }): Promise<{ distanceKm: number; durationSec: number } | null> {
+async function fetchOsrmRoute(
+  coords: { lat: number; lng: number }
+): Promise<{ distanceKm: number; durationSec: number } | null> {
   try {
     const url = `https://router.project-osrm.org/route/v1/driving/${BASE_ORIGIN_LNG},${BASE_ORIGIN_LAT};${coords.lng},${coords.lat}?overview=false`;
     const resp = await fetch(url, { signal: AbortSignal.timeout(4500) });
@@ -373,85 +378,300 @@ function findKnownRoute(destination: string): KnownRoute | null {
   try {
     decoded = decodeURIComponent(destination);
   } catch {}
-  const norm = decoded.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  
-  // Si es zona local del Valle de Toluca, retornar distancia dentro del radio gratuito
+  const norm = normalizeGeoText(decoded);
+
   if (isLocalCity(decoded)) {
     return {
       keywords: [""],
-      distanceKm: 12,
+      distanceKm: 15,
       durationSec: 1200,
-      tollCostSingle: 0
     };
   }
 
   for (const r of KNOWN_ROUTES) {
-    if (r.keywords.some(k => norm.includes(k))) {
+    if (r.keywords.some((k) => norm.includes(k))) {
       return r;
     }
   }
   return null;
 }
 
-export async function calculateViaticos(
-  destination: string,
-  vehicleKey: string
-): Promise<ViaticosResult> {
-  let apiKey = "";
-  let viaticosLocalRadius = LOCAL_COVERAGE_RADIUS_KM; // Radio local sin viáticos (25 km Metepec/Toluca por defecto)
-  let viaticosVehicleCount = 2;   // Flota Vendetta: 2 vehículos (equipo/staff + músicos)
-  try {
-    const config = await db.globalConfig.findUnique({ where: { id: "vendetta_config" } });
-    apiKey = config?.googleMapsApiKey || "";
-    if (config && config.viaticosLocalRadius !== null && config.viaticosLocalRadius !== undefined) {
-      viaticosLocalRadius = config.viaticosLocalRadius;
-    }
-    if (config && config.viaticosVehicleCount !== null && config.viaticosVehicleCount !== undefined) {
-      viaticosVehicleCount = config.viaticosVehicleCount;
-    }
-  } catch (dbErr) {
-    console.warn("⚠️ Error al leer configuraciones de la base de datos:", dbErr);
+function splitCityState(raw: string): { displayName: string; state: string } {
+  const parts = raw
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length >= 2) {
+    return {
+      displayName: parts[0],
+      state: parts[parts.length - 1],
+    };
+  }
+  return {
+    displayName: raw.trim() || "Destino",
+    state: "México",
+  };
+}
+
+interface MatchedTollRouteRecord {
+  id: string;
+  destinationKey: string;
+  displayName: string;
+  state: string;
+  oneWayKm: number;
+  tollBoothsJson: string;
+  roundTripTollPerVehicle: number;
+  source: string;
+}
+
+async function findMatchingTollRoute(
+  prisma: typeof db,
+  rawQuery: string,
+  coords: { lat: number; lng: number } | null
+): Promise<MatchedTollRouteRecord | null> {
+  if (!rawQuery && !coords) return null;
+  const tollRouteModel = (prisma as unknown as { tollRoute?: typeof db.tollRoute }).tollRoute;
+  if (!tollRouteModel || typeof tollRouteModel.findMany !== "function") {
+    return null;
   }
 
-  // 1️⃣ Consultar caché usando la clave extendida que incluye el radio y el número de vehículos configurados
-  const cacheKey = `${destination}|${vehicleKey}|${viaticosLocalRadius}|${viaticosVehicleCount}`;
-  const cached = viaticosCache.get(cacheKey);
-  if (cached && Date.now() - cached.timestamp < VIATICOS_CACHE_TTL) {
-    console.log("⚡️ Viáticos cache hit for", cacheKey);
-    return cached.result;
+  try {
+    const routes = (await tollRouteModel.findMany({
+      where: { active: true },
+    })) as MatchedTollRouteRecord[];
+
+    if (!routes || routes.length === 0) return null;
+
+    const queryNorm = normalizeGeoText(rawQuery);
+    const querySlug = normalizeDestinationKey(rawQuery);
+    const { displayName: cityPart } = splitCityState(rawQuery);
+    const citySlug = normalizeDestinationKey(cityPart);
+    const cityNorm = normalizeGeoText(cityPart);
+
+    // 1. Coincidencia exacta por destinationKey (completo o municipio)
+    for (const r of routes) {
+      if (r.destinationKey === querySlug || (citySlug && r.destinationKey === citySlug)) {
+        return r;
+      }
+    }
+
+    // 2. Coincidencia por aliases o displayName (sin invadir coordenadas GPS lejanas)
+    const gpsDist = coords ? computeDrivingDistanceKm(coords.lat, coords.lng) : null;
+    for (const r of routes) {
+      const displayNorm = normalizeGeoText(r.displayName);
+      const aliases = ROUTE_ALIAS_BY_KEY.get(r.destinationKey) || [];
+      const matchesDisplay =
+        (displayNorm && queryNorm.includes(displayNorm)) ||
+        (cityNorm && displayNorm && displayNorm === cityNorm);
+      const matchesAlias = aliases.some((alias) => queryNorm.includes(alias));
+
+      if (matchesDisplay || matchesAlias) {
+        if (gpsDist !== null && Math.abs(gpsDist - r.oneWayKm) > 45) {
+          continue;
+        }
+        return r;
+      }
+    }
+  } catch (err) {
+    console.warn("⚠️ Error consultando TollRoute (Nivel 1):", err);
+  }
+  return null;
+}
+
+export async function getViaticosParamsFromDb(
+  prisma: typeof db = db,
+  vehicleCountOverride?: number
+): Promise<{ params: ViaticosGlobalParams; apiKey: string }> {
+  const params: ViaticosGlobalParams = { ...DEFAULT_VIATICOS_CONFIG };
+  let apiKey = "";
+
+  try {
+    const config = (await prisma.globalConfig?.findUnique?.({
+      where: { id: "vendetta_config" },
+    })) as any;
+
+    if (config) {
+      apiKey = config.googleMapsApiKey || "";
+      if (config.viaticosLocalRadius !== null && config.viaticosLocalRadius !== undefined) {
+        params.localRadiusKm = Number(config.viaticosLocalRadius) || DEFAULT_VIATICOS_CONFIG.localRadiusKm;
+      }
+      if (config.viaticosVehicleCount !== null && config.viaticosVehicleCount !== undefined) {
+        params.vehicleCount = Math.max(1, Math.round(Number(config.viaticosVehicleCount)));
+      }
+      if (config.viaticosKmPerLiter !== null && config.viaticosKmPerLiter !== undefined) {
+        const kmL = Number(config.viaticosKmPerLiter);
+        if (kmL > 0) params.kmPerLiter = kmL;
+      }
+      if (
+        config.viaticosFuelPricePerLiter !== null &&
+        config.viaticosFuelPricePerLiter !== undefined
+      ) {
+        const fp = Number(config.viaticosFuelPricePerLiter);
+        if (fp > 0) params.fuelPricePerLiter = fp;
+      } else if (process.env.FUEL_PRICE_MXN) {
+        const envFp = Number(process.env.FUEL_PRICE_MXN);
+        if (envFp > 0) params.fuelPricePerLiter = envFp;
+      }
+      if (
+        config.viaticosFallbackTollPerKm !== null &&
+        config.viaticosFallbackTollPerKm !== undefined
+      ) {
+        const ft = Number(config.viaticosFallbackTollPerKm);
+        if (ft >= 0) params.fallbackTollPerKm = ft;
+      }
+    } else if (process.env.FUEL_PRICE_MXN) {
+      const envFp = Number(process.env.FUEL_PRICE_MXN);
+      if (envFp > 0) params.fuelPricePerLiter = envFp;
+    }
+  } catch (dbErr) {
+    console.warn("⚠️ Error al leer parámetros de viáticos desde BD:", dbErr);
+  }
+
+  if (vehicleCountOverride !== undefined && vehicleCountOverride >= 1) {
+    params.vehicleCount = Math.round(vehicleCountOverride);
   }
 
   if (!apiKey) {
     apiKey = getApiKey() || "";
   }
 
-  // 1.5️⃣ Expandir enlaces acortados de Google Maps (ej. https://maps.app.goo.gl/...)
-  const resolvedDestination = await expandGoogleMapsUrl(destination);
-  const placeQueryFromUrl = extractPlaceQueryFromUrl(resolvedDestination);
-  const cleanTextDestination = placeQueryFromUrl || (resolvedDestination.trim().startsWith("http") ? "" : resolvedDestination.trim());
+  return { params, apiKey };
+}
 
-  const defaultOrigin = getDefaultOrigin();
-  let distanceKm = 0;
-  let durationSec = 0;
-  let tollCostSingle = 0;
-  let routeResolved = false;
+function buildResultFromBreakdown(
+  breakdown: ViaticosBreakdown,
+  durationSec: number
+): ViaticosResult {
+  const isLocal = breakdown.isLocal;
+  return {
+    distanceKm: breakdown.oneWayKm,
+    durationSec,
+    tollCost: isLocal ? 0 : breakdown.totalTollCost,
+    fuelCost: isLocal ? 0 : breakdown.totalFuelCost,
+    viaticosAmount: isLocal ? 0 : breakdown.totalViaticos,
+    requiresManualQuote: !isLocal && breakdown.oneWayKm > 250.0,
+    routeNotResolved: false,
+    isOutsideZone: !isLocal,
+    source: breakdown.source,
+    breakdown,
+  };
+}
 
-  // Detección preliminar de coordenadas GPS en URLs de Google Maps (ya expandida)
-  let coords = extractCoordinatesFromUrl(resolvedDestination);
-  if (coords) {
-    const drivingDist = computeDrivingDistanceKm(coords.lat, coords.lng);
-    
-    if (drivingDist <= viaticosLocalRadius) {
-      distanceKm = Math.max(5, drivingDist);
-      durationSec = Math.round(distanceKm * 80);
-      tollCostSingle = 0;
-      routeResolved = true;
-      console.log(`📍 Coordenadas reconocidas en zona local (${coords.lat}, ${coords.lng}) a ${drivingDist} km <= ${viaticosLocalRadius} km. Viáticos asignados a 0.`);
+/**
+ * Motor de Cascada de 3 Niveles para Viáticos en todo México:
+ * - Local (<= localRadiusKm, default 25 km): $0 MXN.
+ * - Nivel 1: BD propia (`TollRoute` con desglose por caseta).
+ * - Nivel 2: Google Routes API v2 con `extraComputations: ["TOLLS"]` (y auto-guardado en `TollRoute`).
+ * - Nivel 3: Respaldo matemático por km (`roundTripKm * fallbackTollPerKm` al múltiplo de $50 más cercano).
+ */
+export async function calculateViaticos(
+  destination: string,
+  vehicleKey: string = "escape_2014",
+  options?: CalculateViaticosOptions
+): Promise<ViaticosResult> {
+  const prisma = options?.prismaClient || db;
+  const { params, apiKey } = await getViaticosParamsFromDb(prisma, options?.vehicleCountOverride);
+
+  const cacheKey = [
+    destination,
+    vehicleKey,
+    params.localRadiusKm,
+    params.vehicleCount,
+    params.kmPerLiter,
+    params.fuelPricePerLiter,
+    params.fallbackTollPerKm,
+  ].join("|");
+
+  if (!options?.bypassCache && !options?.prismaClient) {
+    const cached = viaticosCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < VIATICOS_CACHE_TTL) {
+      return cached.result;
     }
   }
 
-  // 2️⃣ Intentar usar Google Maps Routes API (v2) para calcular peajes reales en México si hay API key
-  if (apiKey && !routeResolved && (coords || cleanTextDestination)) {
+  const resolvedDestination = await expandGoogleMapsUrl(destination);
+  const placeQueryFromUrl = extractPlaceQueryFromUrl(resolvedDestination);
+  const cleanTextDestination =
+    placeQueryFromUrl ||
+    (resolvedDestination.trim().startsWith("http") ? "" : resolvedDestination.trim());
+  const effectiveLabel = cleanTextDestination || destination.trim() || "Destino";
+
+  const coords = extractCoordinatesFromUrl(resolvedDestination);
+
+  // 0️⃣ Verificación rápida de Zona Local (coordenadas GPS o municipio del Valle de Toluca <= 25 km)
+  if (coords) {
+    const drivingDist = computeDrivingDistanceKm(coords.lat, coords.lng);
+    if (drivingDist <= params.localRadiusKm) {
+      const localBreakdown = computeViaticosFormulaBreakdown({
+        oneWayKm: Math.max(5, drivingDist),
+        roundTripTollPerVehicle: 0,
+        tollBooths: [],
+        source: "local",
+        displayName: cleanTextDestination || "Zona Local GPS",
+        params,
+      });
+      const res = buildResultFromBreakdown(localBreakdown, Math.round(Math.max(5, drivingDist) * 80));
+      if (!options?.prismaClient) viaticosCache.set(cacheKey, { result: res, timestamp: Date.now() });
+      return res;
+    }
+  }
+
+  // 1️⃣ NIVEL 1: Consultar BD propia (`TollRoute`) primero
+  const dbRoute = await findMatchingTollRoute(
+    prisma,
+    cleanTextDestination || (!resolvedDestination.startsWith("http") ? resolvedDestination : ""),
+    coords
+  );
+
+  if (dbRoute) {
+    const booths = parseTollBoothsJson(dbRoute.tollBoothsJson);
+    const source: TollRouteSource =
+      dbRoute.source === "manual_ticket" ||
+      dbRoute.source === "google_routes_api" ||
+      dbRoute.source === "km_estimate" ||
+      dbRoute.source === "seed_2026"
+        ? (dbRoute.source as TollRouteSource)
+        : "seed_2026";
+
+    const breakdown = computeViaticosFormulaBreakdown({
+      oneWayKm: dbRoute.oneWayKm,
+      roundTripTollPerVehicle: dbRoute.roundTripTollPerVehicle,
+      tollBooths: booths,
+      source,
+      destinationKey: dbRoute.destinationKey,
+      displayName: dbRoute.displayName,
+      params,
+    });
+    const res = buildResultFromBreakdown(breakdown, Math.round(dbRoute.oneWayKm * 55));
+    if (!options?.prismaClient) viaticosCache.set(cacheKey, { result: res, timestamp: Date.now() });
+    return res;
+  }
+
+  // Coincidencia textual local (cuando no hay URL externa ni TollRoute distinto)
+  if (!coords && cleanTextDestination && isLocalCity(cleanTextDestination)) {
+    const localBreakdown = computeViaticosFormulaBreakdown({
+      oneWayKm: 15,
+      roundTripTollPerVehicle: 0,
+      tollBooths: [],
+      source: "local",
+      displayName: cleanTextDestination,
+      params,
+    });
+    const res = buildResultFromBreakdown(localBreakdown, 1200);
+    if (!options?.prismaClient) viaticosCache.set(cacheKey, { result: res, timestamp: Date.now() });
+    return res;
+  }
+
+  // 2️⃣ NIVEL 2: Google Routes API v2 con `extraComputations: ["TOLLS"]` (vehículo gasolina en MXN)
+  let oneWayKm = 0;
+  let durationSec = 0;
+  let roundTripTollPerVehicle = 0;
+  let tollBooths: TollBoothItem[] = [];
+  let resolvedSource: TollRouteSource = "km_estimate";
+  let gotDistance = false;
+  let gotGoogleTolls = false;
+
+  if (apiKey && (coords || cleanTextDestination)) {
     try {
       const routesUrl = "https://routes.googleapis.com/directions/v2:computeRoutes";
       const destinationPayload = coords
@@ -463,56 +683,88 @@ export async function calculateViaticos(
         headers: {
           "Content-Type": "application/json",
           "X-Goog-Api-Key": apiKey,
-          "X-Goog-FieldMask": "routes.duration,routes.distanceMeters,routes.travelAdvisory.tollInfo"
+          "X-Goog-FieldMask":
+            "routes.duration,routes.distanceMeters,routes.travelAdvisory.tollInfo",
         },
         body: JSON.stringify({
-          origin: { address: defaultOrigin },
+          origin: {
+            location: {
+              latLng: {
+                latitude: VENDETTA_ORIGIN_LAT,
+                longitude: VENDETTA_ORIGIN_LNG,
+              },
+            },
+          },
           destination: destinationPayload,
           travelMode: "DRIVE",
           routingPreference: "TRAFFIC_AWARE",
-          extraComputations: ["TOLLS"]
-        })
+          extraComputations: ["TOLLS"],
+          routeModifiers: {
+            vehicleInfo: {
+              emissionType: "GASOLINE",
+            },
+          },
+        }),
+        signal: AbortSignal.timeout(6000),
       });
 
       const routesData = (await routesResp.json()) as any;
       if (routesResp.ok && !routesData.error && routesData.routes?.[0]) {
         const route = routesData.routes[0];
-        distanceKm = route.distanceMeters / 1000;
-        durationSec = parseInt(route.duration?.replace("s", "") || "0");
-        const tollPriceObj = route.travelAdvisory?.tollInfo?.estimatedPrice?.[0];
-        tollCostSingle = tollPriceObj ? Number(tollPriceObj.units || "0") : 0;
-        routeResolved = true;
-        console.log(`🛣️ Routes API v2 éxito. Distancia: ${distanceKm}km, Peaje un trayecto: ${tollCostSingle} MXN`);
+        if (typeof route.distanceMeters === "number" && route.distanceMeters > 0) {
+          oneWayKm = Math.round((route.distanceMeters / 1000) * 10) / 10;
+          durationSec = parseInt(String(route.duration || "0").replace("s", ""), 10) || 0;
+          gotDistance = true;
+
+          const priceList = route.travelAdvisory?.tollInfo?.estimatedPrice;
+          if (Array.isArray(priceList) && priceList.length > 0) {
+            const mxnEntry =
+              priceList.find((p: any) => p?.currencyCode === "MXN") || priceList[0];
+            const units = Number(mxnEntry?.units || 0);
+            const nanos = Number(mxnEntry?.nanos || 0) / 1e9;
+            const oneWayToll = Math.round(units + nanos);
+            if (oneWayToll > 0) {
+              roundTripTollPerVehicle = oneWayToll * 2;
+              tollBooths = [
+                {
+                  name: "Peaje calculado por Google Routes",
+                  oneWayCost: oneWayToll,
+                  roundTripCost: roundTripTollPerVehicle,
+                },
+              ];
+              resolvedSource = "google_routes_api";
+              gotGoogleTolls = true;
+            }
+          }
+        }
       } else {
-        console.warn("⚠️ Routes API v2 falló o requiere billing, intentando fallback:", routesData.error?.message || "No route found");
+        console.warn(
+          "⚠️ Google Routes API v2 sin resultado:",
+          routesData?.error?.message || routesResp.status
+        );
       }
     } catch (routesErr) {
-      console.warn("⚠️ Error en Routes API v2:", routesErr);
+      console.warn("⚠️ Error consultando Google Routes API v2:", routesErr);
     }
 
-    // 3️⃣ Fallback a Distance Matrix API clásica si Routes API v2 no funcionó
-    if (!routeResolved) {
+    // Distance Matrix si Routes API no dio distancia pero existe API key
+    if (!gotDistance && cleanTextDestination) {
       try {
         const dmDestination = coords ? `${coords.lat},${coords.lng}` : cleanTextDestination;
         const dmUrl = new URL("https://maps.googleapis.com/maps/api/distancematrix/json");
-        dmUrl.searchParams.set("origins", defaultOrigin);
+        dmUrl.searchParams.set("origins", `${VENDETTA_ORIGIN_LAT},${VENDETTA_ORIGIN_LNG}`);
         dmUrl.searchParams.set("destinations", dmDestination);
         dmUrl.searchParams.set("mode", "driving");
         dmUrl.searchParams.set("units", "metric");
         dmUrl.searchParams.set("key", apiKey);
 
-        const dmResp = await fetch(dmUrl.toString());
+        const dmResp = await fetch(dmUrl.toString(), { signal: AbortSignal.timeout(5000) });
         const dmData = (await dmResp.json()) as any;
-        if (dmData.status === "OK") {
-          const element = dmData.rows?.[0]?.elements?.[0];
-          if (element && element.status === "OK") {
-            distanceKm = element.distance.value / 1000;
-            durationSec = element.duration.value;
-            const knownToll = (cleanTextDestination ? findKnownRoute(cleanTextDestination)?.tollCostSingle : null)
-              ?? findKnownTollByCoordinates(coords);
-            tollCostSingle = knownToll ?? estimateMexicanTollCost(distanceKm);
-            routeResolved = true;
-          }
+        const element = dmData?.rows?.[0]?.elements?.[0];
+        if (dmData?.status === "OK" && element?.status === "OK") {
+          oneWayKm = Math.round((element.distance.value / 1000) * 10) / 10;
+          durationSec = Number(element.duration.value || 0);
+          gotDistance = true;
         }
       } catch (dmErr) {
         console.warn("⚠️ Error en Distance Matrix API:", dmErr);
@@ -520,123 +772,157 @@ export async function calculateViaticos(
     }
   }
 
-  // 4️⃣ Fallback inteligente: COORDENADAS GPS MANDAN sobre texto libre -> zona local -> tabulador maestro -> Nominatim+OSRM
-  if (!routeResolved) {
-    if (coords) {
-      // Si tenemos coordenadas GPS (ej. de link de Google Maps expandido), consultar ruta vial real en OSRM
-      // Ignorando cualquier municipio/estado textual contradictorio escrito por el cliente.
-      const osrm = await fetchOsrmRoute(coords);
-      if (osrm) {
-        distanceKm = osrm.distanceKm;
-        durationSec = osrm.durationSec;
-        tollCostSingle = findKnownTollByCoordinates(coords) ?? estimateMexicanTollCost(distanceKm);
-        routeResolved = true;
-        console.log(`🛣️ OSRM ruta real para coordenadas (${coords.lat}, ${coords.lng}): ${distanceKm} km, ${Math.round(durationSec / 60)} min, caseta est: $${tollCostSingle}`);
-      } else {
-        // Fallback geométrico offline por coordenadas reales
-        const drivingDist = computeDrivingDistanceKm(coords.lat, coords.lng);
-        distanceKm = drivingDist <= viaticosLocalRadius ? Math.max(5, drivingDist) : Math.max(26, drivingDist);
-        durationSec = Math.round(distanceKm * 45);
-        tollCostSingle = distanceKm <= viaticosLocalRadius
-          ? 0
-          : (findKnownTollByCoordinates(coords) ?? estimateMexicanTollCost(distanceKm));
-        routeResolved = true;
-        console.log(`📍 Distancia estimada por coordenadas geográficas (${coords.lat}, ${coords.lng}): ${distanceKm} km, caseta est: $${tollCostSingle}`);
-      }
-    } else if (cleanTextDestination && isLocalCity(cleanTextDestination)) {
-      distanceKm = 15;
-      durationSec = 1200;
-      tollCostSingle = 0;
-      routeResolved = true;
-      console.log(`📍 Destino reconocido en zona local (Toluca/Metepec): ${cleanTextDestination}`);
-    } else {
-      // Destino textual sin coordenadas: revisar primero tabulador maestro calibrado
-      const known = findKnownRoute(cleanTextDestination || resolvedDestination);
-      if (known) {
-        distanceKm = known.distanceKm;
-        durationSec = known.durationSec;
-        tollCostSingle = known.tollCostSingle;
-        routeResolved = true;
-        console.log(`📍 Ruta resuelta por tabulador maestro calibrado: ${cleanTextDestination || resolvedDestination} (${distanceKm} km, caseta: $${tollCostSingle})`);
-      } else if (cleanTextDestination) {
-        // Geocodificar texto libre con Nominatim y enrutar con OSRM
-        const geocoded = await geocodeWithNominatim(cleanTextDestination);
-        if (geocoded) {
-          coords = geocoded;
-          const osrm = await fetchOsrmRoute(geocoded);
-          if (osrm) {
-            distanceKm = osrm.distanceKm;
-            durationSec = osrm.durationSec;
-          } else {
-            const straightDist = haversineKm(BASE_ORIGIN_LAT, BASE_ORIGIN_LNG, geocoded.lat, geocoded.lng);
-            distanceKm = Math.max(20, Math.round(straightDist * 1.25 * 10) / 10);
-            durationSec = Math.round(distanceKm * 45);
-          }
-          tollCostSingle = findKnownTollByCoordinates(geocoded) ?? estimateMexicanTollCost(distanceKm);
-          routeResolved = true;
-          console.log(`🛣️ Ruta resuelta vía Nominatim/OSRM para "${cleanTextDestination}": ${distanceKm} km, caseta est: $${tollCostSingle}`);
-        }
+  // Si obtuvo ruta por Google y quedó dentro del radio local (<= localRadiusKm)
+  if (gotDistance && oneWayKm <= params.localRadiusKm) {
+    const localBreakdown = computeViaticosFormulaBreakdown({
+      oneWayKm,
+      roundTripTollPerVehicle: 0,
+      tollBooths: [],
+      source: "local",
+      displayName: cleanTextDestination || effectiveLabel,
+      params,
+    });
+    const res = buildResultFromBreakdown(localBreakdown, durationSec);
+    if (!options?.prismaClient) viaticosCache.set(cacheKey, { result: res, timestamp: Date.now() });
+    return res;
+  }
+
+  // Auto-guardar en TollRoute si Google Routes API devolvió distancia + casetas (> localRadiusKm)
+  if (gotDistance && gotGoogleTolls && oneWayKm > params.localRadiusKm) {
+    const { displayName, state } = splitCityState(cleanTextDestination || effectiveLabel);
+    const destinationKey = normalizeDestinationKey(cleanTextDestination || displayName);
+    if (destinationKey) {
+      const tollRouteModel = (prisma as unknown as { tollRoute?: typeof db.tollRoute }).tollRoute;
+      if (tollRouteModel && typeof tollRouteModel.upsert === "function") {
+        await tollRouteModel
+          .upsert({
+            where: { destinationKey },
+            update: {
+              displayName,
+              state,
+              oneWayKm,
+              tollBoothsJson: JSON.stringify(tollBooths),
+              roundTripTollPerVehicle,
+              source: "google_routes_api",
+              verifiedAt: new Date(),
+              active: true,
+            },
+            create: {
+              destinationKey,
+              displayName,
+              state,
+              oneWayKm,
+              tollBoothsJson: JSON.stringify(tollBooths),
+              roundTripTollPerVehicle,
+              source: "google_routes_api",
+              notes: "Auto-guardado desde Google Routes API v2",
+              verifiedAt: new Date(),
+              active: true,
+            },
+          })
+          .catch((err: unknown) => {
+            console.warn("⚠️ No se pudo auto-guardar TollRoute desde Google Routes:", err);
+          });
       }
     }
   }
 
-  // Si ninguna fuente pudo resolver la ruta, NO inventar 60 km ($1,400). Marcar para cotización manual.
-  if (!routeResolved) {
-    console.warn(`⚠️ No se pudo resolver la ruta para el destino: ${destination}. Marcando requiere cotización manual.`);
-    return {
-      distanceKm: 0,
-      durationSec: 0,
-      tollCost: 0,
-      fuelCost: 0,
-      viaticosAmount: 0,
-      requiresManualQuote: true,
-      routeNotResolved: true,
-    };
+  // 3️⃣ NIVEL 3: Respaldo automático por km (sin peaje de Google o falla/sin API key)
+  if (!gotDistance) {
+    if (coords) {
+      const osrm = await fetchOsrmRoute(coords);
+      if (osrm) {
+        oneWayKm = osrm.distanceKm;
+        durationSec = osrm.durationSec;
+      } else {
+        const drivingDist = computeDrivingDistanceKm(coords.lat, coords.lng);
+        oneWayKm =
+          drivingDist <= params.localRadiusKm
+            ? Math.max(5, drivingDist)
+            : Math.max(26, drivingDist);
+        durationSec = Math.round(oneWayKm * 45);
+      }
+      gotDistance = true;
+    } else if (cleanTextDestination) {
+      // Primero intentar geocodificación + OSRM; si todas las APIs fallan, usar tabulador/estimado offline
+      const geocoded = await geocodeWithNominatim(cleanTextDestination);
+      if (geocoded) {
+        const osrm = await fetchOsrmRoute(geocoded);
+        if (osrm) {
+          oneWayKm = osrm.distanceKm;
+          durationSec = osrm.durationSec;
+        } else {
+          const straightDist = haversineKm(
+            BASE_ORIGIN_LAT,
+            BASE_ORIGIN_LNG,
+            geocoded.lat,
+            geocoded.lng
+          );
+          oneWayKm = Math.max(26, Math.round(straightDist * 1.25 * 10) / 10);
+          durationSec = Math.round(oneWayKm * 45);
+        }
+        gotDistance = true;
+      } else {
+        const known = findKnownRoute(cleanTextDestination);
+        if (known) {
+          oneWayKm = known.distanceKm;
+          durationSec = known.durationSec;
+          gotDistance = true;
+        } else {
+          // Respaldo garantizado para CUALQUIER destino de México incluso sin red/APIs: nunca $0 ni "por confirmar"
+          oneWayKm = 120;
+          durationSec = 5400;
+          gotDistance = true;
+        }
+      }
+    } else {
+      oneWayKm = 120;
+      durationSec = 5400;
+      gotDistance = true;
+    }
   }
 
-  // 5️⃣ Cálculo de combustible (viaje redondo ida y vuelta, para N camionetas)
-  // Rendimiento calibrado para SUVs Vendetta: 7.1 km por litro con Gasolina Premium
-  const defaultLitersPer100km = 100 / 7.1; // ~14.0845 L / 100km
-  const vehicleProfile = VEHICLE_PROFILES[vehicleKey] || { litersPer100km: defaultLitersPer100km, kmPerLiter: 7.1 };
-  const litersPer100kmSingle = vehicleProfile.litersPer100km || defaultLitersPer100km;
-  const litersPer100kmCombined = litersPer100kmSingle * viaticosVehicleCount;
-  const distanceKmRedondo = distanceKm * 2;
-  const litersNeeded = (distanceKmRedondo * litersPer100kmCombined) / 100;
-  let fuelCostTotal = Math.round(litersNeeded * getFuelPrice());
-
-  // 6️⃣ Cálculo de casetas (redondo ida y vuelta, para N camionetas)
-  let tollCostTotal = tollCostSingle * 2 * viaticosVehicleCount;
-
-  // Viáticos totales redondeados en bloques de $100 MXN (ej: 1467 -> 1500, 1965 -> 2000, 2007 -> 2100, 3180 -> 3200)
-  let viaticosAmount = roundTo100(fuelCostTotal + tollCostTotal);
-
-  // Regla de radio de cobertura local gratuito (ej. Toluca/Metepec <= 50km)
-  if (distanceKm <= viaticosLocalRadius) {
-    console.log(`📍 Distancia (${distanceKm.toFixed(1)} km) es menor o igual al radio de cobertura local gratuito (${viaticosLocalRadius} km). Viáticos asignados a 0.`);
-    tollCostTotal = 0;
-    fuelCostTotal = 0;
-    viaticosAmount = 0;
+  // Verificar nuevamente radio local tras resolver distancia (OSRM/Nominatim)
+  if (oneWayKm <= params.localRadiusKm) {
+    const localBreakdown = computeViaticosFormulaBreakdown({
+      oneWayKm,
+      roundTripTollPerVehicle: 0,
+      tollBooths: [],
+      source: "local",
+      displayName: cleanTextDestination || effectiveLabel,
+      params,
+    });
+    const res = buildResultFromBreakdown(localBreakdown, durationSec);
+    if (!options?.prismaClient) viaticosCache.set(cacheKey, { result: res, timestamp: Date.now() });
+    return res;
   }
 
-  // Regla de logística extendida (> 250km)
-  const requiresManualQuote = distanceKm > 250.0;
+  // Si no hubo peaje real de Google Routes (Nivel 2), aplicar Nivel 3 por km ($fallbackTollPerKm * roundTripKm al múltiplo de $50 más cercano)
+  if (!gotGoogleTolls) {
+    const roundTripKm = oneWayKm * 2;
+    roundTripTollPerVehicle = roundToNearest50(roundTripKm * params.fallbackTollPerKm);
+    tollBooths = [];
+    resolvedSource = "km_estimate";
+  }
 
-  const result: ViaticosResult = {
-    distanceKm,
-    durationSec,
-    tollCost: tollCostTotal,
-    fuelCost: fuelCostTotal,
-    viaticosAmount,
-    requiresManualQuote,
-  };
+  const { displayName } = splitCityState(cleanTextDestination || effectiveLabel);
+  const breakdown = computeViaticosFormulaBreakdown({
+    oneWayKm,
+    roundTripTollPerVehicle,
+    tollBooths,
+    source: resolvedSource,
+    destinationKey: normalizeDestinationKey(cleanTextDestination || displayName),
+    displayName,
+    params,
+  });
 
-  viaticosCache.set(cacheKey, { result, timestamp: Date.now() });
+  const result = buildResultFromBreakdown(breakdown, durationSec);
+  if (!options?.prismaClient) viaticosCache.set(cacheKey, { result, timestamp: Date.now() });
   return result;
 }
 
 /**
- * Resuelve la zona geográfica real a partir de un link de Google Maps (coordenadas GPS mandan
- * sobre cualquier municipio/estado contradictorio escrito por el cliente).
+ * Resuelve la zona geográfica real a partir de un link de Google Maps.
  */
 export async function evaluateMapsCoordinatesZone(
   mapsUrl: string,
@@ -650,13 +936,25 @@ export async function evaluateMapsCoordinatesZone(
 }> {
   const trimmed = mapsUrl?.trim() || "";
   if (!trimmed || !/^https?:\/\//i.test(trimmed)) {
-    return { hasCoordinates: false, resolvedUrl: trimmed, coords: null, distanceKm: null, isOutsideZone: null };
+    return {
+      hasCoordinates: false,
+      resolvedUrl: trimmed,
+      coords: null,
+      distanceKm: null,
+      isOutsideZone: null,
+    };
   }
 
   const resolvedUrl = await expandGoogleMapsUrl(trimmed);
   const coords = extractCoordinatesFromUrl(resolvedUrl);
   if (!coords) {
-    return { hasCoordinates: false, resolvedUrl, coords: null, distanceKm: null, isOutsideZone: null };
+    return {
+      hasCoordinates: false,
+      resolvedUrl,
+      coords: null,
+      distanceKm: null,
+      isOutsideZone: null,
+    };
   }
 
   const drivingDist = computeDrivingDistanceKm(coords.lat, coords.lng);
@@ -670,11 +968,6 @@ export async function evaluateMapsCoordinatesZone(
   };
 }
 
-/**
- * Resuelve y compacta de forma asíncrona cualquier ubicación a un enlace corto
- * oficial de Google Maps (`maps.app.goo.gl/...` o `https://maps.google.com/?q=lat,lng`)
- * utilizando Geocoding API cuando no existen coordenadas inline.
- */
 export async function resolveCompactGoogleMapsPin(
   mapsLink?: string | null,
   fallbackAddress?: string | null
@@ -686,9 +979,7 @@ export async function resolveCompactGoogleMapsPin(
       if (parsed.hostname.toLowerCase() === "maps.app.goo.gl") {
         return immediate;
       }
-    } catch {
-      // ignore
-    }
+    } catch {}
     if (extractCoordinatesFromUrl(immediate)) {
       return immediate;
     }
@@ -705,7 +996,12 @@ export async function resolveCompactGoogleMapsPin(
 
   const apiKey = getApiKey();
   const cleanAddr = (fallbackAddress || "").trim();
-  if (apiKey && cleanAddr && cleanAddr.length > 3 && !cleanAddr.toLowerCase().includes("por confirmar")) {
+  if (
+    apiKey &&
+    cleanAddr &&
+    cleanAddr.length > 3 &&
+    !cleanAddr.toLowerCase().includes("por confirmar")
+  ) {
     try {
       const geoUrl = new URL("https://maps.googleapis.com/maps/api/geocode/json");
       geoUrl.searchParams.set("address", cleanAddr);
@@ -718,13 +1014,15 @@ export async function resolveCompactGoogleMapsPin(
           results?: Array<{ geometry?: { location?: { lat?: number; lng?: number } } }>;
         };
         const loc = data?.results?.[0]?.geometry?.location;
-        if (data?.status === "OK" && typeof loc?.lat === "number" && typeof loc?.lng === "number") {
+        if (
+          data?.status === "OK" &&
+          typeof loc?.lat === "number" &&
+          typeof loc?.lng === "number"
+        ) {
           return `https://maps.google.com/?q=${loc.lat},${loc.lng}`;
         }
       }
-    } catch {
-      // Fallback silencioso a URL textual de Google
-    }
+    } catch {}
   }
 
   return immediate;

@@ -27,6 +27,7 @@ import { calculateEventHours, calculateShowPackageBasePrice } from "@/lib/pricin
 import { countActiveBandMusicians } from "@/lib/musicians"
 import { isGenericLocationText, resolveVenueLocationFields } from "@/lib/locations-shared"
 import { deriveOperationalScheduleTimes, sanitizeMusicianNotes } from "@/lib/notifications/musician-gig-payload"
+import { calculateViaticos, getViaticosParamsFromDb } from "@/lib/viaticos/googleMaps"
 
 export default async function DetalleSolicitudPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -281,6 +282,17 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
     minDuration: p.minDuration
   }))
 
+  const effectiveMapsLink = booking.mapsLink || booking.event?.mapsLink || undefined
+  const viaticosLookupTarget =
+    (effectiveMapsLink && effectiveMapsLink.startsWith("http") ? effectiveMapsLink : "") ||
+    [resolvedCity, resolvedState].filter(Boolean).join(", ")
+  const [{ params: viaticosParams }, initialViaticosCalc] = await Promise.all([
+    getViaticosParamsFromDb(db).catch(() => ({ params: { vehicleCount: 2 } as any, apiKey: "" })),
+    viaticosLookupTarget
+      ? calculateViaticos(viaticosLookupTarget, "escape_2014").catch(() => null)
+      : Promise.resolve(null),
+  ])
+
   return (
     <div className="p-4 sm:p-6 md:p-8 bg-background min-h-screen min-w-0 max-w-full overflow-x-hidden">
       <div className="max-w-5xl mx-auto space-y-6 min-w-0 max-w-full">
@@ -378,6 +390,8 @@ export default async function DetalleSolicitudPage({ params }: { params: Promise
               distanceKm={booking.distanceKm || undefined}
               initialTollCost={booking.tollCost}
               initialFuelCost={booking.fuelCost}
+              initialViaticosBreakdown={initialViaticosCalc?.breakdown || null}
+              initialVehicleCount={viaticosParams.vehicleCount || 2}
               initialPackage={booking.packageName || targetPkg?.name || "Show Vendetta (Por definir)"}
               initialBase={resolvedBase}
               initialViaticos={resolvedViaticos}

@@ -1,5 +1,5 @@
 /**
- * Fuente única de verdad geográfica para zona local (radio 25 km desde Metepec/Toluca)
+ * Fuente única de verdad geográfica para zona local (radio 25 km desde Metepec: 19.2554, -99.6053)
  * vs zona foránea (+20% tarifa de show + viáticos), compartida entre cliente y servidor.
  */
 
@@ -24,7 +24,6 @@ export const LOCAL_MUNICIPALITIES = [
   "capulhuac",
   "xonacatlan",
   "almoloya de juarez",
-  "temoaya",
   "otzolotepec",
   "mexicaltzingo",
   "calimaya",

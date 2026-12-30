@@ -2,6 +2,7 @@ import { test, describe, before, after } from "node:test"
 import assert from "node:assert/strict"
 import { PrismaClient } from "@prisma/client"
 import { PrismaLibSql } from "@prisma/adapter-libsql"
+import { createClient } from "@libsql/client"
 import { execSync } from "child_process"
 import fs from "fs"
 import path from "path"
@@ -11,8 +12,9 @@ import {
   formatDurationProrateBreakdown,
   resolveClosingCardInitialState,
 } from "@/lib/closing-card-state"
-import { resolveZoneClassification } from "@/lib/viaticos/zone"
+import { isLocalCity, resolveZoneClassification } from "@/lib/viaticos/zone"
 import { persistOperationalCostsUpdate } from "@/lib/operational-costs-service"
+import { seedInitialTollRoutesWithClient } from "@/lib/toll-routes-seed"
 
 const TEST_DB_PATH = path.join(process.cwd(), "prisma", "test-root-cause.db")
 const TEST_DB_URL = `file:${TEST_DB_PATH}`
@@ -25,15 +27,39 @@ function futureDateISO(daysAhead = 60): string {
 describe("Pruebas de Integración en BD Real (Causa Raíz Logística, Por Definir y Ciclo Booking->Event)", () => {
   let prisma: PrismaClient
 
-  before(() => {
+  before(async () => {
     if (fs.existsSync(TEST_DB_PATH)) fs.unlinkSync(TEST_DB_PATH)
     const migrateEnv: NodeJS.ProcessEnv = { ...process.env, DATABASE_URL: TEST_DB_URL }
     delete migrateEnv.NODE_TEST_CONTEXT
     delete migrateEnv.NODE_CHANNEL_FD
     delete migrateEnv.NODE_OPTIONS
     execSync(`npx prisma migrate deploy`, { stdio: "pipe", env: migrateEnv })
+    const libsqlClient = createClient({ url: TEST_DB_URL })
+    try {
+      await seedInitialTollRoutesWithClient(libsqlClient)
+    } finally {
+      libsqlClient.close()
+    }
     const adapter = new PrismaLibSql({ url: TEST_DB_URL })
     prisma = new PrismaClient({ adapter })
+    await prisma.globalConfig.upsert({
+      where: { id: "vendetta_config" },
+      update: {
+        viaticosLocalRadius: 25.0,
+        viaticosVehicleCount: 2,
+        viaticosKmPerLiter: 7.0,
+        viaticosFuelPricePerLiter: 29.0,
+        viaticosFallbackTollPerKm: 2.8,
+      },
+      create: {
+        id: "vendetta_config",
+        viaticosLocalRadius: 25.0,
+        viaticosVehicleCount: 2,
+        viaticosKmPerLiter: 7.0,
+        viaticosFuelPricePerLiter: 29.0,
+        viaticosFallbackTollPerKm: 2.8,
+      },
+    })
   })
 
   after(async () => {
@@ -113,6 +139,34 @@ describe("Pruebas de Integración en BD Real (Causa Raíz Logística, Por Defini
       }).status,
       "local"
     )
+
+    // Temoaya (>25 km desde Metepec) ya NO es local: cobra $500 de gasolina en 2 SUVs con $0 de casetas
+    assert.equal(isLocalCity("Temoaya", "Estado de México"), false)
+    const temoayaRes = await submitPublicQuoteAction(
+      {
+        nombre: "Elena Temoaya Test",
+        telefono: "7225551122",
+        tipoEvento: "Boda",
+        fecha: futureDateISO(98),
+        horaInicio: "20:00",
+        horaFin: "22:00",
+        horasShow: 2,
+        invitados: 100,
+        estado: "Estado de México",
+        municipio: "Temoaya",
+        lugarEvento: "Hacienda Temoaya",
+        repertoireAccepted: true,
+      },
+      { prismaClient: prisma as any, skipWhatsapp: true }
+    )
+    assert.equal(temoayaRes.success, true)
+    assert.ok(temoayaRes.bookingId)
+    const savedTemoaya = await prisma.bookingRequest.findUnique({ where: { id: temoayaRes.bookingId! } })
+    assert.ok(savedTemoaya)
+    assert.equal(savedTemoaya.isOutsideZone, true)
+    assert.equal(savedTemoaya.distanceKm, 27)
+    assert.equal(savedTemoaya.viaticosAmount, 500)
+    assert.equal(savedTemoaya.tollCost, 0)
   })
 
   test("3. Folio 'Por definir' con baseAmount=0 NO se infla a Full Band al abrir ni al guardar, y sede sin GPS queda 'pending'", async () => {

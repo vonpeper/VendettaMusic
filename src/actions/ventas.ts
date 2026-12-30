@@ -1358,6 +1358,9 @@ export interface ApproveProposalInput {
   bookingId: string
   baseAmount: number
   viaticosAmount?: number
+  distanceKm?: number | null
+  tollCost?: number | null
+  fuelCost?: number | null
   discountAmount?: number
   depositAmount?: number
   invoice?: boolean
@@ -1800,6 +1803,9 @@ export async function approveAndSendProposalAction(params: ApproveProposalInput)
     const syncRes = await syncBookingLifecycle(booking.id, {
       baseShowPrice: base,
       viaticosAmount: viaticos,
+      ...(params.distanceKm !== undefined ? { distanceKm: params.distanceKm } : {}),
+      ...(params.tollCost !== undefined ? { tollCost: params.tollCost } : {}),
+      ...(params.fuelCost !== undefined ? { fuelCost: params.fuelCost } : {}),
       discountAmount: discount,
       applyIva: hasInvoice,
       depositOverride: hasExplicitDeposit ? Math.max(0, Number(params.depositAmount)) : undefined,

@@ -8,6 +8,10 @@ import {
   syncOfficialRepertoireStrictWithClient,
 } from "./official-repertoire-whitelist"
 import { recoverEdselJan16BookingWithClient } from "./booking-recovery"
+import {
+  seedInitialTollRoutesWithClient,
+  TOLL_ROUTES_SEED_ID,
+} from "./toll-routes-seed"
 
 export function resolveDbUrl(): string {
   const env = process.env.DATABASE_URL?.trim()
@@ -55,6 +59,9 @@ const REQUIRED_COLUMNS: ColumnMigration[] = [
   { table: "GlobalConfig", column: "googleAnalyticsMeasurementId", definition: "TEXT" },
   { table: "GlobalConfig", column: "googleSearchConsoleSiteUrl", definition: "TEXT" },
   { table: "GlobalConfig", column: "googleSiteVerification", definition: "TEXT" },
+  { table: "GlobalConfig", column: "viaticosKmPerLiter", definition: "REAL DEFAULT 7.0" },
+  { table: "GlobalConfig", column: "viaticosFuelPricePerLiter", definition: "REAL DEFAULT 29.0" },
+  { table: "GlobalConfig", column: "viaticosFallbackTollPerKm", definition: "REAL DEFAULT 2.8" },
   { table: "Song", column: "internalSet", definition: "TEXT" },
 ]
 
@@ -183,6 +190,59 @@ export async function ensureSqliteSchemaReady(): Promise<void> {
           }
         } catch (mapsErr) {
           console.warn("[DB Bootstrap] Skipped mapsLink repair:", mapsErr)
+        }
+
+        // Tabla TollRoute + seed idempotente de rutas/casetas + radio local 25 km
+        try {
+          await client.execute(`
+            CREATE TABLE IF NOT EXISTS "TollRoute" (
+              "id" TEXT NOT NULL PRIMARY KEY,
+              "destinationKey" TEXT NOT NULL,
+              "displayName" TEXT NOT NULL,
+              "state" TEXT NOT NULL,
+              "oneWayKm" REAL NOT NULL,
+              "tollBoothsJson" TEXT NOT NULL DEFAULT '[]',
+              "roundTripTollPerVehicle" REAL NOT NULL DEFAULT 0,
+              "source" TEXT NOT NULL DEFAULT 'seed_2026',
+              "notes" TEXT,
+              "verifiedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              "active" BOOLEAN NOT NULL DEFAULT true,
+              "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+          `)
+          await client.execute(
+            `CREATE UNIQUE INDEX IF NOT EXISTS "TollRoute_destinationKey_key" ON "TollRoute"("destinationKey");`
+          )
+          await client.execute(
+            `CREATE INDEX IF NOT EXISTS "TollRoute_active_idx" ON "TollRoute"("active");`
+          )
+          await client.execute(
+            `CREATE INDEX IF NOT EXISTS "TollRoute_state_idx" ON "TollRoute"("state");`
+          )
+
+          await ensureSeedHistoryTable(client)
+          if (!(await hasWhitelistSeedRun(client, TOLL_ROUTES_SEED_ID))) {
+            const count = await seedInitialTollRoutesWithClient(client)
+            await client.execute({
+              sql: `INSERT OR REPLACE INTO "_VendettaSeedHistory" (id, appliedAt) VALUES (?, ?);`,
+              args: [TOLL_ROUTES_SEED_ID, new Date().toISOString()],
+            })
+            console.log(`[DB Bootstrap] Seeded ${count} initial TollRoute records`)
+          }
+
+          const radiusSeedId = "viaticos_local_radius_25km_v1"
+          if (!(await hasWhitelistSeedRun(client, radiusSeedId))) {
+            await client.execute(
+              `UPDATE "GlobalConfig" SET "viaticosLocalRadius" = 25.0 WHERE "id" = 'vendetta_config' AND "viaticosLocalRadius" = 50.0;`
+            )
+            await client.execute({
+              sql: `INSERT OR REPLACE INTO "_VendettaSeedHistory" (id, appliedAt) VALUES (?, ?);`,
+              args: [radiusSeedId, new Date().toISOString()],
+            })
+          }
+        } catch (tollErr) {
+          console.warn("[DB Bootstrap] Skipped TollRoute setup/seed:", tollErr)
         }
 
         // Recuperación única e idempotente (Zero-Contact) del evento de Edsel (16 de enero) en Agenda

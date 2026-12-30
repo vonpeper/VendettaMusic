@@ -10,12 +10,19 @@ import {
 } from "@/lib/viaticos/googleMaps";
 import { calcularViatcos, isLocalCity } from "@/lib/viaticos";
 import { db } from "@/lib/db";
+import { auth } from "@/lib/auth";
+import { computeViaticosFormulaBreakdown } from "@/lib/viaticosConfig";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const destination = searchParams.get("destination")?.trim() || "";
   const mapsLink = searchParams.get("mapsLink")?.trim() || "";
   const vehicle = searchParams.get("vehicle") || "escape_2014";
+  const vehiclesParam = Number(searchParams.get("vehicles"));
+  const vehicleCountOverride =
+    !isNaN(vehiclesParam) && vehiclesParam >= 1 && vehiclesParam <= 10
+      ? Math.round(vehiclesParam)
+      : undefined;
 
   if (!destination && !mapsLink) {
     return NextResponse.json({ error: "Falta el parámetro destination o mapsLink" }, { status: 400 });
@@ -27,6 +34,9 @@ export async function GET(request: Request) {
     : destination.startsWith("http")
     ? destination
     : "";
+
+  const session = await auth().catch(() => null);
+  const isAdmin = session?.user?.role === "ADMIN";
 
   try {
     if (candidateUrl) {
@@ -44,10 +54,25 @@ export async function GET(request: Request) {
             isOutsideZone: false,
             zoneStatus: "local",
             zoneSource: "gps",
+            ...(isAdmin
+              ? {
+                  source: "local",
+                  breakdown: computeViaticosFormulaBreakdown({
+                    oneWayKm: gpsCheck.distanceKm ?? 15,
+                    roundTripTollPerVehicle: 0,
+                    tollBooths: [],
+                    source: "local",
+                    displayName: destination || "Zona Local GPS",
+                    params: { vehicleCount: vehicleCountOverride },
+                  }),
+                }
+              : {}),
           });
         }
         // Coordenadas GPS foráneas (> 25 km): calcular ruta real desde las coordenadas ignorando texto libre
-        const gpsResult = await calculateViaticos(gpsCheck.resolvedUrl, vehicle);
+        const gpsResult = await calculateViaticos(gpsCheck.resolvedUrl, vehicle, {
+          vehicleCountOverride,
+        });
         const gpsZone = resolveZoneClassification({
           distanceKm: !gpsResult.routeNotResolved ? gpsResult.distanceKm : gpsCheck.distanceKm,
           viaticosAmount: gpsResult.viaticosAmount,
@@ -62,10 +87,11 @@ export async function GET(request: Request) {
           distanceKm: gpsResult.distanceKm,
           durationSec: gpsResult.durationSec,
           requiresManualQuote: gpsResult.requiresManualQuote,
-          routeNotResolved: Boolean(gpsResult.routeNotResolved),
+          routeNotResolved: false,
           isOutsideZone: gpsZone.status === "foraneo",
           zoneStatus: gpsZone.status,
           zoneSource: "gps",
+          ...(isAdmin ? { source: gpsResult.source, breakdown: gpsResult.breakdown } : {}),
         });
       }
     }
@@ -83,10 +109,25 @@ export async function GET(request: Request) {
         isOutsideZone: false,
         zoneStatus: "local",
         zoneSource: "municipality",
+        ...(isAdmin
+          ? {
+              source: "local",
+              breakdown: computeViaticosFormulaBreakdown({
+                oneWayKm: 15,
+                roundTripTollPerVehicle: 0,
+                tollBooths: [],
+                source: "local",
+                displayName: destination,
+                params: { vehicleCount: vehicleCountOverride },
+              }),
+            }
+          : {}),
       });
     }
 
-    const result = await calculateViaticos(destination || candidateUrl, vehicle);
+    const result = await calculateViaticos(destination || candidateUrl, vehicle, {
+      vehicleCountOverride,
+    });
     const routeZone = resolveZoneClassification({
       city: destination,
       distanceKm: !result.routeNotResolved ? result.distanceKm : null,
@@ -104,10 +145,11 @@ export async function GET(request: Request) {
       distanceKm: result.distanceKm,
       durationSec: result.durationSec,
       requiresManualQuote: result.requiresManualQuote,
-      routeNotResolved: Boolean(result.routeNotResolved),
+      routeNotResolved: false,
       isOutsideZone,
       zoneStatus: routeZone.status,
       zoneSource: "route",
+      ...(isAdmin ? { source: result.source, breakdown: result.breakdown } : {}),
     });
   } catch (err) {
     console.warn("⚠️ Google Maps API calculation failed or not configured, falling back to static tabulator:", err);

@@ -20,7 +20,10 @@ import {
   Trash2,
   Layers,
   Save,
-  Users
+  Users,
+  Fuel,
+  Car,
+  Minus,
 } from "lucide-react"
 import type { ApproveProposalLineItemInput } from "@/actions/ventas"
 import {
@@ -38,6 +41,7 @@ import {
   resolveClosingCardInitialState,
   type ClosingCardPackageKind,
 } from "@/lib/closing-card-state"
+import type { ViaticosBreakdown } from "@/lib/viaticosConfig"
 import { toast } from "sonner"
 import { EventCostBreakdownCard } from "@/components/admin/EventCostBreakdownCard"
 
@@ -78,6 +82,8 @@ interface CommercialClosingCardProps {
   distanceKm?: number
   initialTollCost?: number | null
   initialFuelCost?: number | null
+  initialViaticosBreakdown?: ViaticosBreakdown | null
+  initialVehicleCount?: number
   initialPackage?: string
   initialBase?: number
   initialViaticos?: number
@@ -126,6 +132,8 @@ export function CommercialClosingCard({
   distanceKm,
   initialTollCost = null,
   initialFuelCost = null,
+  initialViaticosBreakdown = null,
+  initialVehicleCount = 2,
   initialPackage = "Show Vendetta (Por definir)",
   initialBase = 0,
   initialViaticos = 0,
@@ -208,6 +216,12 @@ export function CommercialClosingCard({
   // Viáticos independiente ($0 default en zona local)
   const [viaticosAmount, setViaticosAmount] = useState<number>(initialViaticos > 0 ? initialViaticos : 0)
   const [calculatingViaticos, setCalculatingViaticos] = useState<boolean>(false)
+  const [vehicleCount, setVehicleCount] = useState<number>(
+    Math.max(1, initialViaticosBreakdown?.vehicleCount || initialVehicleCount || 2)
+  )
+  const [viaticosBreakdown, setViaticosBreakdown] = useState<ViaticosBreakdown | null>(
+    initialViaticosBreakdown
+  )
   const [viaticosInfo, setViaticosInfo] = useState<{
     distanceKm?: number
     durationSec?: number
@@ -219,6 +233,13 @@ export function CommercialClosingCard({
         distanceKm: distanceKm ?? undefined,
         tollCost: initialTollCost !== null && initialTollCost !== undefined ? initialTollCost : undefined,
         fuelCost: initialFuelCost !== null && initialFuelCost !== undefined ? initialFuelCost : undefined,
+      }
+    }
+    if (initialViaticosBreakdown) {
+      return {
+        distanceKm: initialViaticosBreakdown.oneWayKm,
+        tollCost: initialViaticosBreakdown.totalTollCost,
+        fuelCost: initialViaticosBreakdown.totalFuelCost,
       }
     }
     return null
@@ -241,7 +262,7 @@ export function CommercialClosingCard({
     return parts.join(", ") || city || address || ""
   }, [mapsLink, address, city, state])
 
-  const handleAutoCalculateViaticos = async () => {
+  const runViaticosCalculation = async (nextVehicles: number = vehicleCount) => {
     if (!destinationQuery.trim()) {
       toast.error("Falta municipio o link de Google Maps en Tarjeta 1.")
       return
@@ -251,6 +272,7 @@ export function CommercialClosingCard({
     try {
       const qs = new URLSearchParams({
         destination: destinationQuery.trim(),
+        vehicles: String(nextVehicles),
         ...(mapsLink?.trim().startsWith("http") ? { mapsLink: mapsLink.trim() } : {}),
       })
       const resp = await fetch(`/api/viaticos?${qs.toString()}`)
@@ -264,12 +286,16 @@ export function CommercialClosingCard({
           tollCost: data.tollCost,
           fuelCost: data.fuelCost,
         })
+        if (data.breakdown) {
+          setViaticosBreakdown(data.breakdown as ViaticosBreakdown)
+          setVehicleCount(data.breakdown.vehicleCount || nextVehicles)
+        }
         setIsForaneo(Boolean(data.isOutsideZone))
 
         if (data.viaticosAmount === 0 && !data.isOutsideZone) {
           toast.success(`Zona Local (≤25 km): $0 de viáticos (${data.distanceKm || 15} km)`)
         } else {
-          toast.success(`Viáticos calculados: ${MXN(data.viaticosAmount)} (${data.distanceKm || 0} km)`)
+          toast.success(`Viáticos calculados (${nextVehicles} SUVs): ${MXN(data.viaticosAmount)} (${data.distanceKm || 0} km)`)
         }
       } else if (data?.error) {
         toast.error(data.error)
@@ -278,6 +304,17 @@ export function CommercialClosingCard({
       toast.error("No se pudo calcular viáticos automáticamente")
     } finally {
       setCalculatingViaticos(false)
+    }
+  }
+
+  const handleAutoCalculateViaticos = () => runViaticosCalculation(vehicleCount)
+
+  const handleChangeVehicleCount = (delta: number) => {
+    const next = Math.max(1, Math.min(10, vehicleCount + delta))
+    if (next === vehicleCount) return
+    setVehicleCount(next)
+    if (destinationQuery.trim()) {
+      runViaticosCalculation(next)
     }
   }
 
@@ -465,6 +502,9 @@ export function CommercialClosingCard({
           bookingId,
           baseAmount: effectiveShowFinal,
           viaticosAmount,
+          distanceKm: viaticosInfo?.distanceKm ?? undefined,
+          tollCost: viaticosInfo?.tollCost ?? undefined,
+          fuelCost: viaticosInfo?.fuelCost ?? undefined,
           discountAmount,
           depositAmount: effectiveFinancials.depositAmount,
           invoice: hasInvoice,
@@ -882,6 +922,129 @@ export function CommercialClosingCard({
             </div>
           </div>
         </div>
+
+        {/* Panel Interno Exclusivo: Desglose de Viáticos (nunca en vistas públicas) */}
+        {viaticosBreakdown && (
+          <div className="p-3.5 rounded-xl bg-muted/20 border border-border space-y-3 min-w-0 max-w-full">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-border/50 min-w-0">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <Fuel className="w-3.5 h-3.5 text-[#6F0D2B] shrink-0" />
+                <span className="text-xs font-black uppercase tracking-wider text-foreground">
+                  Desglose de Viáticos
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-background border border-border text-foreground">
+                  Origen: Metepec
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-background border border-border text-muted-foreground">
+                  {viaticosBreakdown.sourceLabel} ({viaticosBreakdown.source})
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-bold text-muted-foreground flex items-center gap-1">
+                  <Car className="w-3.5 h-3.5 shrink-0" /> SUVs:
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  disabled={calculatingViaticos || vehicleCount <= 1}
+                  onClick={() => handleChangeVehicleCount(-1)}
+                  aria-label="Restar SUV"
+                  className="h-7 w-7 rounded-lg"
+                >
+                  <Minus className="w-3 h-3" />
+                </Button>
+                <span className="text-xs font-mono font-black w-5 text-center">
+                  {vehicleCount}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  disabled={calculatingViaticos || vehicleCount >= 10}
+                  onClick={() => handleChangeVehicleCount(1)}
+                  aria-label="Sumar SUV"
+                  className="h-7 w-7 rounded-lg"
+                >
+                  <Plus className="w-3 h-3" />
+                </Button>
+              </div>
+            </div>
+
+            {viaticosBreakdown.isLocal ? (
+              <div className="text-xs text-emerald-700 dark:text-emerald-300 font-semibold">
+                Destino local ({viaticosBreakdown.oneWayKm} km ida ≤ 25 km): sin cargo de gasolina ni casetas ($0 MXN).
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs min-w-0">
+                <div className="p-2.5 rounded-xl bg-background border border-border/70 space-y-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-foreground">1. Gasolina</span>
+                    <span className="font-mono font-black text-foreground">
+                      {MXN(viaticosBreakdown.totalFuelCost)}
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-mono text-muted-foreground break-words">
+                    {viaticosBreakdown.oneWayKm} km ida / {viaticosBreakdown.roundTripKm} km i/v ·{" "}
+                    {viaticosBreakdown.litersPerVehicle} L/SUV · {MXN(viaticosBreakdown.fuelCostPerVehicle)}/SUV
+                  </div>
+                  <div className="text-[10px] text-muted-foreground break-words">
+                    Total {viaticosBreakdown.vehicleCount} SUVs ({viaticosBreakdown.kmPerLiter.toFixed(1)} km/L · $
+                    {viaticosBreakdown.fuelPricePerLiter.toFixed(2)}/L)
+                  </div>
+                </div>
+
+                <div className="p-2.5 rounded-xl bg-background border border-border/70 space-y-1.5 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-foreground">2. Casetas del recorrido</span>
+                    <span className="font-mono font-black text-foreground">
+                      {MXN(viaticosBreakdown.totalTollCost)}
+                    </span>
+                  </div>
+                  {viaticosBreakdown.tollBooths.length > 0 ? (
+                    <ul className="space-y-1 text-[11px] text-muted-foreground">
+                      {viaticosBreakdown.tollBooths.map((booth, idx) => (
+                        <li
+                          key={idx}
+                          className="flex flex-wrap items-center justify-between gap-1 border-b border-border/40 pb-1 last:border-0 last:pb-0"
+                        >
+                          <span className="break-words min-w-0">{booth.name}</span>
+                          <span className="font-mono text-foreground shrink-0">
+                            {MXN(booth.oneWayCost)} cruce · {MXN(booth.roundTripCost)}/SUV ·{" "}
+                            <strong>{MXN(booth.roundTripCost * viaticosBreakdown.vehicleCount)}</strong>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div className="text-[11px] font-mono text-muted-foreground break-words">
+                      {viaticosBreakdown.roundTripTollPerVehicle === 0
+                        ? "Sin casetas (solo gasolina)"
+                        : `${viaticosBreakdown.sourceLabel}: ${MXN(viaticosBreakdown.roundTripTollPerVehicle)} i/v SUV × ${viaticosBreakdown.vehicleCount} SUVs`}
+                    </div>
+                  )}
+                </div>
+
+                <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60 text-xs">
+                  <span className="font-bold text-muted-foreground">
+                    3. Total Viáticos calculado (redondeo $100 superior)
+                  </span>
+                  <div className="flex items-center gap-2 font-mono">
+                    <span className="font-black text-foreground text-sm">
+                      {MXN(viaticosBreakdown.totalViaticos)} MXN
+                    </span>
+                    {viaticosAmount !== viaticosBreakdown.totalViaticos && (
+                      <span className="text-[10px] font-sans font-bold text-amber-600 dark:text-amber-400">
+                        (Edición manual activa: {MXN(viaticosAmount)})
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* 5. Cierre Financiero (Total, Anticipo 50% y Saldo) */}
         <div className="p-4 rounded-xl bg-muted/35 border border-border space-y-3 min-w-0">
