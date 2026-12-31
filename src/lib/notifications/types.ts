@@ -10,3 +10,4 @@ export type NotificationType =
   | "EVENT_CANCELLED"    // Aviso de cancelación de evento
   | "MUSICIAN_TODAY_REMINDER" // Recordatorio del día del evento para músicos
   | "MUSICIAN_REMINDER_3DAYS" // Recordatorio a 3 días para músicos no confirmados
+  | "NEW_YEAR_GREETING" // Campaña de agradecimiento y Feliz Año Nuevo (Clientes y Músicos)

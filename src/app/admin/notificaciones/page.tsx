@@ -9,7 +9,7 @@ import { formatDateTimeMX } from "@/lib/utils"
 import { 
   MessageSquare, CheckCircle2, Clock, AlertCircle, 
   Settings, History, FileText, Smartphone, ShieldCheck,
-  ExternalLink, Zap, Info, ArrowRight
+  ExternalLink, Zap, Info, ArrowRight, Sparkles
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card"
@@ -22,6 +22,8 @@ import { SandboxToggle } from "@/components/admin/SandboxToggle"
 import { saveMessageTemplatesAction } from "@/actions/config"
 import { ResendNotificationButton } from "@/components/admin/ResendNotificationButton"
 import { RetryAllFailedButton } from "@/components/admin/RetryAllFailedButton"
+import { NewYearCampaignPanel } from "@/components/admin/NewYearCampaignPanel"
+import { collectNewYearRecipients } from "@/lib/campaigns/new-year-recipients"
 
 export const dynamic = 'force-dynamic'
 
@@ -32,6 +34,7 @@ export default async function NotificacionesPage() {
   }
 
   const config = await db.globalConfig.findUnique({ where: { id: "vendetta_config" } })
+  const newYearSnapshot = await collectNewYearRecipients(db)
   const notifications = await db.notification.findMany({
     where: { type: { not: 'inbound' } },
     orderBy: { createdAt: 'desc' },
@@ -93,6 +96,9 @@ export default async function NotificacionesPage() {
             </TabsTrigger>
             <TabsTrigger value="historial" className="shrink-0 snap-center rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
               <History className="w-4 h-4" /> Historial Saliente
+            </TabsTrigger>
+            <TabsTrigger value="masivo" className="shrink-0 snap-center rounded-lg gap-2 data-[state=active]:bg-background data-[state=active]:shadow-sm">
+              <Sparkles className="w-4 h-4 text-amber-400" /> Envío Masivo
             </TabsTrigger>
           </TabsList>
 
@@ -549,6 +555,15 @@ En *Vendetta* ya estamos preparando todo para que la música sea perfecta. ¿Hay
               </div>
             </Card>
           </TabsContent>
+
+          {/* ================= PESTAÑA: ENVÍO MASIVO AÑO NUEVO ================= */}
+          <TabsContent value="masivo" className="space-y-6 outline-none">
+            <NewYearCampaignPanel
+              initialSnapshot={newYearSnapshot}
+              isSandbox={Boolean(config?.isSandbox)}
+              adminWhatsapp={config?.adminWhatsapp || null}
+            />
+          </TabsContent>
         </Tabs>
       </div>
     </div>
@@ -563,6 +578,7 @@ function getTypeLabel(type: string) {
     'CLIENT_CONFIRMED': '✅ Confirmación',
     'MUSICIAN_GIG': '🎸 Convocatoria',
     'CALENDAR_SYNC': '📅 Sincronización Calendario',
+    'NEW_YEAR_GREETING': '🥂 Feliz Año Nuevo',
     'inbound': '📩 Entrante',
   }
   return map[type] || type
